@@ -771,16 +771,6 @@ _ENTRIES: tuple[DataType, ...] = (
         "stoa.services.attachment_service",
         _owner("owner_id", "student_id"),
     ),
-    # The per-resource retention fence (`OWNER#<id>` / `RETENTION#RESOURCE#...`): the
-    # old account deletion opened one per conversation; #655 removed it with its
-    # writers. The entry goes once `scripts/delete_resource_retention_fences.py`
-    # has cleared the stored rows.
-    DataType(
-        "attachment_retention_fence",
-        _repo("attachment_repo"),
-        _owner("owner_id"),
-        lifecycle="no_longer_written",
-    ),
     DataType(
         "upload_intent", "stoa.services.uploads._lifecycle", _owner("owner_id", "student_id")
     ),
@@ -1238,9 +1228,6 @@ DELETIONS: Final[Mapping[str, Deletion]] = {
     "account_fence": _kept("deletion_flow", "closes the account to writes for good"),
     "provider_identity_revoke_debt": _kept(
         "deletion_flow", "records that the sign-in provider's user was revoked"
-    ),
-    "attachment_retention_fence": _kept(
-        "deletion_flow", "the record that a resource's attachments were released; no content"
     ),
     "teacher_seen": _kept("expires", "one day"),
     "subscription_request": _kept(
