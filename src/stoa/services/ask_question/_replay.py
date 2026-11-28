@@ -14,6 +14,7 @@ from stoa.db.repositories import attachment_repo
 from stoa.models.attachment import AttachmentSummary
 from stoa.security.attachment_errors import AttachmentDecisionError, AttachmentErrorCode
 from stoa.services import attachment_service
+from stoa.services.ask_question._store import QuestionStoreConflict
 from stoa.services.ask_question.models import MessageQuote, stored_quote
 from stoa.services import learning_session
 
@@ -68,12 +69,16 @@ def _validate_replay_attachment(
 def _conversation_repository_call(
     operation, *, conflict_code: AttachmentErrorCode = AttachmentErrorCode.UPLOAD_NOT_FOUND
 ):
-    """Keep conversation repository transport behind one closed public boundary."""
+    """Keep conversation repository transport behind one closed public boundary.
+
+    The question's own store and the attachment repository each report a
+    failure with a `category`, and both are answered alike.
+    """
     try:
         return operation()
     except AttachmentDecisionError:
         raise
-    except attachment_repo.AttachmentRepositoryConflict as exc:
+    except (QuestionStoreConflict, attachment_repo.AttachmentRepositoryConflict) as exc:
         if exc.category == "dependency_failure":
             raise AttachmentDecisionError(
                 AttachmentErrorCode.UPLOAD_SERVICE_UNAVAILABLE

@@ -2,7 +2,6 @@
 
 from __future__ import annotations
 
-import base64
 import logging
 import sys
 from collections.abc import Mapping, Sequence
@@ -22,11 +21,6 @@ from stoa.db.repositories import account_deletion_repo
 logger = logging.getLogger(__name__)
 
 type AttachmentItem = dict[str, object]
-
-
-@runtime_checkable
-class _ScanTable(Protocol):
-    def scan(self, **kwargs: object) -> object: ...
 
 
 @runtime_checkable
@@ -101,11 +95,6 @@ def _get_item(table: object | None, **kwargs: object) -> AttachmentItem:
     return {} if item is None else {"Item": _mapping(item)}
 
 
-def _put_item(table: object | None, **kwargs: object) -> AttachmentItem:
-    """`WriteRefused` when its condition does not hold, `TableUnavailable` otherwise."""
-    return db_table.put(table=table, **kwargs)
-
-
 def _update_item(table: object | None, **kwargs: object) -> AttachmentItem:
     """The update, answered as `update_item` would: `{"Attributes": ...}`, or `{}`.
 
@@ -113,12 +102,6 @@ def _update_item(table: object | None, **kwargs: object) -> AttachmentItem:
     """
     attributes = db_table.update(table=table, **kwargs)
     return {"Attributes": attributes} if attributes else {}
-
-
-def _scan(table: object, **kwargs: object) -> AttachmentItem:
-    if not isinstance(table, _ScanTable):
-        raise AttachmentRepositoryConflict("dependency_failure")
-    return _mapping(table.scan(**kwargs))
 
 
 def _deserialize_attribute(value: object) -> object:
@@ -203,6 +186,10 @@ class AttachmentRepositoryConflict(Exception):
     log line from this module, so a 503 here could not be told apart from any
     other 503. The cause is still in flight while this is constructed, so it
     is recorded once here instead of at every site.
+
+    An attachment's own: raised here and by the store of the upload it starts
+    as (`uploads._store`), whose failures leave by the same upload boundary.
+    The question and the learning session report theirs with their own (#658).
     """
 
     category: str = "conditional_conflict"
@@ -301,32 +288,6 @@ def _require_positive_integer(value: object) -> int:
     if result <= 0:
         raise AttachmentRepositoryConflict("invalid_provider_acknowledgement")
     return result
-
-
-def _require_canonical_sha256(value: object) -> str:
-    if (
-        not isinstance(value, str)
-        or len(value) != 64
-        or any(character not in "0123456789abcdef" for character in value)
-    ):
-        raise AttachmentRepositoryConflict("invalid_provider_acknowledgement")
-    return value
-
-
-def _require_provider_sha256(value: object, *, expected_hex: str) -> str:
-    if not isinstance(value, str) or not value:
-        raise AttachmentRepositoryConflict("invalid_provider_acknowledgement")
-    try:
-        decoded = base64.b64decode(value, validate=True)
-    except (TypeError, ValueError):
-        raise AttachmentRepositoryConflict(
-            "invalid_provider_acknowledgement"
-        ) from None
-    if len(decoded) != 32 or base64.b64encode(decoded).decode("ascii") != value:
-        raise AttachmentRepositoryConflict("invalid_provider_acknowledgement")
-    if decoded.hex() != _require_canonical_sha256(expected_hex):
-        raise AttachmentRepositoryConflict("invalid_provider_acknowledgement")
-    return value
 
 
 def get_attachment(attachment_id: str, *, table: object | None = None) -> dict[str, object] | None:

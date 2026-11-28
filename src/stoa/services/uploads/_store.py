@@ -10,29 +10,17 @@ comes back as its `WriteRefused`.
 
 from __future__ import annotations
 
+import base64
 from collections.abc import Mapping, Sequence
 from datetime import UTC, datetime
+from decimal import Decimal
 from typing import Literal
 
 from stoa.db import table as db_table
 from stoa.config import UPLOAD_ROW_RETENTION_SECONDS
 from stoa.db.repositories import account_deletion_repo
 from stoa.models.attachment import UploadStatus
-from stoa.db.repositories.attachment_repo import (
-    AttachmentRepositoryConflict,
-    _get_item,
-    _mapping,
-    _optional_mapping,
-    _put_item,
-    _require_canonical_sha256,
-    _require_positive_integer,
-    _require_provider_coordinate,
-    _require_provider_sha256,
-    _required_integer,
-    _required_text,
-    _update_item,
-)
-
+from stoa.db.repositories.attachment_repo import AttachmentRepositoryConflict
 
 
 def _one_page(
@@ -64,6 +52,92 @@ def _transact(operations: list[dict[str, object]], *, table: object | None) -> N
         raise AttachmentRepositoryConflict() from None
     except Exception:
         raise AttachmentRepositoryConflict("dependency_failure") from None
+
+
+def _read(key: dict[str, str], *, table: object | None) -> dict[str, object] | None:
+    """The row at `key`, read strongly; a table that does not answer is a dependency failure."""
+    try:
+        return db_table.get(table=table, Key=key, ConsistentRead=True)
+    except db_table.TableUnavailable:
+        raise AttachmentRepositoryConflict("dependency_failure") from None
+
+
+# ── What a stored row and a provider's answer must look like (#658) ──────────
+#
+# The upload's own checks, moved here from `attachment_repo`. An upload row
+# that is not what the step was built on is a `conditional_conflict`; a
+# provider coordinate or checksum that is not one is refused before any state
+# can advance.
+
+
+def _required_text(value: object) -> str:
+    if not isinstance(value, str) or not value:
+        raise AttachmentRepositoryConflict("conditional_conflict")
+    return value
+
+
+def _required_integer(value: object, *, minimum: int = 0) -> int:
+    # DynamoDB returns every stored number as Decimal.
+    if isinstance(value, bool):
+        raise AttachmentRepositoryConflict("conditional_conflict")
+    if isinstance(value, int):
+        result = value
+    elif isinstance(value, Decimal) and value == value.to_integral_value():
+        result = int(value)
+    else:
+        raise AttachmentRepositoryConflict("conditional_conflict")
+    if result < minimum:
+        raise AttachmentRepositoryConflict("conditional_conflict")
+    return result
+
+
+def _require_provider_coordinate(value: object) -> str:
+    """Reject malformed provider success coordinates before state can advance."""
+    if not isinstance(value, str) or not value.strip():
+        raise AttachmentRepositoryConflict("invalid_provider_coordinate")
+    return value
+
+
+def _require_positive_integer(value: object) -> int:
+    # Applied to stored part numbers and lengths as well as caller-supplied ones,
+    # and DynamoDB returns every stored number as Decimal.
+    if isinstance(value, bool):
+        raise AttachmentRepositoryConflict("invalid_provider_acknowledgement")
+    if isinstance(value, int):
+        result = value
+    elif isinstance(value, Decimal) and value == value.to_integral_value():
+        result = int(value)
+    else:
+        raise AttachmentRepositoryConflict("invalid_provider_acknowledgement")
+    if result <= 0:
+        raise AttachmentRepositoryConflict("invalid_provider_acknowledgement")
+    return result
+
+
+def _require_canonical_sha256(value: object) -> str:
+    if (
+        not isinstance(value, str)
+        or len(value) != 64
+        or any(character not in "0123456789abcdef" for character in value)
+    ):
+        raise AttachmentRepositoryConflict("invalid_provider_acknowledgement")
+    return value
+
+
+def _require_provider_sha256(value: object, *, expected_hex: str) -> str:
+    if not isinstance(value, str) or not value:
+        raise AttachmentRepositoryConflict("invalid_provider_acknowledgement")
+    try:
+        decoded = base64.b64decode(value, validate=True)
+    except (TypeError, ValueError):
+        raise AttachmentRepositoryConflict(
+            "invalid_provider_acknowledgement"
+        ) from None
+    if len(decoded) != 32 or base64.b64encode(decoded).decode("ascii") != value:
+        raise AttachmentRepositoryConflict("invalid_provider_acknowledgement")
+    if decoded.hex() != _require_canonical_sha256(expected_hex):
+        raise AttachmentRepositoryConflict("invalid_provider_acknowledgement")
+    return value
 
 
 # ── The cleanup's index (#611) ───────────────────────────────────────────────
@@ -217,10 +291,7 @@ def mark_upload_issuance_failed(
 def get_upload_part(
     upload_id: str, part_number: int, *, table: object | None = None
 ) -> dict[str, object] | None:
-    response = _get_item(table,
-        Key=upload_part_key(upload_id, part_number), ConsistentRead=True
-    )
-    return _optional_mapping(response.get("Item"))
+    return _read(upload_part_key(upload_id, part_number), table=table)
 
 
 PRESIGNED_PART_OWNER = "presigned"
@@ -265,7 +336,8 @@ def pin_upload_part(
         "attempt": 1,
     }
     try:
-        _put_item(table,
+        db_table.put(
+            table=table,
             Item=item,
             ConditionExpression="attribute_not_exists(PK) AND attribute_not_exists(SK)",
         )
@@ -305,7 +377,8 @@ def complete_upload_part(
     )
     content_length = _require_positive_integer(content_length)
     try:
-        _update_item(table,
+        db_table.update(
+            table=table,
             Key=upload_part_key(upload_id, part_number),
             UpdateExpression=(
                 "SET #status=:completed, provider_etag=:etag, "
@@ -343,10 +416,9 @@ def list_upload_parts(upload_id: str, *, table: object | None = None) -> list[di
         KeyConditionExpression=Key("PK").eq(f"UPLOAD#{upload_id}") & Key("SK").begins_with("PART#"),
         ConsistentRead=True,
     ).items
-    items = [
-        _mapping(item, category="invalid_provider_acknowledgement")
-        for item in raw_items
-    ]
+    items = [dict(item) for item in raw_items]
+    if any(not isinstance(name, str) for item in items for name in item):
+        raise AttachmentRepositoryConflict("invalid_provider_acknowledgement")
     validated: list[dict[str, object]] = []
     seen: set[int] = set()
     for item in items:
@@ -441,7 +513,8 @@ def claim_stale_upload_operation(
 ) -> dict[str, object] | None:
     """Bounded lease takeover that fences every pre-restart worker."""
     try:
-        response = _update_item(table,
+        taken = db_table.update(
+            table=table,
             Key=upload_key(upload_id),
             UpdateExpression=(
                 "SET operation_fence=:new_fence, operation_lease_expires_at=:lease, "
@@ -473,12 +546,11 @@ def claim_stale_upload_operation(
         return None
     except db_table.TableUnavailable:
         raise AttachmentRepositoryConflict("dependency_failure") from None
-    return _optional_mapping(response.get("Attributes"))
+    return taken or None
 
 
 def get_upload_intent(upload_id: str, *, table: object | None = None) -> dict[str, object] | None:
-    response = _get_item(table, Key=upload_key(upload_id), ConsistentRead=True)
-    return _optional_mapping(response.get("Item"))
+    return _read(upload_key(upload_id), table=table)
 
 
 def query_upload_cleanup_candidates(
@@ -552,7 +624,7 @@ def claim_upload_cleanup(
     holding one may still have a provider write in flight, which no fence stops
     (#268).
     """
-    return _apply(
+    return _apply_transition(
         _transition_request(
             upload_id,
             version=version,
@@ -607,7 +679,7 @@ def complete_upload_cleanup(
     table: object | None = None,
 ) -> bool:
     return (
-        _apply(
+        _apply_transition(
             _transition_request(
                 upload_id,
                 version=version,
@@ -841,7 +913,8 @@ def _cleanup_update(
     table: object | None,
 ) -> bool:
     try:
-        _update_item(table,
+        db_table.update(
+            table=table,
             Key=upload_key(upload_id),
             UpdateExpression=update_expression,
             ConditionExpression="#status=:pending AND #version=:version",
@@ -1035,7 +1108,7 @@ def clear_staging_coordinates(
 ) -> bool:
     """Forget a promoted upload's staging copy, once it is proven gone."""
     return (
-        _apply(
+        _apply_transition(
             _transition_request(
                 upload_id,
                 version=version,
@@ -1172,13 +1245,13 @@ def _transition_request(
     }
 
 
-def _apply(
+def _apply_transition(
     request: dict[str, object], *, table: object | None, return_new: bool = False
 ) -> dict[str, object] | None:
     """Make one transition; the row as it now is (or `{}`), `None` when its condition failed."""
     try:
-        response = _update_item(
-            table,
+        row = db_table.update(
+            table=table,
             **request,
             **({"ReturnValues": "ALL_NEW"} if return_new else {}),
         )
@@ -1188,7 +1261,7 @@ def _apply(
         raise AttachmentRepositoryConflict("dependency_failure") from None
     if not return_new:
         return {}
-    return _optional_mapping(response.get("Attributes"))
+    return row or None
 
 
 def _transition(
@@ -1203,7 +1276,7 @@ def _transition(
     table: object | None = None,
 ) -> bool:
     return (
-        _apply(
+        _apply_transition(
             _transition_request(
                 upload_id,
                 version=version,
@@ -1232,7 +1305,7 @@ def _fenced_transition(
     table: object | None = None,
 ) -> bool:
     return (
-        _apply(
+        _apply_transition(
             _transition_request(
                 upload_id,
                 version=version,

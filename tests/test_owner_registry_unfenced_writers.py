@@ -170,8 +170,14 @@ REVIEWED: dict[str, str] = {
     # conversation's partition; it names no account.
     "src/stoa/services/help_requests.py::reindex": "existing_partition",
     "src/stoa/services/ask_question/_store.py::cancel_stale_message_command": "deletion_flow",
-    "src/stoa/services/ask_question/_store.py::_leased_command_update": "existing_partition",
-    "src/stoa/services/ask_question/_store.py::_unsettled_end_update": "existing_partition",
+    # The command's own conditional updates. Since #658 the store calls the
+    # table gateway itself, so the two private writers (`_leased_command_update`,
+    # `_unsettled_end_update`) are judged here at their callers: each changes
+    # the one command row a fenced claim wrote.
+    "src/stoa/services/ask_question/_store.py::record_provider_invocation": "existing_partition",
+    "src/stoa/services/ask_question/_store.py::record_provider_result": "existing_partition",
+    "src/stoa/services/ask_question/_store.py::close_failure_for_settlement": "existing_partition",
+    "src/stoa/services/ask_question/_store.py::mark_allowance_settled": "existing_partition",
     "src/stoa/services/ask_question/_store.py::close_stale_lease": "existing_partition",
     "src/stoa/services/ask_question/_store.py::fail_message_command": "existing_partition",
     "src/stoa/services/ask_question/_store.py::mark_message_command_terminal": "existing_partition",
@@ -182,8 +188,22 @@ REVIEWED: dict[str, str] = {
     "src/stoa/services/ask_question/_store.py::release_claim_lease": "existing_partition",
     "src/stoa/services/ask_question/_store.py::reopen_failed_message_command": "existing_partition",
     "src/stoa/services/learning_session/_store.py::retitle_conversation": "existing_partition",
-    "src/stoa/services/uploads/_store.py::_apply": "existing_partition",
-    "src/stoa/services/uploads/_store.py::_cleanup_update": "existing_partition",
+    # The upload row's own conditional updates. Since #658 the store calls the
+    # table gateway itself, so its two private writers (`_apply_transition`,
+    # `_cleanup_update`) are judged here at their callers: every one changes the
+    # upload row a fenced intent wrote, and puts none.
+    "src/stoa/services/uploads/_store.py::_transition": "existing_partition",
+    "src/stoa/services/uploads/_store.py::_fenced_transition": "existing_partition",
+    "src/stoa/services/uploads/_store.py::clear_staging_coordinates": "existing_partition",
+    "src/stoa/services/uploads/_store.py::claim_upload_cleanup": "existing_partition",
+    "src/stoa/services/uploads/_store.py::block_upload_cleanup": "existing_partition",
+    "src/stoa/services/uploads/_store.py::complete_upload_cleanup": "existing_partition",
+    "src/stoa/services/uploads/_store.py::defer_cleanup_reconciliation": "existing_partition",
+    "src/stoa/services/uploads/_store.py::advance_cleanup_part_scrub": "existing_partition",
+    "src/stoa/services/uploads/_store.py::mark_cleanup_parts_absent": "existing_partition",
+    "src/stoa/services/uploads/_store.py::record_cleanup_staging_version": "existing_partition",
+    "src/stoa/services/uploads/_store.py::record_cleanup_immutable_version": "existing_partition",
+    "src/stoa/services/uploads/_store.py::_cleanup_progress": "existing_partition",
     # Account closure, behind the fence it has already flipped to `deletion_pending`.
     "src/stoa/services/uploads/_store.py::claim_account_upload_cleanup": "deletion_flow",
     "src/stoa/services/uploads/_store.py::delete_account_upload_tombstone": "deletion_flow",

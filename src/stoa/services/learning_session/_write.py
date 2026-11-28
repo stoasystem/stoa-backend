@@ -16,9 +16,8 @@ from __future__ import annotations
 from collections.abc import Mapping, Sequence
 from typing import Any, Literal
 
-from stoa.db.repositories.attachment_repo import AttachmentRepositoryConflict
 from stoa.security.attachment_errors import AttachmentDecisionError, AttachmentErrorCode
-from stoa.services.learning_session._store import conv_pk, msg_sk
+from stoa.services.learning_session._store import SessionWriteRefused, conv_pk, msg_sk
 
 Role = Literal["student", "assistant", "teacher", "system"]
 
@@ -117,8 +116,8 @@ def append(
       also when `None`).
 
     A student id that is empty or a generation that is not a positive int is
-    refused as `AttachmentRepositoryConflict`, as the session's other fenced
-    writes refuse it.
+    refused as `SessionWriteRefused`, as the session's other fenced writes
+    refuse it.
     """
     if role not in ROLES:
         raise ValueError(f"unknown role: {role!r}")
@@ -134,7 +133,7 @@ def append(
         or type(generation) is not int
         or generation <= 0
     ):
-        raise AttachmentRepositoryConflict("conditional_conflict")
+        raise SessionWriteRefused("no owner or fence generation")
 
     row: dict[str, object] = {
         "PK": conv_pk(conversation_id),
