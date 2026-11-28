@@ -12,7 +12,6 @@ import pytest
 from botocore.exceptions import ClientError
 
 from stoa.config import DOCUMENT_MAX_BYTES, Settings
-from stoa.db.repositories import attachment_repo
 from stoa.security.attachment_errors import AttachmentDecisionError, AttachmentErrorCode
 from stoa.security.identity import AccountStatus, Actor, CanonicalRole
 from stoa.services.uploads._lifecycle import (
@@ -85,7 +84,7 @@ class _ForbiddenTable:
 def test_complete_upload_part_acknowledgement_repository_rejects_invalid_invariants_before_write(
     part_number: Any, etag: Any, checksum: Any
 ) -> None:
-    with pytest.raises(attachment_repo.AttachmentRepositoryConflict):
+    with pytest.raises(upload_store.UploadStoreConflict):
         upload_store.complete_upload_part(
             "upload-1",
             part_number,

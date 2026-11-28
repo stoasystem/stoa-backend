@@ -5,7 +5,8 @@ state change goes through `_transition` or `_fenced_transition`: a conditional
 update on the owner, the state and the version, the fenced one also on the
 operation fence a takeover replaces. Rows are read and written through the
 table gateway (`stoa.db.table`, #210); a write whose condition does not hold
-comes back as its `WriteRefused`.
+comes back as its `WriteRefused`. The store checks its own rows and reports
+its own failures as `UploadStoreConflict` (#658).
 """
 
 from __future__ import annotations
@@ -14,13 +15,78 @@ import base64
 from collections.abc import Mapping, Sequence
 from datetime import UTC, datetime
 from decimal import Decimal
+import logging
+import sys
 from typing import Literal
+
+from botocore.exceptions import ClientError
 
 from stoa.db import table as db_table
 from stoa.config import UPLOAD_ROW_RETENTION_SECONDS
 from stoa.db.repositories import account_deletion_repo
 from stoa.models.attachment import UploadStatus
-from stoa.db.repositories.attachment_repo import AttachmentRepositoryConflict
+
+logger = logging.getLogger(__name__)
+
+
+def _in_flight_cause() -> tuple[str, str]:
+    """The class of the exception being handled and the provider's own code, never more.
+
+    A provider error carries account coordinates in its message, so only its
+    `Error.Code` is taken; a refused request also says which rule it broke,
+    with anything id-shaped taken out. Anything else is named by class alone.
+    """
+    cause = sys.exception()
+    if cause is None:
+        return "none", "raised"
+    from_gateway = isinstance(cause, (db_table.WriteRefused, db_table.TableUnavailable))
+    # The gateway's outcomes carry the provider's error as their cause.
+    provider = cause.__cause__ if from_gateway else cause
+    if isinstance(provider, ClientError):
+        error = provider.response.get("Error")
+        if isinstance(error, Mapping):
+            code = str(error.get("Code") or "unknown")
+            if code == "ValidationException":
+                code = f"{code}: {db_table.safe_validation_message(provider)}"
+            return type(cause).__name__, code
+    return type(cause).__name__, cause.code if from_gateway else "-"
+
+
+class UploadStoreConflict(Exception):
+    """One of the upload's rows could not be read, written or trusted.
+
+    `category` says which. `dependency_failure`: the table could not be asked,
+    or answered with something that is no row. `chunk_conflict`: the part is
+    already pinned to other bytes. Any other (`conditional_conflict`, and the
+    `invalid_*` ones for a provider's coordinate or acknowledgement): a row or
+    an answer is not what the step was built on. The upload's own boundary
+    (`_lifecycle._store_call`) answers the first as
+    `upload_service_unavailable` and the others as `upload_not_found`; signing
+    a part answers a `chunk_conflict` as `upload_chunk_conflict` and anything
+    else as unavailable.
+
+    Most sites raise this `from None`: a provider's words are not an answer to
+    give a student. The cause is still in flight while this is constructed, so
+    it is written down once here, by class and code alone, with the line that
+    decided.
+    """
+
+    def __init__(self, category: str = "conditional_conflict") -> None:
+        super().__init__(category)
+        self.category = category
+        cause, detail = _in_flight_cause()
+        raiser = sys._getframe(1)
+        # A conflict is ordinary control flow; a dependency failure is the one
+        # nobody can otherwise see.
+        log = logger.warning if category == "dependency_failure" else logger.info
+        log(
+            "upload_store_conflict category=%s site=%s:%s cause=%s detail=%s",
+            category,
+            raiser.f_code.co_name,
+            raiser.f_lineno,
+            cause,
+            detail,
+        )
 
 
 def _one_page(
@@ -37,7 +103,7 @@ def _one_page(
     try:
         return next(db_table.pages(read, start=start or None, table=table, **request))
     except db_table.TableUnavailable:
-        raise AttachmentRepositoryConflict("dependency_failure") from None
+        raise UploadStoreConflict("dependency_failure") from None
 
 
 def _transact(operations: list[dict[str, object]], *, table: object | None) -> None:
@@ -49,9 +115,9 @@ def _transact(operations: list[dict[str, object]], *, table: object | None) -> N
     try:
         db_table.transact(operations, table=table)
     except db_table.WriteRefused:
-        raise AttachmentRepositoryConflict() from None
+        raise UploadStoreConflict() from None
     except Exception:
-        raise AttachmentRepositoryConflict("dependency_failure") from None
+        raise UploadStoreConflict("dependency_failure") from None
 
 
 def _read(key: dict[str, str], *, table: object | None) -> dict[str, object] | None:
@@ -59,7 +125,7 @@ def _read(key: dict[str, str], *, table: object | None) -> dict[str, object] | N
     try:
         return db_table.get(table=table, Key=key, ConsistentRead=True)
     except db_table.TableUnavailable:
-        raise AttachmentRepositoryConflict("dependency_failure") from None
+        raise UploadStoreConflict("dependency_failure") from None
 
 
 # ── What a stored row and a provider's answer must look like (#658) ──────────
@@ -72,29 +138,29 @@ def _read(key: dict[str, str], *, table: object | None) -> dict[str, object] | N
 
 def _required_text(value: object) -> str:
     if not isinstance(value, str) or not value:
-        raise AttachmentRepositoryConflict("conditional_conflict")
+        raise UploadStoreConflict("conditional_conflict")
     return value
 
 
 def _required_integer(value: object, *, minimum: int = 0) -> int:
     # DynamoDB returns every stored number as Decimal.
     if isinstance(value, bool):
-        raise AttachmentRepositoryConflict("conditional_conflict")
+        raise UploadStoreConflict("conditional_conflict")
     if isinstance(value, int):
         result = value
     elif isinstance(value, Decimal) and value == value.to_integral_value():
         result = int(value)
     else:
-        raise AttachmentRepositoryConflict("conditional_conflict")
+        raise UploadStoreConflict("conditional_conflict")
     if result < minimum:
-        raise AttachmentRepositoryConflict("conditional_conflict")
+        raise UploadStoreConflict("conditional_conflict")
     return result
 
 
 def _require_provider_coordinate(value: object) -> str:
     """Reject malformed provider success coordinates before state can advance."""
     if not isinstance(value, str) or not value.strip():
-        raise AttachmentRepositoryConflict("invalid_provider_coordinate")
+        raise UploadStoreConflict("invalid_provider_coordinate")
     return value
 
 
@@ -102,15 +168,15 @@ def _require_positive_integer(value: object) -> int:
     # Applied to stored part numbers and lengths as well as caller-supplied ones,
     # and DynamoDB returns every stored number as Decimal.
     if isinstance(value, bool):
-        raise AttachmentRepositoryConflict("invalid_provider_acknowledgement")
+        raise UploadStoreConflict("invalid_provider_acknowledgement")
     if isinstance(value, int):
         result = value
     elif isinstance(value, Decimal) and value == value.to_integral_value():
         result = int(value)
     else:
-        raise AttachmentRepositoryConflict("invalid_provider_acknowledgement")
+        raise UploadStoreConflict("invalid_provider_acknowledgement")
     if result <= 0:
-        raise AttachmentRepositoryConflict("invalid_provider_acknowledgement")
+        raise UploadStoreConflict("invalid_provider_acknowledgement")
     return result
 
 
@@ -120,23 +186,23 @@ def _require_canonical_sha256(value: object) -> str:
         or len(value) != 64
         or any(character not in "0123456789abcdef" for character in value)
     ):
-        raise AttachmentRepositoryConflict("invalid_provider_acknowledgement")
+        raise UploadStoreConflict("invalid_provider_acknowledgement")
     return value
 
 
 def _require_provider_sha256(value: object, *, expected_hex: str) -> str:
     if not isinstance(value, str) or not value:
-        raise AttachmentRepositoryConflict("invalid_provider_acknowledgement")
+        raise UploadStoreConflict("invalid_provider_acknowledgement")
     try:
         decoded = base64.b64decode(value, validate=True)
     except (TypeError, ValueError):
-        raise AttachmentRepositoryConflict(
+        raise UploadStoreConflict(
             "invalid_provider_acknowledgement"
         ) from None
     if len(decoded) != 32 or base64.b64encode(decoded).decode("ascii") != value:
-        raise AttachmentRepositoryConflict("invalid_provider_acknowledgement")
+        raise UploadStoreConflict("invalid_provider_acknowledgement")
     if decoded.hex() != _require_canonical_sha256(expected_hex):
-        raise AttachmentRepositoryConflict("invalid_provider_acknowledgement")
+        raise UploadStoreConflict("invalid_provider_acknowledgement")
     return value
 
 
@@ -208,7 +274,7 @@ def create_upload_intent(item: dict[str, object], *, table: object | None = None
     owner_id = str(item.get("owner_id") or "")
     generation = item.get("account_fence_generation")
     if type(generation) is not int or generation <= 0:
-        raise AttachmentRepositoryConflict("conditional_conflict")
+        raise UploadStoreConflict("conditional_conflict")
     upload_id = _required_text(item.get("upload_id"))
     try:
         db_table.fenced(
@@ -235,7 +301,7 @@ def create_upload_intent(item: dict[str, object], *, table: object | None = None
         db_table.WriteRefused,
         db_table.TableUnavailable,
     ) as exc:
-        raise AttachmentRepositoryConflict("conditional_conflict") from exc
+        raise UploadStoreConflict("conditional_conflict") from exc
 
 
 def prepare_staging_issuance(item: dict[str, object], *, table: object | None = None) -> None:
@@ -247,7 +313,7 @@ def prepare_staging_issuance(item: dict[str, object], *, table: object | None = 
         "operation_lease_expires_at",
     }
     if item.get("status") != "issuing" or not required.issubset(item):
-        raise AttachmentRepositoryConflict("invalid_operation_state")
+        raise UploadStoreConflict("invalid_operation_state")
     create_upload_intent(item, table=table)
 
 
@@ -317,13 +383,13 @@ def pin_upload_part(
     checksum_sha256 = _require_canonical_sha256(checksum_sha256)
     length = _require_positive_integer(length)
     if isinstance(now_epoch, bool) or not isinstance(now_epoch, int) or now_epoch < 0:
-        raise AttachmentRepositoryConflict("invalid_provider_acknowledgement")
+        raise UploadStoreConflict("invalid_provider_acknowledgement")
     intent = get_upload_intent(upload_id, table=table)
     if intent is None:
-        raise AttachmentRepositoryConflict("conditional_conflict")
+        raise UploadStoreConflict("conditional_conflict")
     intent_usable_until = usable_until(intent)
     if intent_usable_until <= now_epoch:
-        raise AttachmentRepositoryConflict("conditional_conflict")
+        raise UploadStoreConflict("conditional_conflict")
     item = {
         **upload_part_key(upload_id, part_number),
         "upload_id": upload_id,
@@ -345,15 +411,15 @@ def pin_upload_part(
     except db_table.WriteRefused:
         pass
     except db_table.TableUnavailable:
-        raise AttachmentRepositoryConflict("dependency_failure") from None
+        raise UploadStoreConflict("dependency_failure") from None
     current = get_upload_part(upload_id, part_number, table=table)
     if not current:
-        raise AttachmentRepositoryConflict("dependency_failure")
+        raise UploadStoreConflict("dependency_failure")
     if (
         current.get("checksum_sha256") != checksum_sha256
         or _required_integer(current.get("content_length", -1)) != length
     ):
-        raise AttachmentRepositoryConflict("chunk_conflict")
+        raise UploadStoreConflict("chunk_conflict")
     return current
 
 
@@ -402,7 +468,7 @@ def complete_upload_part(
     except db_table.WriteRefused:
         return False
     except db_table.TableUnavailable:
-        raise AttachmentRepositoryConflict("dependency_failure") from None
+        raise UploadStoreConflict("dependency_failure") from None
     return True
 
 
@@ -418,13 +484,13 @@ def list_upload_parts(upload_id: str, *, table: object | None = None) -> list[di
     ).items
     items = [dict(item) for item in raw_items]
     if any(not isinstance(name, str) for item in items for name in item):
-        raise AttachmentRepositoryConflict("invalid_provider_acknowledgement")
+        raise UploadStoreConflict("invalid_provider_acknowledgement")
     validated: list[dict[str, object]] = []
     seen: set[int] = set()
     for item in items:
         part_number = _require_positive_integer(item.get("part_number"))
         if part_number in seen:
-            raise AttachmentRepositoryConflict("invalid_provider_acknowledgement")
+            raise UploadStoreConflict("invalid_provider_acknowledgement")
         seen.add(part_number)
         _require_canonical_sha256(item.get("checksum_sha256"))
         _require_positive_integer(item.get("content_length"))
@@ -545,7 +611,7 @@ def claim_stale_upload_operation(
     except db_table.WriteRefused:
         return None
     except db_table.TableUnavailable:
-        raise AttachmentRepositoryConflict("dependency_failure") from None
+        raise UploadStoreConflict("dependency_failure") from None
     return taken or None
 
 
@@ -605,7 +671,7 @@ def query_upload_cleanup_candidates(
             )
         )
     except db_table.TableUnavailable:
-        raise AttachmentRepositoryConflict("dependency_failure") from None
+        raise UploadStoreConflict("dependency_failure") from None
     return page.items, page.last_key
 
 
@@ -745,13 +811,13 @@ def defer_cleanup_reconciliation(
 ) -> bool:
     """Persist one bounded provider listing continuation under its cleanup generation."""
     if kind not in {"multipart", "staging", "immutable"}:
-        raise AttachmentRepositoryConflict("invalid_provider_acknowledgement")
+        raise UploadStoreConflict("invalid_provider_acknowledgement")
     if (
         not isinstance(cursor, dict)
         or not cursor
         or any(not isinstance(value, str) or not value.strip() for value in cursor.values())
     ):
-        raise AttachmentRepositoryConflict("invalid_provider_acknowledgement")
+        raise UploadStoreConflict("invalid_provider_acknowledgement")
     pages = _require_positive_integer(pages)
     mutation_increment = 1 if mutation_attempted is True else 0
     return _cleanup_update(
@@ -787,7 +853,7 @@ def scrub_upload_parts(
     from boto3.dynamodb.conditions import Key
 
     if isinstance(limit, bool) or not isinstance(limit, int) or not 1 <= limit <= 24:
-        raise AttachmentRepositoryConflict("invalid_provider_acknowledgement")
+        raise UploadStoreConflict("invalid_provider_acknowledgement")
     page = _one_page(
         "query",
         start=exclusive_start_key,
@@ -820,7 +886,7 @@ def scrub_upload_parts(
             or not isinstance(key["SK"], str)
             or not key["SK"].startswith("PART#")
         ):
-            raise AttachmentRepositoryConflict("dependency_failure")
+            raise UploadStoreConflict("dependency_failure")
         operations.append({"Delete": {"Key": key}})
     _transact(operations, table=table)
     return len(items), page.last_key
@@ -840,7 +906,7 @@ def advance_cleanup_part_scrub(
         expression = "SET cleanup_part_cursor=:cursor, #version=:next"
         values = {":cursor": cursor, ":next": version + 1}
     else:
-        raise AttachmentRepositoryConflict("invalid_provider_acknowledgement")
+        raise UploadStoreConflict("invalid_provider_acknowledgement")
     return _cleanup_update(upload_id, version, expression, values, table=table)
 
 
@@ -928,7 +994,7 @@ def _cleanup_update(
     except db_table.WriteRefused:
         return False
     except db_table.TableUnavailable:
-        raise AttachmentRepositoryConflict("dependency_failure") from None
+        raise UploadStoreConflict("dependency_failure") from None
     return True
 
 
@@ -973,7 +1039,7 @@ def claim_account_upload_cleanup(
     ]
     try:
         _transact(operations, table=table)
-    except AttachmentRepositoryConflict:
+    except UploadStoreConflict:
         return None
     current = get_upload_intent(upload_id, table=table)
     if (
@@ -1018,7 +1084,7 @@ def delete_account_upload_tombstone(
     ]
     try:
         _transact(operations, table=table)
-    except AttachmentRepositoryConflict:
+    except UploadStoreConflict:
         return False
     return True
 
@@ -1258,7 +1324,7 @@ def _apply_transition(
     except db_table.WriteRefused:
         return None
     except db_table.TableUnavailable:
-        raise AttachmentRepositoryConflict("dependency_failure") from None
+        raise UploadStoreConflict("dependency_failure") from None
     if not return_new:
         return {}
     return row or None

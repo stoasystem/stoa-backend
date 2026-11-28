@@ -18,6 +18,64 @@ from stoa.db import table as db_table
 from stoa.db.repositories import attachment_repo
 from stoa.security import attachment_errors
 from stoa.security.attachment_errors import AttachmentDecisionError, AttachmentErrorCode
+from stoa.services.uploads import _store as upload_store
+
+
+class _Refusing:
+    """A table whose every update is refused as malformed, in the provider's own words."""
+
+    def update_item(self, **_request):
+        raise ClientError(
+            {
+                "Error": {
+                    "Code": "ValidationException",
+                    "Message": (
+                        "The provided key element does not match the schema for "
+                        "11111111-2222-3333-4444-555555555555"
+                    ),
+                }
+            },
+            "UpdateItem",
+        )
+
+
+def test_an_upload_store_dependency_failure_names_its_cause_and_site(caplog):
+    """The upload's store reports its own failures, and says as much of them (#658).
+
+    The line is the store's own, under the store's logger: the cause by class,
+    the provider's code and the rule it named with anything id-shaped taken
+    out, and the function and line that decided.
+    """
+    with caplog.at_level(logging.INFO, logger=upload_store.__name__):
+        with pytest.raises(upload_store.UploadStoreConflict) as refused:
+            upload_store.mark_invalid(
+                "upload-1", "student-1", 1, "unsupported_type", table=_Refusing()
+            )
+
+    assert refused.value.category == "dependency_failure"
+    record = next(r for r in caplog.records if "upload_store_conflict" in r.getMessage())
+    message = record.getMessage()
+    assert record.name == upload_store.__name__
+    assert record.levelno == logging.WARNING
+    assert "category=dependency_failure" in message
+    assert "site=_apply_transition:" in message
+    assert "cause=TableUnavailable" in message
+    assert "detail=ValidationException: The provided key element does not match" in message
+    assert "11111111-2222-3333-4444-555555555555" not in message
+    assert not any("attachment_repository_conflict" in r.getMessage() for r in caplog.records)
+
+
+def test_an_upload_store_conflict_does_not_cry_wolf(caplog):
+    """A row that is not what the step was built on is ordinary control flow."""
+    with caplog.at_level(logging.INFO, logger=upload_store.__name__):
+        with pytest.raises(upload_store.UploadStoreConflict) as refused:
+            upload_store.usable_until({"usable_until": "soon"})
+
+    assert refused.value.category == "conditional_conflict"
+    record = next(r for r in caplog.records if "upload_store_conflict" in r.getMessage())
+    assert record.levelno == logging.INFO
+    assert "site=_required_integer:" in record.getMessage()
+    assert "cause=none detail=raised" in record.getMessage()
 
 
 def test_dependency_failure_names_its_cause_and_site(caplog):

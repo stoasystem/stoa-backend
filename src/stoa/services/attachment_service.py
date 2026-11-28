@@ -113,7 +113,12 @@ class PreparedSavedAttachmentDownload:
 def _gateway_call(
     operation, *, conflict_code=AttachmentErrorCode.UPLOAD_NOT_FOUND
 ):
-    """Keep repository/provider diagnostics behind one closed upload boundary."""
+    """Keep repository/provider diagnostics behind one closed upload boundary.
+
+    The attachment repository's conflicts are answered here. The upload's own
+    store answers its own first (`uploads._lifecycle._store_call`) and leaves
+    the rest to this (#658).
+    """
     try:
         return operation()
     except AttachmentDecisionError:
@@ -122,10 +127,6 @@ def _gateway_call(
         if exc.category == "dependency_failure":
             raise AttachmentDecisionError(
                 AttachmentErrorCode.UPLOAD_SERVICE_UNAVAILABLE
-            ) from None
-        if exc.category == "chunk_conflict":
-            raise AttachmentDecisionError(
-                AttachmentErrorCode.UPLOAD_CHUNK_CONFLICT
             ) from None
         raise AttachmentDecisionError(conflict_code) from None
     except Exception as exc:

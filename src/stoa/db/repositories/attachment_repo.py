@@ -187,9 +187,8 @@ class AttachmentRepositoryConflict(Exception):
     other 503. The cause is still in flight while this is constructed, so it
     is recorded once here instead of at every site.
 
-    An attachment's own: raised here and by the store of the upload it starts
-    as (`uploads._store`), whose failures leave by the same upload boundary.
-    The question and the learning session report theirs with their own (#658).
+    An attachment's own, raised here only. The upload an attachment starts as,
+    the question and the learning session report theirs with their own (#658).
     """
 
     category: str = "conditional_conflict"
