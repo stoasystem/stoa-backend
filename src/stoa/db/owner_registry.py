@@ -63,7 +63,6 @@ DERIVED_PREFIXES: tuple[str, ...] = (
     "USAGE#",  # usage_period / practice_repo
     "USAGE_LEDGER#",  # usage_ledger_repo
     "STORAGE#",  # attachment_repo storage usage
-    "OWNER#",  # attachment_repo owner index rows
     "ALLOWANCE#",  # allowance_repo, keyed by beneficiary
     "LEARNING_MEMORY#",  # retired memory snapshots (#675); old rows are still deleted
     "CURRICULUM_SIGNAL_OWNER#",  # curriculum_analytics_repo owner manifest
