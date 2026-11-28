@@ -908,8 +908,7 @@ def bind_message_attachments(
     prepared: list[tuple[str, dict[str, Any]]],
     effective_plan: str,
     now: datetime | None = None,
-    command_operations: Callable[..., Sequence[attachment_repo.TransactionOperation]]
-    | None = None,
+    command_operations: Callable[..., Sequence[dict[str, object]]] | None = None,
     deterministic_attachment_ids: Sequence[object] | None = None,
 ) -> list[AttachmentSummary]:
     """Atomically persist a message and every fresh/reused attachment reference.
@@ -990,7 +989,7 @@ def bind_message_attachments(
     try:
         account_fence = account_deletion_repo.require_active_account_fence(actor.user_id)
         generation = int(account_fence["generation"])
-        attachment_repo.transact(
+        attachment_repo.commit_message_attachment_transaction(
             attachment_repo.build_message_attachment_transaction(
                 message_put=message_put(bound_attachment_ids, generation),
                 fresh=fresh,

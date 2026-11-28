@@ -42,6 +42,7 @@ from fakes.ask_question import _private_message as _message
 from fakes.ask_question import model as model  # noqa: F401 - the fixture
 from fakes.ask_question import table as table  # noqa: F401 - the fixture
 from fakes.dynamodb import from_wire
+from stoa.db import table as db_table
 from stoa.db.repositories import attachment_repo
 from stoa.services import learning_session
 from stoa.services.ask_question import _store as ask_question_store
@@ -67,6 +68,26 @@ def _transaction_cancel(codes: list[str]) -> ClientError:
         },
         "TransactWriteItems",
     )
+
+
+def _usage_event(operations: list[dict[str, Any]]) -> dict[str, Any]:
+    """The chat usage event a transaction puts."""
+    return next(
+        operation["Put"]["Item"]
+        for operation in operations
+        if operation.get("Put", {}).get("Item", {}).get("entity_type") == "usage_ledger_event"
+    )
+
+
+def _command_updates(operations: list[dict[str, Any]]) -> list[dict[str, Any]]:
+    """Every update of a message command in a transaction."""
+    return [
+        operation["Update"]
+        for operation in operations
+        if str(operation.get("Update", {}).get("Key", {}).get("SK", "")).startswith(
+            "MESSAGE_COMMAND#"
+        )
+    ]
 
 
 class _ClaimTable:
@@ -207,7 +228,7 @@ def _assistant_message_put(message_id: str) -> dict[str, object]:
 
 def test_bind_transaction_uses_persisted_period_and_puts_usage_with_message_effects() -> None:
     command = _message_command(counter_value=3)
-    operations = attachment_repo.build_message_attachment_transaction(
+    transaction = attachment_repo.build_message_attachment_transaction(
         message_put=_student_message_put("2026-07-18T00:00:02+00:00"),
         fresh=[],
         reused=[],
@@ -220,24 +241,15 @@ def test_bind_transaction_uses_persisted_period_and_puts_usage_with_message_effe
         ),
     )
 
-    usage_operation = next(
-        operation
-        for operation in operations
-        if operation.kind is attachment_repo.TransactionOperationKind.USAGE_EVENT_PUT
-    )
-    assert isinstance(usage_operation.item, dict)
-    put = usage_operation.item["Put"]
-    assert isinstance(put, dict)
-    usage = put["Item"]
-    assert isinstance(usage, dict)
+    usage = _usage_event(transaction.operations)
     assert usage["quota_period"] == "2026-07-17"
     assert usage["counter_value_after"] == 3
     assert usage["event_id"] == command["usage_event_id"]
     assert usage["request_correlation_id"] == "student-message-1"
     assert usage["SK"].startswith("EVENT#chat_message#2026-07-17#")
-    assert [operation.kind for operation in operations].count(
-        attachment_repo.TransactionOperationKind.MESSAGE_COMMAND_UPDATE
-    ) == 1
+    assert len(_command_updates(transaction.operations)) == 1
+    # A message without a fresh file charges no storage.
+    assert transaction.storage_quota_position is None
 
 
 class _CompletionTable:
@@ -328,13 +340,15 @@ def test_deterministic_prebind_rejection_is_terminal_and_compensates_once(code: 
     )
     assert result.disposition is ask_question_store.MessageCommandDisposition.REJECTED
     assert result.error_code == code
-    kinds = [operation.kind for operation in result.operations]
-    assert kinds == [
-        attachment_repo.TransactionOperationKind.MESSAGE_COMMAND_REJECT,
-        attachment_repo.TransactionOperationKind.CHAT_QUOTA_OPERATION_DELETE,
-        attachment_repo.TransactionOperationKind.CHAT_QUOTA_COMPENSATE,
-    ]
+    # The command is rejected, its quota operation deleted and the count given back.
+    rejected, operation_deleted, compensated = result.operations
+    assert rejected["Update"]["Key"]["SK"].startswith("MESSAGE_COMMAND#")
+    assert rejected["Update"]["ExpressionAttributeValues"][":rejected"] == "rejected"
+    assert operation_deleted["Delete"]["Key"]["SK"] == "CHAT_QUOTA_OP#command-1"
+    assert compensated["Update"]["UpdateExpression"] == "SET #count=#count-:one"
     assert len(table.transactions) == 1
+    # The transaction sent is exactly those three: no account fence in front.
+    assert table.transactions[0] == list(result.operations)
 
 
 @pytest.mark.parametrize(
@@ -429,7 +443,7 @@ def test_cross_midnight_replay_uses_original_quota_and_usage_identity() -> None:
         now_epoch=int(datetime(2026, 7, 18, 0, 0, 5, tzinfo=timezone.utc).timestamp()),
     )
     assert classified.command is not None
-    operations = attachment_repo.build_message_attachment_transaction(
+    transaction = attachment_repo.build_message_attachment_transaction(
         message_put=_student_message_put("2026-07-18T00:00:05+00:00"),
         fresh=[],
         reused=[],
@@ -441,16 +455,7 @@ def test_cross_midnight_replay_uses_original_quota_and_usage_identity() -> None:
             classified.command, owner_id="student-1", now_iso="2026-07-18T00:00:05+00:00"
         ),
     )
-    usage_operation = next(
-        operation
-        for operation in operations
-        if operation.kind is attachment_repo.TransactionOperationKind.USAGE_EVENT_PUT
-    )
-    assert isinstance(usage_operation.item, dict)
-    put = usage_operation.item["Put"]
-    assert isinstance(put, dict)
-    usage = put["Item"]
-    assert isinstance(usage, dict)
+    usage = _usage_event(transaction.operations)
     assert usage["quota_period"] == "2026-07-17"
     assert usage["counter_value_after"] == 5
     assert usage["event_id"] == before_midnight["usage_event_id"]
@@ -494,12 +499,11 @@ def test_message_command_claim_groups_command_quota_operation_and_counter() -> N
         limit=8,
         expires_at=2_000_000_000,
     )
-    # The account fence is put in front when the claim is sent (#297).
-    assert [operation.kind for operation in operations] == [
-        attachment_repo.TransactionOperationKind.MESSAGE_COMMAND_PUT,
-        attachment_repo.TransactionOperationKind.CHAT_QUOTA_OPERATION_PUT,
-        attachment_repo.TransactionOperationKind.CHAT_QUOTA_UPDATE,
-    ]
+    # The command, its quota operation and the counter, in that order. The
+    # account fence is put in front when the claim is sent (#297).
+    assert [next(iter(operation)) for operation in operations] == ["Put", "Put", "Update"]
+    assert operations[0]["Put"]["Item"]["SK"].startswith("MESSAGE_COMMAND#")
+    assert operations[2]["Update"]["Key"]["SK"].startswith("CHAT#")
     put = operations[0]["Put"]
     assert isinstance(put, dict)
     command_item = put["Item"]
@@ -642,12 +646,12 @@ def test_ai_lease_excludes_active_owner_renews_takes_over_and_terminates() -> No
 def test_completion_condition_binds_lease_owner_generation_and_unexpired_deadline(
     monkeypatch,
 ) -> None:
-    captured: list[attachment_repo.TransactionOperation] = []
+    captured: list[dict[str, Any]] = []
 
-    def transact(operations, **_kwargs):
-        captured.extend(operations)
+    class _Capture:
+        def transact_write_items(self, *, TransactItems):  # noqa: N803
+            captured.extend(from_wire(TransactItems))
 
-    monkeypatch.setattr(attachment_repo, "transact", transact)
     result = ask_question_store.complete_message_command(
         conversation_id="conv-1",
         idempotency_key="message-key",
@@ -658,17 +662,10 @@ def test_completion_condition_binds_lease_owner_generation_and_unexpired_deadlin
         assistant_message_put=_assistant_message_put("assistant"),
         result_json='{"studentMessage":{},"assistantMessage":{}}',
         completed_at="2026-07-17T00:00:00Z",
-        table=object(),
+        table=_Capture(),
     )
     assert result.disposition is ask_question_store.MessageCommandDisposition.COMPLETED
-    update_operation = next(
-        operation
-        for operation in captured
-        if operation.kind is attachment_repo.TransactionOperationKind.MESSAGE_COMMAND_UPDATE
-    )
-    assert isinstance(update_operation.item, dict)
-    update = update_operation.item["Update"]
-    assert isinstance(update, dict)
+    (update,) = _command_updates(captured)
     assert "leaseOwner=:lease_owner" in update["ConditionExpression"]
     assert "attempt=:lease_attempt" in update["ConditionExpression"]
     assert "expiresAt>:completed_epoch" in update["ConditionExpression"]
@@ -944,12 +941,10 @@ def test_a_zero_row_still_refuses_a_claim_that_raced_past_it():
     )
     assert _claim(table, "winner").counter_value == 1
 
-    try:
-        attachment_repo.transact(stale, table=table, owner=OWNER, generation=1)
-    except attachment_repo.AttachmentTransactionError:
-        pass
-    else:
-        raise AssertionError("a claim built on a stale 0 was written")
+    with pytest.raises(db_table.WriteRefused) as refused:
+        db_table.fenced(OWNER, stale, generation=1, table=table)
+    # The command and its quota operation are new; the counter is what refuses.
+    assert refused.value.failed_conditions == (2,)
     assert _count(table) == 1
 
 
@@ -980,18 +975,16 @@ def test_command_claim_and_text_only_message_commit_share_account_fence() -> Non
         expires_at=100,
         account_fence_generation=7,
     )
-    # The claim, like the commit below, is sent behind the fence at its generation.
-    assert all(
-        operation.kind is not attachment_repo.TransactionOperationKind.ACCOUNT_RETENTION_FENCE_CHECK
-        for operation in claim
-    )
+    # The claim, like the commit below, checks no fence of its own: it is sent
+    # behind the account fence at its generation.
+    assert all("ConditionCheck" not in operation for operation in claim)
     claimed: list[dict[str, Any]] = []
 
     class _ClaimCapture:
         def transact_write_items(self, *, TransactItems: list[dict[str, Any]]) -> None:  # noqa: N803
             claimed.extend(from_wire(TransactItems))
 
-    attachment_repo.transact(claim, owner=STUDENT_ID, generation=7, table=_ClaimCapture())
+    db_table.fenced(STUDENT_ID, claim, generation=7, table=_ClaimCapture())
     assert claimed[0]["ConditionCheck"]["Key"] == {"PK": f"USER#{STUDENT_ID}", "SK": "ACCOUNT_FENCE"}
     assert claimed[0]["ConditionCheck"]["ExpressionAttributeValues"][":generation"] == 7
 
@@ -1018,17 +1011,16 @@ def test_command_claim_and_text_only_message_commit_share_account_fence() -> Non
         ),
     )
     # The commit is sent behind the fence the message was stamped with.
-    assert all(
-        operation.kind is not attachment_repo.TransactionOperationKind.ACCOUNT_RETENTION_FENCE_CHECK
-        for operation in commit
-    )
+    assert all("ConditionCheck" not in operation for operation in commit.operations)
     sent: list[dict[str, Any]] = []
 
     class _Capture:
         def transact_write_items(self, *, TransactItems: list[dict[str, Any]]) -> None:  # noqa: N803
             sent.extend(from_wire(TransactItems))
 
-    attachment_repo.transact(commit, owner=STUDENT_ID, generation=7, table=_Capture())
+    attachment_repo.commit_message_attachment_transaction(
+        commit, owner=STUDENT_ID, generation=7, table=_Capture()
+    )
     assert sent[0]["ConditionCheck"]["Key"] == {"PK": f"USER#{STUDENT_ID}", "SK": "ACCOUNT_FENCE"}
     assert sent[0]["ConditionCheck"]["ExpressionAttributeValues"][":generation"] == 7
 
@@ -1144,9 +1136,206 @@ def test_claim_conditions_compare_a_path_not_two_placeholders() -> None:
             account_fence_generation=1,
         )
         for operation in operations:
-            body = next(iter(operation.item.values()))
+            body = next(iter(operation.values()))
             condition = body.get("ConditionExpression", "")
             for left, right in _comparison_operands(condition):
                 assert not (left.startswith(":") and right.startswith(":")), (
                     f"comparison between two placeholders: {left} vs {right}"
                 )
+
+
+# ── #657: what each of the question's own transactions makes of a refusal ────
+#
+# Written against the store as it was while `attachment_repo.transact` sorted
+# these refusals by operation kind, and kept unchanged when the store took to
+# calling the table gateway itself: a condition that did not hold (the account
+# fence among them) is a conflict the store reads the command back for, and
+# everything else is a retry.
+
+
+def _first_own(items: list[dict[str, Any]]) -> int:
+    """The position after the account fence check the gateway puts in front."""
+    check = items[0].get("ConditionCheck", {})
+    return 1 if check.get("Key", {}).get("SK") == "ACCOUNT_FENCE" else 0
+
+
+def _reasons(items: list[dict[str, Any]], marks: dict[int, str]) -> ClientError:
+    codes = ["None"] * len(items)
+    for position, code in marks.items():
+        codes[position] = code
+    return _transaction_cancel(codes)
+
+
+def _provider_error(code: str) -> ClientError:
+    return ClientError(
+        {"Error": {"Code": code, "Message": "refusal-private-canary"}}, "TransactWriteItems"
+    )
+
+
+# name -> (what the table answers the transaction with, what the store makes of it)
+_REFUSALS: dict[str, tuple[Any, str]] = {
+    "fence_condition": (lambda items: _reasons(items, {0: "ConditionalCheckFailed"}), "conflict"),
+    "own_condition": (
+        lambda items: _reasons(items, {_first_own(items): "ConditionalCheckFailed"}),
+        "conflict",
+    ),
+    "lone_condition": (lambda items: _provider_error("ConditionalCheckFailedException"), "conflict"),
+    "own_transaction_conflict": (
+        lambda items: _reasons(items, {_first_own(items): "TransactionConflict"}),
+        "retry",
+    ),
+    "own_throttled": (
+        lambda items: _reasons(items, {_first_own(items): "ThrottlingError"}),
+        "retry",
+    ),
+    "own_validation": (
+        lambda items: _reasons(items, {_first_own(items): "ValidationError"}),
+        "retry",
+    ),
+    "condition_beside_a_conflict": (
+        lambda items: _reasons(
+            items,
+            {_first_own(items): "ConditionalCheckFailed", len(items) - 1: "TransactionConflict"},
+        ),
+        "retry",
+    ),
+    "fence_busy": (lambda items: _reasons(items, {0: "TransactionConflict"}), "retry"),
+    "reasons_unreadable": (lambda items: _provider_error("TransactionCanceledException"), "retry"),
+    "table_unavailable": (lambda items: _provider_error("InternalServerError"), "retry"),
+    "transport": (lambda items: TimeoutError("refusal-private-canary"), "retry"),
+}
+# The two that are about the fence need a fenced transaction.
+_UNFENCED_REFUSALS = sorted(set(_REFUSALS) - {"fence_condition", "fence_busy"})
+
+
+class _RefusingTable:
+    """Refuses every transaction as scripted; answers a command read with `command`."""
+
+    def __init__(self, refusal: str, *, command: dict[str, Any] | None, from_start: bool) -> None:
+        self.refuse = _REFUSALS[refusal][0]
+        self.command = command
+        self.from_start = from_start
+        self.transactions = 0
+
+    def get_item(self, *, Key, ConsistentRead=True):  # noqa: N803
+        del ConsistentRead
+        if Key["SK"].startswith("MESSAGE_COMMAND#") and self.command is not None:
+            if self.from_start or self.transactions:
+                return {"Item": dict(self.command)}
+        return {}
+
+    def transact_write_items(self, *, TransactItems):  # noqa: N803
+        self.transactions += 1
+        raise self.refuse(from_wire(TransactItems))
+
+
+@pytest.fixture
+def _no_pause(monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setattr(db_table, "_sleep", lambda _seconds: None)
+
+
+@pytest.mark.parametrize("refusal", sorted(_REFUSALS))
+def test_a_refused_claim_reads_the_command_back_only_for_a_conflict(refusal, _no_pause) -> None:
+    Disposition = ask_question_store.MessageCommandDisposition
+    table = _RefusingTable(refusal, command=_message_command(counter_value=4), from_start=False)
+
+    result = ask_question_store.claim_message_command_and_quota(
+        command=_message_command(),
+        owner_id="student-1",
+        quota_period="2026-07-17",
+        limit=8,
+        expires_at=1784505599,
+        table=table,
+    )
+
+    expected = {"conflict": Disposition.RESUME, "retry": Disposition.RETRYABLE}
+    assert result.disposition is expected[_REFUSALS[refusal][1]]
+    assert "private-canary" not in str(result)
+
+
+@pytest.mark.parametrize("refusal", sorted(_REFUSALS))
+def test_a_refused_lease_claim_reads_the_command_back_only_for_a_conflict(
+    refusal, _no_pause
+) -> None:
+    Disposition = ask_question_store.MessageCommandDisposition
+    command = _message_command(status="message_committed", account_fence_generation=1)
+    table = _RefusingTable(refusal, command=command, from_start=True)
+
+    result = ask_question_store.claim_message_ai_lease(
+        conversation_id="conv-1",
+        idempotency_key="message-key",
+        owner_id="student-1",
+        lease_owner="lease-1",
+        now_epoch=100,
+        expires_at=220,
+        table=table,
+    )
+
+    # The command read back is still committed and unclaimed: the next delivery's to resume.
+    expected = {"conflict": Disposition.RESUME, "retry": Disposition.RETRYABLE}
+    assert result.disposition is expected[_REFUSALS[refusal][1]]
+    assert (result.command is not None) is (_REFUSALS[refusal][1] == "conflict")
+
+
+@pytest.mark.parametrize("refusal", sorted(_REFUSALS))
+def test_a_refused_completion_is_retryable_unless_it_landed(refusal, _no_pause) -> None:
+    command = _message_command(status="ai_running", leaseOwner="lease-1", attempt=1)
+    table = _RefusingTable(refusal, command=command, from_start=True)
+
+    result = ask_question_store.complete_message_command(
+        conversation_id="conv-1",
+        idempotency_key="message-key",
+        owner_id="student-1",
+        lease_owner="lease-1",
+        assistant_message_put=_assistant_message_put("assistant-message-1"),
+        result_json='{"studentMessage":{},"assistantMessage":{}}',
+        completed_at="2026-07-18T00:00:03+00:00",
+        table=table,
+    )
+
+    assert result.disposition is ask_question_store.MessageCommandDisposition.RETRYABLE
+    assert "private-canary" not in str(result)
+
+
+@pytest.mark.parametrize("refusal", sorted(_REFUSALS))
+def test_a_refused_lease_renewal_is_false_for_a_conflict_and_a_dependency_failure_otherwise(
+    refusal, _no_pause
+) -> None:
+    table = _RefusingTable(refusal, command=None, from_start=True)
+
+    def renew() -> bool:
+        return ask_question_store.renew_message_ai_lease(
+            conversation_id="conv-1",
+            idempotency_key="message-key",
+            owner_id="student-1",
+            lease_owner="lease-1",
+            now_epoch=160,
+            expires_at=280,
+            table=table,
+        )
+
+    if _REFUSALS[refusal][1] == "conflict":
+        assert renew() is False
+    else:
+        with pytest.raises(attachment_repo.AttachmentRepositoryConflict) as captured:
+            renew()
+        assert captured.value.category == "dependency_failure"
+        assert "private-canary" not in str(captured.value)
+
+
+@pytest.mark.parametrize("refusal", _UNFENCED_REFUSALS)
+def test_a_refused_rejection_is_retryable_unless_it_landed(refusal) -> None:
+    table = _RefusingTable(refusal, command=_message_command(counter_value=3), from_start=True)
+
+    result = ask_question_store.reject_message_command_and_compensate(
+        conversation_id="conv-1",
+        idempotency_key="message-key",
+        owner_id="student-1",
+        fingerprint="f" * 64,
+        error_code="upload_not_found",
+        now_iso="2026-07-18T00:00:01+00:00",
+        table=table,
+    )
+
+    assert result.disposition is ask_question_store.MessageCommandDisposition.RETRYABLE
+    assert table.transactions == 1

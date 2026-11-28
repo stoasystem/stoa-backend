@@ -73,19 +73,6 @@ def _conversation_repository_call(
         return operation()
     except AttachmentDecisionError:
         raise
-    except attachment_repo.AttachmentTransactionError as exc:
-        code = {
-            attachment_repo.AttachmentTransactionOutcome.QUOTA_EXCEEDED: (
-                AttachmentErrorCode.STORAGE_QUOTA_EXCEEDED
-            ),
-            attachment_repo.AttachmentTransactionOutcome.RETRYABLE_DEPENDENCY: (
-                AttachmentErrorCode.UPLOAD_SERVICE_UNAVAILABLE
-            ),
-            attachment_repo.AttachmentTransactionOutcome.CONCEALED_RESOURCE_CONFLICT: (
-                conflict_code
-            ),
-        }[exc.outcome]
-        raise AttachmentDecisionError(code) from None
     except attachment_repo.AttachmentRepositoryConflict as exc:
         if exc.category == "dependency_failure":
             raise AttachmentDecisionError(

@@ -15,7 +15,6 @@ from stoa.db import data_catalog
 from stoa.db import table as db_table
 from stoa.db.repositories import (
     account_deletion_repo,
-    attachment_repo,
     user_repo,
 )
 from stoa.security.errors import SecurityDecisionError
@@ -313,10 +312,6 @@ def test_every_primary_writer_uses_the_same_active_fence_and_exact_generation(mo
         table=_ConversationTable(),
     )
     def payload(operation: object) -> dict[str, Any]:
-        if isinstance(operation, attachment_repo.TransactionOperation):
-            if not isinstance(operation.item, Mapping):
-                raise AssertionError("transaction operation has malformed payload")
-            return dict(operation.item)
         if isinstance(operation, Mapping):
             return dict(operation)
         raise AssertionError("unexpected transaction operation")

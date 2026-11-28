@@ -31,7 +31,6 @@ from stoa.db.repositories.attachment_repo import (
     _required_integer,
     _required_text,
     _update_item,
-    transact,
 )
 
 
@@ -50,6 +49,20 @@ def _one_page(
     try:
         return next(db_table.pages(read, start=start or None, table=table, **request))
     except db_table.TableUnavailable:
+        raise AttachmentRepositoryConflict("dependency_failure") from None
+
+
+def _transact(operations: list[dict[str, object]], *, table: object | None) -> None:
+    """One transaction of the upload's own rows, outside any account fence.
+
+    A refusal is this store's conflict, as a refused single write is; anything
+    else a `dependency_failure` one.
+    """
+    try:
+        db_table.transact(operations, table=table)
+    except db_table.WriteRefused:
+        raise AttachmentRepositoryConflict() from None
+    except Exception:
         raise AttachmentRepositoryConflict("dependency_failure") from None
 
 
@@ -737,7 +750,7 @@ def scrub_upload_parts(
         ):
             raise AttachmentRepositoryConflict("dependency_failure")
         operations.append({"Delete": {"Key": key}})
-    transact(operations, table=table)
+    _transact(operations, table=table)
     return len(items), page.last_key
 
 
@@ -886,7 +899,7 @@ def claim_account_upload_cleanup(
         },
     ]
     try:
-        transact(operations, table=table)
+        _transact(operations, table=table)
     except AttachmentRepositoryConflict:
         return None
     current = get_upload_intent(upload_id, table=table)
@@ -931,7 +944,7 @@ def delete_account_upload_tombstone(
         },
     ]
     try:
-        transact(operations, table=table)
+        _transact(operations, table=table)
     except AttachmentRepositoryConflict:
         return False
     return True

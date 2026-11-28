@@ -4,11 +4,13 @@ Moved from `attachment_repo` (#217, step 1 of #204). The command row, the AI
 lease, the provider records, the generation progress and the settlement of the
 quota reservation are the question's own; attachment and conversation rows stay
 in `attachment_repo`, which this module still writes through for the shared
-transaction, key and scrub helpers.
+key and scrub helpers. Its own transactions go to the table gateway
+(`db_table.fenced`, `db_table.transact`) and it reads their refusals itself (#657).
 """
 
 from __future__ import annotations
 
+import logging
 from collections.abc import Mapping, Sequence
 from dataclasses import dataclass
 from datetime import UTC, datetime, timedelta
@@ -20,6 +22,8 @@ from typing import Any
 from stoa.db import owner_registry
 from stoa.db import table as db_table
 from stoa.db.repositories import account_deletion_repo, attachment_repo
+
+logger = logging.getLogger(__name__)
 
 
 class MessageCommandDisposition(StrEnum):
@@ -45,10 +49,42 @@ class MessageCommandResult:
     counter_value: int | None = None
     error_code: str | None = None
     attempt: int | None = None
-    operations: tuple[attachment_repo.TransactionOperation, ...] = ()
+    operations: tuple[dict[str, object], ...] = ()
     # On a claimed AI lease: the status the command had just before the claim,
     # which tells a lease that ran out from an attempt that ended on its own.
     previous_status: str | None = None
+
+
+def _condition_refused(exc: Exception) -> bool:
+    """Whether one of the question's transactions was turned down by a condition.
+
+    That is a conflict: the command, the counter or the account fence is not
+    what the transaction was built on, and the caller reads the command back
+    to see what is there now. Anything else - a busy row or a capacity limit
+    beside it, reasons that cannot be read, a table that could not be asked -
+    decides nothing about the command, and the same write may be sent again.
+    """
+    if isinstance(exc, account_deletion_repo.AccountNotWritable):
+        return True
+    return (
+        isinstance(exc, db_table.WriteRefused)
+        and exc.condition_failed
+        and exc.causes <= {db_table.ReasonKind.CONDITION_FAILED}
+    )
+
+
+def _log_refused(site: str, exc: Exception) -> None:
+    """One line for a transaction that did not commit: which step, and why by class and code.
+
+    The provider's message carries account coordinates and is never written down.
+    """
+    logger.warning(
+        "question_transaction_failed site=%s outcome=%s cause=%s detail=%s",
+        site,
+        "conflict" if _condition_refused(exc) else "retry",
+        type(exc).__name__,
+        exc.code if isinstance(exc, (db_table.WriteRefused, db_table.TableUnavailable)) else "-",
+    )
 
 
 # A generation is tried this many times under one command, whichever way the
@@ -482,7 +518,7 @@ def build_message_command_claim_transaction(
     limit: int,
     expires_at: int,
     account_fence_generation: int = 1,
-) -> list[attachment_repo.TransactionOperation]:
+) -> list[dict[str, object]]:
     command_id = str(command["command_id"])
     expected_exists = expected_counter > 0
     # The daily limit is compared in the caller, which reads the counter before
@@ -505,58 +541,49 @@ def build_message_command_claim_transaction(
         ":expected": expected_counter,
     }
     return [
-        attachment_repo.TransactionOperation(
-            attachment_repo.TransactionOperationKind.MESSAGE_COMMAND_PUT,
-            {
-                "Put": {
-                    "Item": {
-                        **message_command_key(
-                            str(command["conversation_id"]), str(command["idempotency_key"])
-                        ),
-                        **command,
-                        "owner_id": owner_id,
-                        "student_id": owner_id,
-                        "account_fence_generation": account_fence_generation,
-                        "counter_value": expected_counter + 1,
-                        "quota_period": quota_period,
-                        "expires_at": expires_at,
-                    },
-                    "ConditionExpression": "attribute_not_exists(PK) AND attribute_not_exists(SK)",
-                }
-            },
-        ),
-        attachment_repo.TransactionOperation(
-            attachment_repo.TransactionOperationKind.CHAT_QUOTA_OPERATION_PUT,
-            {
-                "Put": {
-                    "Item": {
-                        **chat_quota_operation_key(owner_id, command_id),
-                        "entity_type": "chat_quota_operation",
-                        "command_id": command_id,
-                        "owner_id": owner_id,
-                        "quota_period": quota_period,
-                        "counter_value": expected_counter + 1,
-                        "created_at": command["created_at"],
-                        "expires_at": expires_at,
-                    },
-                    "ConditionExpression": "attribute_not_exists(PK) AND attribute_not_exists(SK)",
-                }
-            },
-        ),
-        attachment_repo.TransactionOperation(
-            attachment_repo.TransactionOperationKind.CHAT_QUOTA_UPDATE,
-            {
-                "Update": {
-                    "Key": chat_quota_key(owner_id, quota_period),
-                    "UpdateExpression": "SET #count=:next, #ttl=if_not_exists(#ttl,:expires)",
-                    "ConditionExpression": counter_condition,
-                    "ExpressionAttributeNames": {"#count": "count", "#ttl": "expires_at"},
-                    "ExpressionAttributeValues": {
-                        **values,
-                    },
-                }
-            },
-        ),
+        {
+            "Put": {
+                "Item": {
+                    **message_command_key(
+                        str(command["conversation_id"]), str(command["idempotency_key"])
+                    ),
+                    **command,
+                    "owner_id": owner_id,
+                    "student_id": owner_id,
+                    "account_fence_generation": account_fence_generation,
+                    "counter_value": expected_counter + 1,
+                    "quota_period": quota_period,
+                    "expires_at": expires_at,
+                },
+                "ConditionExpression": "attribute_not_exists(PK) AND attribute_not_exists(SK)",
+            }
+        },
+        {
+            "Put": {
+                "Item": {
+                    **chat_quota_operation_key(owner_id, command_id),
+                    "entity_type": "chat_quota_operation",
+                    "command_id": command_id,
+                    "owner_id": owner_id,
+                    "quota_period": quota_period,
+                    "counter_value": expected_counter + 1,
+                    "created_at": command["created_at"],
+                    "expires_at": expires_at,
+                },
+                "ConditionExpression": "attribute_not_exists(PK) AND attribute_not_exists(SK)",
+            }
+        },
+        {
+            "Update": {
+                "Key": chat_quota_key(owner_id, quota_period),
+                "UpdateExpression": "SET #count=:next, #ttl=if_not_exists(#ttl,:expires)",
+                "ConditionExpression": counter_condition,
+                "ExpressionAttributeNames": {"#count": "count", "#ttl": "expires_at"},
+                "ExpressionAttributeValues": {
+                    **values,
+                },
+            }
+        },
     ]
 
 
@@ -610,7 +637,7 @@ def _message_usage_event_item(
 
 def message_committed_operations(
     command: dict[str, object], *, owner_id: str, now_iso: str
-) -> list[attachment_repo.TransactionOperation]:
+) -> list[dict[str, object]]:
     """What the student's message commit writes of the question, after the message itself.
 
     The chat usage event the claim counted, and the command's step from
@@ -620,46 +647,40 @@ def message_committed_operations(
     message and its attachments are.
     """
     return [
-        attachment_repo.TransactionOperation(
-            attachment_repo.TransactionOperationKind.USAGE_EVENT_PUT,
-            {
-                "Put": {
-                    "Item": _message_usage_event_item(
-                        command=command, owner_id=owner_id, now_iso=now_iso
-                    ),
-                    "ConditionExpression": (
-                        "attribute_not_exists(PK) AND attribute_not_exists(SK)"
-                    ),
-                }
-            },
-        ),
-        attachment_repo.TransactionOperation(
-            attachment_repo.TransactionOperationKind.MESSAGE_COMMAND_UPDATE,
-            {
-                "Update": {
-                    "Key": message_command_key(
-                        attachment_repo._required_text(command.get("conversation_id")),
-                        attachment_repo._required_text(command.get("idempotency_key")),
-                    ),
-                    "UpdateExpression": (
-                        "SET #status=:committed, message_committed_at=:now, "
-                        + _SET_SWEEP_INDEX
-                    ),
-                    "ConditionExpression": (
-                        "owner_id=:owner AND fingerprint=:fingerprint AND #status=:claimed"
-                    ),
-                    "ExpressionAttributeNames": {"#status": "status"},
-                    "ExpressionAttributeValues": {
-                        ":owner": owner_id,
-                        ":fingerprint": command["fingerprint"],
-                        ":claimed": "claimed",
-                        ":committed": "message_committed",
-                        ":now": now_iso,
-                        **_sweep_index_values(_due_after(now_iso, UNCLAIMED_AFTER)),
-                    },
-                }
-            },
-        ),
+        {
+            "Put": {
+                "Item": _message_usage_event_item(
+                    command=command, owner_id=owner_id, now_iso=now_iso
+                ),
+                "ConditionExpression": (
+                    "attribute_not_exists(PK) AND attribute_not_exists(SK)"
+                ),
+            }
+        },
+        {
+            "Update": {
+                "Key": message_command_key(
+                    attachment_repo._required_text(command.get("conversation_id")),
+                    attachment_repo._required_text(command.get("idempotency_key")),
+                ),
+                "UpdateExpression": (
+                    "SET #status=:committed, message_committed_at=:now, "
+                    + _SET_SWEEP_INDEX
+                ),
+                "ConditionExpression": (
+                    "owner_id=:owner AND fingerprint=:fingerprint AND #status=:claimed"
+                ),
+                "ExpressionAttributeNames": {"#status": "status"},
+                "ExpressionAttributeValues": {
+                    ":owner": owner_id,
+                    ":fingerprint": command["fingerprint"],
+                    ":claimed": "claimed",
+                    ":committed": "message_committed",
+                    ":now": now_iso,
+                    **_sweep_index_values(_due_after(now_iso, UNCLAIMED_AFTER)),
+                },
+            }
+        },
     ]
 
 
@@ -739,14 +760,12 @@ def claim_message_command_and_quota(
             account_fence_generation=account_fence_generation,
         )
         try:
-            attachment_repo.transact(
-                operations,
-                table=target,
-                owner=owner_id,
-                generation=account_fence_generation,
+            db_table.fenced(
+                owner_id, operations, generation=account_fence_generation, table=target
             )
-        except attachment_repo.AttachmentTransactionError as exc:
-            if exc.outcome is attachment_repo.AttachmentTransactionOutcome.RETRYABLE_DEPENDENCY:
+        except Exception as exc:
+            _log_refused("claim_message_command_and_quota", exc)
+            if not _condition_refused(exc):
                 return MessageCommandResult(MessageCommandDisposition.RETRYABLE)
             raced = read_message_command_result(
                 str(command["conversation_id"]),
@@ -875,58 +894,52 @@ def claim_message_ai_lease(
             ),
             attempt=persisted_attempt,
         )
-    try:
-        attachment_repo.transact(
-            [
-                attachment_repo.TransactionOperation(
-                    attachment_repo.TransactionOperationKind.MESSAGE_COMMAND_UPDATE,
-                    {
-                        "Update": {
-                            "Key": message_command_key(conversation_id, idempotency_key),
-                            "UpdateExpression": (
-                                "SET #status=:running, leaseOwner=:lease_owner, claimedAt=:claimed, "
-                                f"expiresAt=:expires, attempt=:attempt, {_SET_SWEEP_INDEX} "
-                                f"REMOVE {', '.join(MESSAGE_FAILURE_FIELDS)}"
-                            ),
-                            "ConditionExpression": (
-                                "owner_id=:owner AND account_fence_generation=:generation AND "
-                                "(#status=:committed OR (#status=:running AND "
-                                "expiresAt<=:now AND attempt<:max_attempts) OR "
-                                "(#status=:running AND expiresAt<=:now AND "
-                                "attempt=:max_attempts AND "
-                                "provider_result_attempt=:max_attempts AND "
-                                "attribute_exists(provider_result_json)) OR "
-                                "(#status=:failed AND failure_retryable=:retryable AND "
-                                "attempt<:max_attempts)) AND "
-                                + mark_condition
-                            ),
-                            "ExpressionAttributeNames": {"#status": "status"},
-                            "ExpressionAttributeValues": {
-                                ":owner": owner_id,
-                                ":generation": generation,
-                                ":committed": "message_committed",
-                                ":running": "ai_running",
-                                ":failed": "failed",
-                                ":retryable": True,
-                                ":lease_owner": lease_owner,
-                                ":claimed": now_epoch,
-                                ":expires": expires_at,
-                                ":now": now_epoch,
-                                ":attempt": attempt,
-                                ":max_attempts": max_attempts,
-                                **_sweep_index_values(_due_at_epoch(expires_at)),
-                                **mark_values,
-                            },
-                        }
-                    },
+    operations: list[dict[str, object]] = [
+        {
+            "Update": {
+                "Key": message_command_key(conversation_id, idempotency_key),
+                "UpdateExpression": (
+                    "SET #status=:running, leaseOwner=:lease_owner, claimedAt=:claimed, "
+                    f"expiresAt=:expires, attempt=:attempt, {_SET_SWEEP_INDEX} "
+                    f"REMOVE {', '.join(MESSAGE_FAILURE_FIELDS)}"
                 ),
-            ],
-            table=target,
-            owner=owner_id,
-            generation=generation,
-        )
-    except attachment_repo.AttachmentTransactionError as exc:
-        if exc.outcome is attachment_repo.AttachmentTransactionOutcome.CONCEALED_RESOURCE_CONFLICT:
+                "ConditionExpression": (
+                    "owner_id=:owner AND account_fence_generation=:generation AND "
+                    "(#status=:committed OR (#status=:running AND "
+                    "expiresAt<=:now AND attempt<:max_attempts) OR "
+                    "(#status=:running AND expiresAt<=:now AND "
+                    "attempt=:max_attempts AND "
+                    "provider_result_attempt=:max_attempts AND "
+                    "attribute_exists(provider_result_json)) OR "
+                    "(#status=:failed AND failure_retryable=:retryable AND "
+                    "attempt<:max_attempts)) AND "
+                    + mark_condition
+                ),
+                "ExpressionAttributeNames": {"#status": "status"},
+                "ExpressionAttributeValues": {
+                    ":owner": owner_id,
+                    ":generation": generation,
+                    ":committed": "message_committed",
+                    ":running": "ai_running",
+                    ":failed": "failed",
+                    ":retryable": True,
+                    ":lease_owner": lease_owner,
+                    ":claimed": now_epoch,
+                    ":expires": expires_at,
+                    ":now": now_epoch,
+                    ":attempt": attempt,
+                    ":max_attempts": max_attempts,
+                    **_sweep_index_values(_due_at_epoch(expires_at)),
+                    **mark_values,
+                },
+            }
+        },
+    ]
+    try:
+        db_table.fenced(owner_id, operations, generation=generation, table=target)
+    except Exception as exc:
+        _log_refused("claim_message_ai_lease", exc)
+        if _condition_refused(exc):
             try:
                 reread = get_message_command(
                     conversation_id, idempotency_key, table=target
@@ -1000,57 +1013,44 @@ def complete_message_command(
         or completed_epoch < 0
     ):
         return MessageCommandResult(MessageCommandDisposition.RETRYABLE)
-    operations = [
+    operations: list[dict[str, object]] = [
         # The answer's own put, as `learning_session.append` made it (#227).
-        attachment_repo.TransactionOperation(
-            attachment_repo.TransactionOperationKind.ASSISTANT_MESSAGE_PUT,
-            assistant_message_put,
-        ),
-        attachment_repo.TransactionOperation(
-            attachment_repo.TransactionOperationKind.MESSAGE_COMMAND_UPDATE,
-            {
-                "Update": {
-                    "Key": message_command_key(conversation_id, idempotency_key),
-                    "UpdateExpression": (
-                        "SET #status=:completed, result_json=:result, completed_at=:completed_at "
-                        f"REMOVE leaseOwner, claimedAt, expiresAt, {_REMOVE_SWEEP_INDEX}, "
-                        + ", ".join(MESSAGE_ATTEMPT_TRACE_FIELDS)
-                    ),
-                    "ConditionExpression": (
-                        "owner_id=:owner AND account_fence_generation=:generation AND #status=:running AND "
-                        "leaseOwner=:lease_owner AND attempt=:lease_attempt AND "
-                        "expiresAt>:completed_epoch"
-                    ),
-                    "ExpressionAttributeNames": {"#status": "status"},
-                    "ExpressionAttributeValues": {
-                        ":owner": owner_id,
-                        ":generation": account_fence_generation,
-                        ":running": "ai_running",
-                        ":completed": "completed",
-                        ":lease_owner": lease_owner,
-                        ":lease_attempt": lease_attempt,
-                        ":completed_epoch": completed_epoch,
-                        ":result": result_json,
-                        ":completed_at": completed_at,
-                    },
-                }
-            },
-        ),
-        *(
-            attachment_repo.TransactionOperation(attachment_repo.TransactionOperationKind.KNOWLEDGE_GAP_UPDATE, dict(update))
-            for update in knowledge_gap_updates
-        ),
-        *(
-            [attachment_repo.TransactionOperation(attachment_repo.TransactionOperationKind.ASKED_KNOWLEDGE_PUT, dict(asked_knowledge_put))]
-            if asked_knowledge_put is not None
-            else []
-        ),
+        assistant_message_put,
+        {
+            "Update": {
+                "Key": message_command_key(conversation_id, idempotency_key),
+                "UpdateExpression": (
+                    "SET #status=:completed, result_json=:result, completed_at=:completed_at "
+                    f"REMOVE leaseOwner, claimedAt, expiresAt, {_REMOVE_SWEEP_INDEX}, "
+                    + ", ".join(MESSAGE_ATTEMPT_TRACE_FIELDS)
+                ),
+                "ConditionExpression": (
+                    "owner_id=:owner AND account_fence_generation=:generation AND #status=:running AND "
+                    "leaseOwner=:lease_owner AND attempt=:lease_attempt AND "
+                    "expiresAt>:completed_epoch"
+                ),
+                "ExpressionAttributeNames": {"#status": "status"},
+                "ExpressionAttributeValues": {
+                    ":owner": owner_id,
+                    ":generation": account_fence_generation,
+                    ":running": "ai_running",
+                    ":completed": "completed",
+                    ":lease_owner": lease_owner,
+                    ":lease_attempt": lease_attempt,
+                    ":completed_epoch": completed_epoch,
+                    ":result": result_json,
+                    ":completed_at": completed_at,
+                },
+            }
+        },
+        *(dict(update) for update in knowledge_gap_updates),
+        *([dict(asked_knowledge_put)] if asked_knowledge_put is not None else []),
     ]
     try:
-        attachment_repo.transact(
-            operations, table=table, owner=owner_id, generation=account_fence_generation
-        )
-    except attachment_repo.AttachmentTransactionError:
+        db_table.fenced(owner_id, operations, generation=account_fence_generation, table=table)
+    except Exception as exc:
+        # Whatever the reason, the command says whether the answer was stored.
+        _log_refused("complete_message_command", exc)
         try:
             command = get_message_command(
                 conversation_id, idempotency_key, table=table
@@ -1588,41 +1588,37 @@ def renew_message_ai_lease(
     account_fence_generation: int = 1,
     table: object | None = None,
 ) -> bool:
-    try:
-        attachment_repo.transact(
-            [
-                attachment_repo.TransactionOperation(
-                    attachment_repo.TransactionOperationKind.MESSAGE_COMMAND_UPDATE,
-                    {
-                        "Update": {
-                            "Key": message_command_key(conversation_id, idempotency_key),
-                            "UpdateExpression": (
-                                f"SET claimedAt=:now, expiresAt=:expires, {_SET_SWEEP_INDEX}"
-                            ),
-                            "ConditionExpression": (
-                                "owner_id=:owner AND account_fence_generation=:generation AND "
-                                "#status=:running AND leaseOwner=:lease_owner AND expiresAt>:now"
-                            ),
-                            "ExpressionAttributeNames": {"#status": "status"},
-                            "ExpressionAttributeValues": {
-                                ":owner": owner_id,
-                                ":generation": account_fence_generation,
-                                ":running": "ai_running",
-                                ":lease_owner": lease_owner,
-                                ":now": now_epoch,
-                                ":expires": expires_at,
-                                **_sweep_index_values(_due_at_epoch(expires_at)),
-                            },
-                        }
-                    },
+    operations: list[dict[str, object]] = [
+        {
+            "Update": {
+                "Key": message_command_key(conversation_id, idempotency_key),
+                "UpdateExpression": (
+                    f"SET claimedAt=:now, expiresAt=:expires, {_SET_SWEEP_INDEX}"
                 ),
-            ],
-            table=table,
-            owner=owner_id,
-            generation=account_fence_generation,
+                "ConditionExpression": (
+                    "owner_id=:owner AND account_fence_generation=:generation AND "
+                    "#status=:running AND leaseOwner=:lease_owner AND expiresAt>:now"
+                ),
+                "ExpressionAttributeNames": {"#status": "status"},
+                "ExpressionAttributeValues": {
+                    ":owner": owner_id,
+                    ":generation": account_fence_generation,
+                    ":running": "ai_running",
+                    ":lease_owner": lease_owner,
+                    ":now": now_epoch,
+                    ":expires": expires_at,
+                    **_sweep_index_values(_due_at_epoch(expires_at)),
+                },
+            }
+        },
+    ]
+    try:
+        db_table.fenced(
+            owner_id, operations, generation=account_fence_generation, table=table
         )
-    except attachment_repo.AttachmentTransactionError as exc:
-        if exc.outcome is attachment_repo.AttachmentTransactionOutcome.CONCEALED_RESOURCE_CONFLICT:
+    except Exception as exc:
+        _log_refused("renew_message_ai_lease", exc)
+        if _condition_refused(exc):
             return False
         raise attachment_repo.AttachmentRepositoryConflict("dependency_failure") from None
     return True
@@ -1663,60 +1659,55 @@ def reject_message_command_and_compensate(
     counter_value = attachment_repo._required_integer(
         current.command.get("counter_value"), minimum=1
     )
-    operations = (
-        attachment_repo.TransactionOperation(
-            attachment_repo.TransactionOperationKind.MESSAGE_COMMAND_REJECT,
-            {
-                "Update": {
-                    "Key": message_command_key(conversation_id, idempotency_key),
-                    "UpdateExpression": (
-                        "SET #status=:rejected, error_code=:error, rejected_at=:now"
-                    ),
-                    "ConditionExpression": (
-                        "owner_id=:owner AND fingerprint=:fingerprint AND #status=:claimed"
-                    ),
-                    "ExpressionAttributeNames": {"#status": "status"},
-                    "ExpressionAttributeValues": {
-                        ":owner": owner_id,
-                        ":fingerprint": fingerprint,
-                        ":claimed": "claimed",
-                        ":rejected": "rejected",
-                        ":error": error_code,
-                        ":now": now_iso,
-                    },
-                }
-            },
-        ),
-        attachment_repo.TransactionOperation(
-            attachment_repo.TransactionOperationKind.CHAT_QUOTA_OPERATION_DELETE,
-            {
-                "Delete": {
-                    "Key": chat_quota_operation_key(owner_id, command_id),
-                    "ConditionExpression": "command_id=:command",
-                    "ExpressionAttributeValues": {":command": command_id},
-                }
-            },
-        ),
-        attachment_repo.TransactionOperation(
-            attachment_repo.TransactionOperationKind.CHAT_QUOTA_COMPENSATE,
-            {
-                "Update": {
-                    "Key": chat_quota_key(owner_id, quota_period),
-                    "UpdateExpression": "SET #count=#count-:one",
-                    "ConditionExpression": "#count=:expected AND #count>:zero",
-                    "ExpressionAttributeNames": {"#count": "count"},
-                    "ExpressionAttributeValues": {
-                        ":one": 1,
-                        ":zero": 0,
-                        ":expected": counter_value,
-                    },
-                }
-            },
-        ),
+    operations: tuple[dict[str, object], ...] = (
+        {
+            "Update": {
+                "Key": message_command_key(conversation_id, idempotency_key),
+                "UpdateExpression": (
+                    "SET #status=:rejected, error_code=:error, rejected_at=:now"
+                ),
+                "ConditionExpression": (
+                    "owner_id=:owner AND fingerprint=:fingerprint AND #status=:claimed"
+                ),
+                "ExpressionAttributeNames": {"#status": "status"},
+                "ExpressionAttributeValues": {
+                    ":owner": owner_id,
+                    ":fingerprint": fingerprint,
+                    ":claimed": "claimed",
+                    ":rejected": "rejected",
+                    ":error": error_code,
+                    ":now": now_iso,
+                },
+            }
+        },
+        {
+            "Delete": {
+                "Key": chat_quota_operation_key(owner_id, command_id),
+                "ConditionExpression": "command_id=:command",
+                "ExpressionAttributeValues": {":command": command_id},
+            }
+        },
+        {
+            "Update": {
+                "Key": chat_quota_key(owner_id, quota_period),
+                "UpdateExpression": "SET #count=#count-:one",
+                "ConditionExpression": "#count=:expected AND #count>:zero",
+                "ExpressionAttributeNames": {"#count": "count"},
+                "ExpressionAttributeValues": {
+                    ":one": 1,
+                    ":zero": 0,
+                    ":expected": counter_value,
+                },
+            }
+        },
     )
     try:
-        attachment_repo.transact(list(operations), table=target)
-    except attachment_repo.AttachmentTransactionError:
+        # Outside the account fence: it changes the command the fenced claim
+        # wrote and gives back that claim's count, and adds no row.
+        db_table.transact(operations, table=target)
+    except Exception as exc:
+        # Whatever the reason, the command says whether the rejection landed.
+        _log_refused("reject_message_command_and_compensate", exc)
         try:
             reread = get_message_command(
                 conversation_id, idempotency_key, table=target

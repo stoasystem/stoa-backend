@@ -223,49 +223,15 @@ class AttachmentRepositoryConflict(Exception):
 
 
 class AttachmentTransactionOutcome(StrEnum):
-    """Closed, provider-independent result of an attachment transaction."""
+    """What became of a message's binding transaction that did not commit.
+
+    Of that one transaction only (`commit_message_attachment_transaction`):
+    every other transaction answers with its own module's errors (#657).
+    """
 
     CONCEALED_RESOURCE_CONFLICT = "concealed_resource_conflict"
     QUOTA_EXCEEDED = "quota_exceeded"
     RETRYABLE_DEPENDENCY = "retryable_dependency"
-
-
-class TransactionOperationKind(StrEnum):
-    """Semantic transaction positions; never derived from provider diagnostics."""
-
-    MESSAGE_PUT = "message_put"
-    UPLOAD_CONSUME = "upload_consume"
-    ATTACHMENT_PUT = "attachment_put"
-    ATTACHMENT_REF = "attachment_ref"
-    ASSOCIATION_PUT = "association_put"
-    STORAGE_QUOTA_UPDATE = "storage_quota_update"
-    MESSAGE_COMMAND_PUT = "message_command_put"
-    CHAT_QUOTA_OPERATION_PUT = "chat_quota_operation_put"
-    CHAT_QUOTA_UPDATE = "chat_quota_update"
-    CHAT_QUOTA_OPERATION_DELETE = "chat_quota_operation_delete"
-    CHAT_QUOTA_COMPENSATE = "chat_quota_compensate"
-    USAGE_EVENT_PUT = "usage_event_put"
-    MESSAGE_COMMAND_UPDATE = "message_command_update"
-    MESSAGE_COMMAND_REJECT = "message_command_reject"
-    ASSISTANT_MESSAGE_PUT = "assistant_message_put"
-    KNOWLEDGE_GAP_UPDATE = "knowledge_gap_update"
-    ASKED_KNOWLEDGE_PUT = "asked_knowledge_put"
-    ACCOUNT_RETENTION_FENCE_CHECK = "account_retention_fence_check"
-
-
-@dataclass(frozen=True, slots=True)
-class TransactionOperation:
-    kind: TransactionOperationKind
-    item: dict[str, object]
-
-    def __contains__(self, key: object) -> bool:
-        return key in self.item
-
-    def __getitem__(self, key: str) -> object:
-        return self.item[key]
-
-    def get(self, key: str, default: object = None) -> object:
-        return self.item.get(key, default)
 
 
 @dataclass(frozen=True, slots=True)
@@ -281,6 +247,20 @@ class AttachmentTransactionError(Exception):
             cause,
             detail,
         )
+
+
+@dataclass(frozen=True, slots=True)
+class MessageAttachmentTransaction:
+    """A message's binding transaction, as `build_message_attachment_transaction` made it.
+
+    `storage_quota_position` is where among `operations` the owner's storage is
+    charged for the fresh files, or `None` when the message brings none. It is
+    the one operation whose refusal the student is told about as it is: their
+    storage is full.
+    """
+
+    operations: list[dict[str, object]]
+    storage_quota_position: int | None
 
 
 def attachment_key(attachment_id: str) -> dict[str, str]:
@@ -680,98 +660,141 @@ def build_message_attachment_transaction(
     owner_id: str,
     limit_bytes: int,
     now_iso: str,
-    trailing_operations: Sequence[TransactionOperation] = (),
-) -> list[TransactionOperation]:
-    """The message's own operations; `transact(..., owner=owner_id)` puts the fence first."""
+    trailing_operations: Sequence[dict[str, object]] = (),
+) -> MessageAttachmentTransaction:
+    """The message's own operations; committing them puts the owner's account fence first."""
     # The message's own put, as `learning_session.append` made it (#227).
-    operations: list[TransactionOperation] = [
-        TransactionOperation(TransactionOperationKind.MESSAGE_PUT, message_put)
-    ]
+    operations: list[dict[str, object]] = [message_put]
     # Each fresh attachment rides with the consume of the upload it was made
     # from, as `uploads.consume_operation` builds it.
     for consume, attachment in fresh:
         attachment_id = _required_text(attachment.get("attachment_id"))
         operations.extend(
             [
-                TransactionOperation(TransactionOperationKind.UPLOAD_CONSUME, consume),
-                TransactionOperation(
-                    TransactionOperationKind.ATTACHMENT_PUT,
-                    {
-                        "Put": {
-                            "Item": {**attachment_key(attachment_id), **attachment},
-                            "ConditionExpression": "attribute_not_exists(PK)",
-                        }
-                    },
-                ),
+                consume,
+                {
+                    "Put": {
+                        "Item": {**attachment_key(attachment_id), **attachment},
+                        "ConditionExpression": "attribute_not_exists(PK)",
+                    }
+                },
             ]
         )
     for attachment in reused:
         attachment_id = _required_text(attachment.get("attachment_id"))
         operations.append(
-            TransactionOperation(
-                TransactionOperationKind.ATTACHMENT_REF,
-                {
-                    "Update": {
-                        "Key": attachment_key(attachment_id),
-                        "UpdateExpression": "SET ref_count=if_not_exists(ref_count,:one)+:one",
-                        "ConditionExpression": "owner_id=:owner AND #status=:active",
-                        "ExpressionAttributeNames": {"#status": "status"},
-                        "ExpressionAttributeValues": {
-                            ":owner": owner_id,
-                            ":active": "active",
-                            ":one": 1,
-                        },
-                    }
-                },
-            )
+            {
+                "Update": {
+                    "Key": attachment_key(attachment_id),
+                    "UpdateExpression": "SET ref_count=if_not_exists(ref_count,:one)+:one",
+                    "ConditionExpression": "owner_id=:owner AND #status=:active",
+                    "ExpressionAttributeNames": {"#status": "status"},
+                    "ExpressionAttributeValues": {
+                        ":owner": owner_id,
+                        ":active": "active",
+                        ":one": 1,
+                    },
+                }
+            }
         )
     operations.extend(
-        TransactionOperation(
-            TransactionOperationKind.ASSOCIATION_PUT,
-            {
-                "Put": {
-                    "Item": association,
-                    "ConditionExpression": "attribute_not_exists(PK) AND attribute_not_exists(SK)",
-                }
-            },
-        )
+        {
+            "Put": {
+                "Item": association,
+                "ConditionExpression": "attribute_not_exists(PK) AND attribute_not_exists(SK)",
+            }
+        }
         for association in associations
     )
     fresh_bytes = sum(
         _require_positive_integer(attachment.get("content_length"))
         for _, attachment in fresh
     )
+    storage_quota_position: int | None = None
     if fresh_bytes:
+        # Remembered by position: a refusal names its operations by position
+        # and nothing else, and this is the one it matters to tell apart.
+        storage_quota_position = len(operations)
+        condition, headroom = _storage_quota_condition(limit_bytes, fresh_bytes)
         operations.append(
-            TransactionOperation(
-                TransactionOperationKind.STORAGE_QUOTA_UPDATE,
-                {
-                    "Update": {
-                        "Key": storage_key(owner_id),
-                        "UpdateExpression": (
-                            "SET used_bytes=if_not_exists(used_bytes,:zero)+:size, "
-                            "limit_bytes=:limit, updated_at=:updated"
-                        ),
-                        "ConditionExpression": _storage_quota_condition(
-                            limit_bytes, fresh_bytes
-                        )[0],
-                        "ExpressionAttributeValues": {
-                            ":zero": 0,
-                            ":size": fresh_bytes,
-                            ":limit": limit_bytes,
-                            ":headroom": _storage_quota_condition(
-                                limit_bytes, fresh_bytes
-                            )[1],
-                            ":updated": now_iso,
-                        },
-                    }
-                },
-            )
+            {
+                "Update": {
+                    "Key": storage_key(owner_id),
+                    "UpdateExpression": (
+                        "SET used_bytes=if_not_exists(used_bytes,:zero)+:size, "
+                        "limit_bytes=:limit, updated_at=:updated"
+                    ),
+                    "ConditionExpression": condition,
+                    "ExpressionAttributeValues": {
+                        ":zero": 0,
+                        ":size": fresh_bytes,
+                        ":limit": limit_bytes,
+                        ":headroom": headroom,
+                        ":updated": now_iso,
+                    },
+                }
+            }
         )
     # What the message's owner writes with it (a question's own rows), built by
     # that owner; they go last.
     operations.extend(trailing_operations)
-    return operations
+    return MessageAttachmentTransaction(operations, storage_quota_position)
+
+
+def commit_message_attachment_transaction(
+    transaction: MessageAttachmentTransaction,
+    *,
+    owner: str,
+    generation: int | None = None,
+    table: object | None = None,
+) -> None:
+    """Commit a message's binding transaction behind `owner`'s account fence.
+
+    `db_table.fenced` checks the fence, at `generation` when the caller holds
+    one. Anything but a commit is an `AttachmentTransactionError`: a fence that
+    no longer holds is concealed as the operations' own conditions are.
+    """
+    try:
+        db_table.fenced(owner, transaction.operations, generation=generation, table=table)
+    except account_deletion_repo.AccountNotWritable:
+        raise AttachmentTransactionError(
+            AttachmentTransactionOutcome.CONCEALED_RESOURCE_CONFLICT
+        ) from None
+    except db_table.WriteRefused as exc:
+        raise AttachmentTransactionError(
+            _message_attachment_outcome(exc, transaction.storage_quota_position)
+        ) from None
+    except Exception:
+        raise AttachmentTransactionError(
+            AttachmentTransactionOutcome.RETRYABLE_DEPENDENCY
+        ) from None
+
+
+def _message_attachment_outcome(
+    refused: db_table.WriteRefused, storage_quota_position: int | None
+) -> AttachmentTransactionOutcome:
+    """Sort a refused binding transaction by which conditions did not hold.
+
+    Read from the table's per-operation reasons alone: provider messages,
+    items, keys and exception text never cross this function's boundary.
+    """
+    if refused.causes - {db_table.ReasonKind.CONDITION_FAILED}:
+        # A transaction conflict or a capacity limit passes, and for a reason
+        # that will not (`OTHER`: ValidationError, or a code nobody has named)
+        # the client still has nothing better to do than try again. The gateway
+        # has logged that one as an error, which is where a request that can
+        # never succeed gets noticed (#271).
+        return AttachmentTransactionOutcome.RETRYABLE_DEPENDENCY
+    if not refused.condition_failed:
+        # No operation is named as the cause: reasons the table did not give in
+        # a form that lines up with the operations, or a fence row still busy.
+        return AttachmentTransactionOutcome.RETRYABLE_DEPENDENCY
+    if refused.failed_conditions == (storage_quota_position,):
+        return AttachmentTransactionOutcome.QUOTA_EXCEEDED
+    # Another condition, with or without the quota's: something the message
+    # names is not what it was read as. A lone condition that names no
+    # operation lands here too.
+    return AttachmentTransactionOutcome.CONCEALED_RESOURCE_CONFLICT
 
 
 def build_reply_image_operations(
@@ -1020,86 +1043,20 @@ def build_finalize_deletion_transaction(
     ]
 
 
-def transact(
-    operations: list[dict[str, object]] | list[TransactionOperation],
-    *,
-    table: object | None = None,
-    owner: str | None = None,
-    generation: int | None = None,
-) -> None:
-    """Commit `operations` as one transaction, behind `owner`'s account fence when named.
+def transact(operations: Sequence[Mapping[str, object]], *, table: object | None = None) -> None:
+    """Commit one of the attachment's own transactions outside any account fence.
 
-    `db_table.fenced` checks the fence, at `generation` when the caller holds one.
-    A fence that no longer holds is refused as the operations' own conditions are.
+    Letting go of a reference or deleting a stale one, finishing a file's
+    deletion and deleting an empty storage usage row: each only changes or
+    deletes rows a fenced write made, and carries the conditions it needs
+    itself. A message's binding transaction is not sent here but through
+    `commit_message_attachment_transaction`. A refusal is an
+    `AttachmentRepositoryConflict`; anything else a `dependency_failure` one.
     """
-    described_operations: list[TransactionOperation] = []
-    transact_items: list[AttachmentItem] = []
-    for operation in operations:
-        if isinstance(operation, TransactionOperation):
-            described_operations.append(operation)
-            transact_items.append(operation.item)
-        else:
-            transact_items.append(_mapping(operation))
-    described = bool(described_operations)
-    if described and len(described_operations) != len(operations):
-        raise AttachmentRepositoryConflict("dependency_failure")
+    transact_items = [_mapping(operation) for operation in operations]
     try:
-        if owner is None:
-            db_table.transact(transact_items, table=table)
-        else:
-            db_table.fenced(owner, transact_items, generation=generation, table=table)
-    except account_deletion_repo.AccountNotWritable:
-        if described:
-            raise AttachmentTransactionError(
-                AttachmentTransactionOutcome.CONCEALED_RESOURCE_CONFLICT
-            ) from None
-        raise AttachmentRepositoryConflict() from None
-    except db_table.WriteRefused as exc:
-        if described:
-            raise AttachmentTransactionError(
-                _attachment_transaction_outcome(exc, described_operations)
-            ) from None
+        db_table.transact(transact_items, table=table)
+    except db_table.WriteRefused:
         raise AttachmentRepositoryConflict() from None
     except Exception:
-        if described:
-            raise AttachmentTransactionError(
-                AttachmentTransactionOutcome.RETRYABLE_DEPENDENCY
-            ) from None
         raise AttachmentRepositoryConflict("dependency_failure") from None
-
-
-def _attachment_transaction_outcome(
-    refused: db_table.WriteRefused, operations: list[TransactionOperation]
-) -> AttachmentTransactionOutcome:
-    """Classify from the table's per-operation reasons and the operations' kinds only.
-
-    Provider messages, items, keys, and exception text intentionally never cross
-    this function's boundary.
-    """
-    if not refused.reasons:
-        # A refusal that names no operation: a lone condition, or reasons the
-        # table did not give in a form that lines up with the operations.
-        if refused.condition_failed:
-            return AttachmentTransactionOutcome.CONCEALED_RESOURCE_CONFLICT
-        return AttachmentTransactionOutcome.RETRYABLE_DEPENDENCY
-
-    conditional_kinds: list[TransactionOperationKind] = []
-    for operation, reason in zip(operations, refused.reasons, strict=True):
-        if reason.kind is db_table.ReasonKind.NOT_THE_CAUSE:
-            continue
-        if reason.kind is db_table.ReasonKind.CONDITION_FAILED:
-            conditional_kinds.append(operation.kind)
-            continue
-        # Every other reason is answered "try again": a transaction conflict or
-        # a capacity limit passes, and for a reason that will not (`OTHER`:
-        # ValidationError, or a code nobody has named) the client still has
-        # nothing better to do. The gateway has logged that one as an error,
-        # which is where a request that can never succeed gets noticed (#271).
-        return AttachmentTransactionOutcome.RETRYABLE_DEPENDENCY
-
-    if any(kind is not TransactionOperationKind.STORAGE_QUOTA_UPDATE for kind in conditional_kinds):
-        return AttachmentTransactionOutcome.CONCEALED_RESOURCE_CONFLICT
-    if conditional_kinds:
-        return AttachmentTransactionOutcome.QUOTA_EXCEEDED
-    return AttachmentTransactionOutcome.RETRYABLE_DEPENDENCY
-

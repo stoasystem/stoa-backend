@@ -66,15 +66,15 @@ def _association(
 
 def _condition_checks(operations: list[Any]) -> list[dict[str, Any]]:
     return [
-        operation.item["ConditionCheck"]
+        operation["ConditionCheck"]
         for operation in operations
-        if "ConditionCheck" in operation.item
+        if "ConditionCheck" in operation
     ]
 
 
 def test_message_association_transaction_checks_the_account_fence_alone() -> None:
     """Binding checks the owner's account fence and no fence of the resource (#636, #655)."""
-    operations = attachment_repo.build_message_attachment_transaction(
+    transaction = attachment_repo.build_message_attachment_transaction(
         message_put=learning_session.append(
             "1",
             role="student",
@@ -93,7 +93,7 @@ def test_message_association_transaction_checks_the_account_fence_alone() -> Non
         now_iso="2026-07-17T00:00:00+00:00",
     )
 
-    assert _condition_checks(operations) == []
+    assert _condition_checks(transaction.operations) == []
 
     # The account fence is the table gateway's to add, first, when it is sent.
     sent: list[dict[str, Any]] = []
@@ -102,7 +102,9 @@ def test_message_association_transaction_checks_the_account_fence_alone() -> Non
         def transact_write_items(self, *, TransactItems: list[dict[str, Any]]) -> None:  # noqa: N803
             sent.extend(from_wire(TransactItems))
 
-    attachment_repo.transact(operations, owner=OWNER, generation=1, table=_Capture())
+    attachment_repo.commit_message_attachment_transaction(
+        transaction, owner=OWNER, generation=1, table=_Capture()
+    )
     account = sent[0]["ConditionCheck"]
     assert account["Key"] == {"PK": f"USER#{OWNER}", "SK": "ACCOUNT_FENCE"}
     assert account["ConditionExpression"] == "#status=:active AND generation=:generation"
