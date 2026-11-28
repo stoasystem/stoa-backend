@@ -220,7 +220,7 @@ TEXTS: dict[str, dict[str, tuple[str, str]]] = {
         ),
         "en": (
             "On the map one square is 10 m wide. A tent is to stand at least 25 m from the brook $b$, at "
-            "most 40 m from the fireplace $F$, and closer to the well $A$ than to the car park $B$. Which "
+            "most 40 m from the fire pit $F$, and closer to the well $A$ than to the car park $B$. Which "
             "of the marked places $P$ to $W$ meet all three conditions? Select all of them.",
             "At least 25 m from the brook: above the parallel to $b$ at a distance of 2.5 squares. This "
             "is true for {c1}.\n"
@@ -245,7 +245,7 @@ TEXTS: dict[str, dict[str, tuple[str, str]]] = {
         ),
         "it": (
             "Sulla mappa un quadretto è largo 10 m. Una tenda deve stare ad almeno 25 m dal ruscello $b$, "
-            "al massimo a 40 m dal focolare $F$ e più vicino alla fontana $A$ che al parcheggio $B$. Quali "
+            "al massimo a 40 m dal focolare $F$ e più vicina alla fontana $A$ che al parcheggio $B$. Quali "
             "dei posti segnati da $P$ a $W$ soddisfano tutte e tre le condizioni? Selezionali tutti.",
             "Almeno 25 m dal ruscello: sopra la parallela a $b$ a distanza di 2.5 quadretti. Vale per "
             "{c1}.\n"
@@ -409,10 +409,10 @@ TEXTS: dict[str, dict[str, tuple[str, str]]] = {
     "angeln": {
         "de": (
             "Mia steht bei $M$ und Noé bei $N$ am Ufer $u$ eines Sees. Ein Häuschen ist 1 m breit. Mia "
-            "kann ihre Angel höchstens 6 m weit auswerfen. Näher als 2.5 m am Ufer und in der "
-            "gestrichelten Badezone darf nicht geangelt werden. Ausserdem soll die Stelle näher bei Mia "
-            "als bei Noé liegen. An welchen der markierten Stellen $P$ bis $W$ darf Mia angeln? Wähle "
-            "alle aus.",
+            "kann ihre Angel höchstens 6 m weit auswerfen. Weniger als 2.5 m vom Ufer entfernt darf "
+            "nicht geangelt werden. Auch in der gestrichelten Badezone ist Angeln verboten. Ausserdem "
+            "soll die Stelle näher bei Mia als bei Noé liegen. An welchen der markierten Stellen $P$ bis "
+            "$W$ darf Mia angeln? Wähle alle aus.",
             "Höchstens 6 m von $M$ entfernt: im Kreis um $M$ mit Radius 6 Häuschen. Das gilt für {c1}.\n"
             "Mindestens 2.5 m vom Ufer entfernt: oberhalb der Parallele zu $u$ in diesem Abstand. Das gilt "
             "für {c2}.\n"
@@ -436,9 +436,10 @@ TEXTS: dict[str, dict[str, tuple[str, str]]] = {
         ),
         "fr": (
             "Mia se tient en $M$ et Noé en $N$, au bord $u$ d'un lac. Un carreau mesure 1 m de côté. Mia "
-            "peut lancer sa ligne à 6 m au plus. Il est interdit de pêcher à moins de 2.5 m du bord et "
-            "dans la zone de baignade en pointillé. De plus, l'endroit doit être plus proche de Mia que "
-            "de Noé. À quels endroits marqués $P$ à $W$ Mia peut-elle pêcher ? Sélectionne-les tous.",
+            "peut lancer sa ligne à 6 m au plus. Il est interdit de pêcher à moins de 2.5 m du bord. Il "
+            "est aussi interdit de pêcher dans la zone de baignade en pointillé. De plus, l'endroit doit "
+            "être plus proche de Mia que de Noé. À quels endroits marqués $P$ à $W$ Mia peut-elle "
+            "pêcher ? Sélectionne-les tous.",
             "À 6 m au plus de $M$ : dans le cercle de centre $M$ et de rayon 6 carreaux. C'est le cas de "
             "{c1}.\n"
             "À 2.5 m au moins du bord : au-dessus de la parallèle à $u$ située à cette distance. C'est le "
@@ -469,8 +470,9 @@ TEXTS: dict[str, dict[str, tuple[str, str]]] = {
             "Wo das Kabel gerade vom Pfosten zur Stelle laufen kann, zählt der Abstand zu $A$: höchstens "
             "9 Häuschen.\n"
             "Hinter dem Haus muss das Kabel um eine Hausecke. Bis zur Ecke oben rechts braucht es schon "
-            "gut 7 m, von dort bleiben knapp 2 m; um die Ecke unten links und weiter um das Haus reicht "
-            "es noch weniger weit.\n"
+            "gut 7 m, von dort bleiben knapp 2 m. Bis zur Ecke unten links sind es 5 m; die restlichen "
+            "4 m reichen genau bis zur Ecke unten rechts. Auf diesem Weg erreicht der Roboter also keine "
+            "Stelle rechts von dieser Ecke.\n"
             "Erreichbar sind {ok}. Zu {no} reicht das Kabel nicht.",
         ),
         "en": (
@@ -480,8 +482,9 @@ TEXTS: dict[str, dict[str, tuple[str, str]]] = {
             "Where the cable can run straight from the post to the spot, the distance to $A$ counts: at "
             "most 9 squares.\n"
             "Behind the house the cable has to go round a corner of the house. Up to the top right corner "
-            "it already needs a good 7 m, leaving just under 2 m from there; round the bottom left corner "
-            "and on round the house it reaches even less far.\n"
+            "it already needs a good 7 m, leaving just under 2 m from there. Up to the bottom left corner "
+            "it is 5 m; the remaining 4 m reach exactly as far as the bottom right corner. So this way "
+            "the robot reaches no spot to the right of that corner.\n"
             "The robot can reach {ok}. The cable is too short for {no}.",
         ),
         "fr": (
@@ -492,8 +495,10 @@ TEXTS: dict[str, dict[str, tuple[str, str]]] = {
             "Là où le câble peut aller tout droit du piquet à l'endroit, c'est la distance à $A$ qui "
             "compte : 9 carreaux au plus.\n"
             "Derrière la maison, le câble doit contourner un angle de la maison. Jusqu'à l'angle en haut "
-            "à droite, il faut déjà un peu plus de 7 m, il en reste un peu moins de 2 à partir de là ; "
-            "par l'angle en bas à gauche, puis le long de la maison, il va encore moins loin.\n"
+            "à droite, il faut déjà un peu plus de 7 m, il en reste un peu moins de 2 à partir de là. "
+            "Jusqu'à l'angle en bas à gauche, il y a 5 m ; les 4 m restants vont exactement jusqu'à "
+            "l'angle en bas à droite. Par ce chemin, le robot n'atteint donc aucun endroit situé à "
+            "droite de cet angle.\n"
             "Le robot peut atteindre {ok}. Le câble est trop court pour {no}.",
         ),
         "it": (
@@ -503,8 +508,10 @@ TEXTS: dict[str, dict[str, tuple[str, str]]] = {
             "Dove il cavo può andare dritto dal palo al punto, conta la distanza da $A$: al massimo 9 "
             "quadretti.\n"
             "Dietro la casa il cavo deve girare attorno a uno spigolo della casa. Fino allo spigolo in "
-            "alto a destra servono già poco più di 7 m, da lì ne restano poco meno di 2; attorno allo "
-            "spigolo in basso a sinistra e poi lungo la casa arriva ancora meno lontano.\n"
+            "alto a destra servono già poco più di 7 m, da lì ne restano poco meno di 2. Fino allo "
+            "spigolo in basso a sinistra sono 5 m; i 4 m rimanenti arrivano esattamente fino allo "
+            "spigolo in basso a destra. Per questa via il robot non raggiunge quindi nessun punto a "
+            "destra di quello spigolo.\n"
             "Il robot può raggiungere {ok}. Il cavo è troppo corto per {no}.",
         ),
     },
@@ -640,21 +647,22 @@ TEXTS: dict[str, dict[str, tuple[str, str]]] = {
             "Aussenflächen werden farbig, auch die Unterseite. Welche Würfel haben genau vier farbige "
             "Flächen? Wähle alle aus.",
             "Eine Würfelfläche bleibt ohne Farbe, wenn sie an einem anderen Würfel anliegt. Zähle bei "
-            "jedem Würfel, wie viele Würfel ihn berühren (daneben, davor, dahinter, darüber oder "
-            "darunter).\n"
-            "Ein Würfel, der zwei Würfel berührt, hat $6 - 2 = 4$ farbige Flächen: {ok}.\n"
-            "{three} berühren drei Würfel und haben drei farbige Flächen; {five} berühren nur einen "
-            "Würfel und haben fünf.",
+            "jedem Würfel, an wie vielen Flächen er an einen anderen Würfel stösst (daneben, davor, "
+            "dahinter, darüber oder darunter).\n"
+            "Ein Würfel, der mit zwei Flächen an andere Würfel stösst, hat $6 - 2 = 4$ farbige Flächen: "
+            "{ok}.\n"
+            "{three} stossen mit drei Flächen an andere Würfel und haben drei farbige Flächen; {five} "
+            "stossen nur mit einer Fläche an einen anderen Würfel und haben fünf.",
         ),
         "en": (
             "The solid is made of ten cubes of the same size, $A$ to $J$; each cube carries its letter "
             "and none is hidden. The whole solid is dipped in paint: every outer face is coloured, the "
             "underside too. Which cubes have exactly four coloured faces? Select all of them.",
             "A face of a cube stays unpainted when it lies against another cube. For each cube, count how "
-            "many cubes touch it (beside, in front, behind, above or below).\n"
-            "A cube that touches two cubes has $6 - 2 = 4$ coloured faces: {ok}.\n"
-            "{three} touch three cubes and have three coloured faces; {five} touch only one cube and "
-            "have five.",
+            "many of its faces lie against another cube (beside, in front, behind, above or below).\n"
+            "A cube with two faces against other cubes has $6 - 2 = 4$ coloured faces: {ok}.\n"
+            "{three} have three faces against other cubes and three coloured faces; {five} have only "
+            "one face against another cube and five coloured faces.",
         ),
         "fr": (
             "Le solide est formé de dix cubes de même taille, $A$ à $J$ ; chaque cube porte sa lettre et "
@@ -662,10 +670,11 @@ TEXTS: dict[str, dict[str, tuple[str, str]]] = {
             "extérieures sont colorées, celles du dessous aussi. Quels cubes ont exactement quatre faces "
             "colorées ? Sélectionne-les tous.",
             "Une face d'un cube reste sans peinture si elle touche un autre cube. Pour chaque cube, "
-            "compte combien de cubes le touchent (à côté, devant, derrière, au-dessus ou au-dessous).\n"
-            "Un cube qui touche deux cubes a $6 - 2 = 4$ faces colorées : {ok}.\n"
-            "{three} touchent trois cubes et ont trois faces colorées ; {five} ne touchent qu'un cube et "
-            "en ont cinq.",
+            "compte combien de ses faces touchent un autre cube (à côté, devant, derrière, au-dessus ou "
+            "au-dessous).\n"
+            "Un cube dont deux faces touchent d'autres cubes a $6 - 2 = 4$ faces colorées : {ok}.\n"
+            "{three} ont trois faces qui touchent d'autres cubes et trois faces colorées ; {five} n'ont "
+            "qu'une face qui touche un autre cube et cinq faces colorées.",
         ),
         "it": (
             "Il solido è formato da dieci cubetti uguali, da $A$ a $J$; ogni cubetto porta la sua lettera "
@@ -673,17 +682,18 @@ TEXTS: dict[str, dict[str, tuple[str, str]]] = {
             "si colorano, anche quelle di sotto. Quali cubetti hanno esattamente quattro facce colorate? "
             "Selezionali tutti.",
             "Una faccia di un cubetto resta senza vernice se è appoggiata a un altro cubetto. Per ogni "
-            "cubetto conta quanti cubetti lo toccano (di fianco, davanti, dietro, sopra o sotto).\n"
-            "Un cubetto che ne tocca due ha $6 - 2 = 4$ facce colorate: {ok}.\n"
-            "{three} toccano tre cubetti e hanno tre facce colorate; {five} toccano un solo cubetto e ne "
-            "hanno cinque.",
+            "cubetto conta quante delle sue facce sono appoggiate a un altro cubetto (di fianco, davanti, "
+            "dietro, sopra o sotto).\n"
+            "Un cubetto con due facce appoggiate ad altri cubetti ha $6 - 2 = 4$ facce colorate: {ok}.\n"
+            "{three} hanno tre facce appoggiate ad altri cubetti e tre facce colorate; {five} hanno una "
+            "sola faccia appoggiata a un altro cubetto e cinque facce colorate.",
         ),
     },
     "netz-kanten": {
         "de": (
             "Aus dem Netz lässt sich ein Quader falten. Zwei Kanten sind dick gezeichnet und heissen $k$ "
-            "und $m$. Welche beiden nummerierten Kanten treffen beim Falten auf $k$ und auf $m$? Wähle "
-            "beide aus.",
+            "und $m$. Welche nummerierten Kanten treffen beim Falten auf $k$ oder auf $m$? Wähle alle "
+            "aus.",
             "Beim Falten treffen am Rand des Netzes immer zwei gleich lange Kanten aufeinander.\n"
             "Beginne dort, wo der Rand eine einspringende Ecke hat: Die beiden Kanten an dieser Ecke "
             "treffen aufeinander. Von dort schliesst sich der Rand wie ein Reissverschluss: Sobald an "
@@ -693,7 +703,7 @@ TEXTS: dict[str, dict[str, tuple[str, str]]] = {
         ),
         "en": (
             "The net can be folded into a cuboid. Two edges are drawn thick and are called $k$ and $m$. "
-            "Which two numbered edges meet $k$ and $m$ when the net is folded? Select both.",
+            "Which numbered edges meet $k$ or $m$ when the net is folded? Select all of them.",
             "When a net is folded, two edges of equal length on its outline always meet.\n"
             "Start where the outline has a corner pointing inwards: the two edges at that corner meet. "
             "From there the outline closes like a zip: as soon as three faces come together at a corner, "
@@ -702,8 +712,8 @@ TEXTS: dict[str, dict[str, tuple[str, str]]] = {
         ),
         "fr": (
             "Ce patron se plie en un pavé droit. Deux arêtes sont tracées en gras et s'appellent $k$ et "
-            "$m$. Quelles sont les deux arêtes numérotées qui rejoignent $k$ et $m$ lors du pliage ? "
-            "Sélectionne les deux.",
+            "$m$. Quelles arêtes numérotées rejoignent $k$ ou $m$ lors du pliage ? Sélectionne-les "
+            "toutes.",
             "Lors du pliage, deux arêtes de même longueur du bord du patron se rejoignent toujours.\n"
             "Commence là où le bord forme un angle rentrant : les deux arêtes de cet angle se rejoignent. "
             "À partir de là, le bord se ferme comme une fermeture éclair : dès que trois faces se "
@@ -712,8 +722,8 @@ TEXTS: dict[str, dict[str, tuple[str, str]]] = {
         ),
         "it": (
             "Lo sviluppo si può piegare in un parallelepipedo. Due spigoli sono disegnati spessi e si "
-            "chiamano $k$ e $m$. Quali due spigoli numerati combaciano con $k$ e con $m$ quando si piega "
-            "lo sviluppo? Selezionali entrambi.",
+            "chiamano $k$ e $m$. Quali spigoli numerati combaciano con $k$ o con $m$ quando si piega lo "
+            "sviluppo? Selezionali tutti.",
             "Piegando uno sviluppo, sul suo contorno combaciano sempre due spigoli della stessa "
             "lunghezza.\n"
             "Comincia dove il contorno ha un angolo rientrante: i due spigoli di quell'angolo combaciano. "
@@ -769,9 +779,10 @@ TEXTS: dict[str, dict[str, tuple[str, str]]] = {
     },
     "keil-kanten": {
         "de": (
-            "Oben siehst du einen Keil (ein Prisma mit dreieckiger Grundfläche), unten sein Netz. Die "
-            "schräge Fläche ist in beiden Bildern grau. Im Netz sind zwei Kanten dick gezeichnet und "
-            "heissen $k$ und $m$. Welche nummerierten Kanten des Keils sind das? Wähle beide aus.",
+            "Oben siehst du einen Keil (ein Prisma mit dreieckiger Grundfläche), unten sein Netz. Das "
+            "Netz zeigt den Keil von aussen. Die schräge Fläche ist in beiden Bildern grau. Im Netz sind "
+            "zwei Kanten dick gezeichnet und heissen $k$ und $m$. Welche nummerierten Kanten des Keils "
+            "sind das? Wähle alle aus.",
             "Das Netz zeigt die Aussenseite des Keils. An der grauen schrägen Fläche hängen zwei "
             "Rechtecke: der Boden (das längere) und die senkrechte Wand (das kürzere).\n"
             "$k$ ist die Kante der Wand, die der grauen Fläche gegenüberliegt. Am Keil steht die Wand mit "
@@ -782,9 +793,10 @@ TEXTS: dict[str, dict[str, tuple[str, str]]] = {
             "{m}.",
         ),
         "en": (
-            "Above you see a wedge (a prism with a triangular base), below it its net. The sloping face "
-            "is grey in both drawings. In the net two edges are drawn thick and are called $k$ and $m$. "
-            "Which numbered edges of the wedge are they? Select both.",
+            "Above you see a wedge (a prism with a triangular base), below it its net. The net shows "
+            "the wedge from outside. The sloping face is grey in both drawings. In the net two edges are "
+            "drawn thick and are called $k$ and $m$. Which numbered edges of the wedge are they? Select "
+            "all of them.",
             "The net shows the outside of the wedge. Two rectangles hang on the grey sloping face: the "
             "floor (the longer one) and the upright wall (the shorter one).\n"
             "$k$ is the edge of the wall opposite the grey face. On the wedge the wall stands on the "
@@ -795,10 +807,10 @@ TEXTS: dict[str, dict[str, tuple[str, str]]] = {
             "edge {m}.",
         ),
         "fr": (
-            "En haut, tu vois une cale (un prisme droit à base triangulaire), en bas son patron. La face "
-            "oblique est grise dans les deux dessins. Dans le patron, deux arêtes sont tracées en gras "
-            "et s'appellent $k$ et $m$. De quelles arêtes numérotées de la cale s'agit-il ? Sélectionne "
-            "les deux.",
+            "En haut, tu vois une cale (un prisme droit à base triangulaire), en bas son patron. Le "
+            "patron montre la cale vue de l'extérieur. La face oblique est grise dans les deux dessins. "
+            "Dans le patron, deux arêtes sont tracées en gras et s'appellent $k$ et $m$. De quelles "
+            "arêtes numérotées de la cale s'agit-il ? Sélectionne-les toutes.",
             "Le patron montre l'extérieur de la cale. Deux rectangles sont attachés à la face oblique "
             "grise : le sol (le plus long) et la paroi verticale (le plus court).\n"
             "$k$ est l'arête de la paroi opposée à la face grise. Sur la cale, la paroi repose sur le "
@@ -809,9 +821,10 @@ TEXTS: dict[str, dict[str, tuple[str, str]]] = {
             "{m}.",
         ),
         "it": (
-            "In alto vedi un cuneo (un prisma a base triangolare), in basso il suo sviluppo. La faccia "
-            "obliqua è grigia in entrambi i disegni. Nello sviluppo due spigoli sono disegnati spessi e "
-            "si chiamano $k$ e $m$. Quali spigoli numerati del cuneo sono? Selezionali entrambi.",
+            "In alto vedi un cuneo (un prisma a base triangolare), in basso il suo sviluppo. Lo "
+            "sviluppo mostra il cuneo dall'esterno. La faccia obliqua è grigia in entrambi i disegni. "
+            "Nello sviluppo due spigoli sono disegnati spessi e si chiamano $k$ e $m$. Quali spigoli "
+            "numerati del cuneo sono? Selezionali tutti.",
             "Lo sviluppo mostra l'esterno del cuneo. Alla faccia obliqua grigia sono attaccati due "
             "rettangoli: il pavimento (il più lungo) e la parete verticale (il più corto).\n"
             "$k$ è lo spigolo della parete opposto alla faccia grigia. Nel cuneo la parete poggia sul "
@@ -824,9 +837,10 @@ TEXTS: dict[str, dict[str, tuple[str, str]]] = {
     },
     "keil-ecken": {
         "de": (
-            "Oben siehst du einen Keil (ein Prisma mit dreieckiger Grundfläche), unten sein Netz. Die "
-            "schräge Fläche ist in beiden Bildern grau. Am Keil ist die Ecke $Z$ markiert. Welche "
-            "nummerierten Punkte des Netzes werden beim Falten zur Ecke $Z$? Wähle alle aus.",
+            "Oben siehst du einen Keil (ein Prisma mit dreieckiger Grundfläche), unten sein Netz. Das "
+            "Netz zeigt den Keil von aussen. Die schräge Fläche ist in beiden Bildern grau. Am Keil ist "
+            "die Ecke $Z$ markiert. Welche nummerierten Punkte des Netzes werden beim Falten zur Ecke "
+            "$Z$? Wähle alle aus.",
             "In der Ecke $Z$ stossen drei Flächen zusammen: das vordere Dreieck, die graue schräge "
             "Fläche und die senkrechte Wand. Im Netz gehört $Z$ deshalb zu jeder dieser drei Flächen "
             "einmal.\n"
@@ -838,9 +852,10 @@ TEXTS: dict[str, dict[str, tuple[str, str]]] = {
             "Das sind die Punkte {ok}.",
         ),
         "en": (
-            "Above you see a wedge (a prism with a triangular base), below it its net. The sloping face "
-            "is grey in both drawings. The corner $Z$ is marked on the wedge. Which numbered points of "
-            "the net become the corner $Z$ when the net is folded? Select all of them.",
+            "Above you see a wedge (a prism with a triangular base), below it its net. The net shows "
+            "the wedge from outside. The sloping face is grey in both drawings. The corner $Z$ is marked "
+            "on the wedge. Which numbered points of the net become the corner $Z$ when the net is "
+            "folded? Select all of them.",
             "Three faces meet at the corner $Z$: the front triangle, the grey sloping face and the "
             "upright wall. So in the net $Z$ belongs to each of these three faces once.\n"
             "The net shows the outside. The floor is in the middle; the grey face, the wall and the two "
@@ -850,9 +865,10 @@ TEXTS: dict[str, dict[str, tuple[str, str]]] = {
             "These are the points {ok}.",
         ),
         "fr": (
-            "En haut, tu vois une cale (un prisme droit à base triangulaire), en bas son patron. La face "
-            "oblique est grise dans les deux dessins. Le sommet $Z$ est marqué sur la cale. Quels points "
-            "numérotés du patron deviennent le sommet $Z$ lors du pliage ? Sélectionne-les tous.",
+            "En haut, tu vois une cale (un prisme droit à base triangulaire), en bas son patron. Le "
+            "patron montre la cale vue de l'extérieur. La face oblique est grise dans les deux dessins. "
+            "Le sommet $Z$ est marqué sur la cale. Quels points numérotés du patron deviennent le sommet "
+            "$Z$ lors du pliage ? Sélectionne-les tous.",
             "Trois faces se rencontrent au sommet $Z$ : le triangle de devant, la face oblique grise et "
             "la paroi verticale. Dans le patron, $Z$ appartient donc une fois à chacune de ces trois "
             "faces.\n"
@@ -864,9 +880,10 @@ TEXTS: dict[str, dict[str, tuple[str, str]]] = {
             "Ce sont les points {ok}.",
         ),
         "it": (
-            "In alto vedi un cuneo (un prisma a base triangolare), in basso il suo sviluppo. La faccia "
-            "obliqua è grigia in entrambi i disegni. Sul cuneo è segnato il vertice $Z$. Quali punti "
-            "numerati dello sviluppo diventano il vertice $Z$ quando lo si piega? Selezionali tutti.",
+            "In alto vedi un cuneo (un prisma a base triangolare), in basso il suo sviluppo. Lo "
+            "sviluppo mostra il cuneo dall'esterno. La faccia obliqua è grigia in entrambi i disegni. "
+            "Sul cuneo è segnato il vertice $Z$. Quali punti numerati dello sviluppo diventano il "
+            "vertice $Z$ quando lo si piega? Selezionali tutti.",
             "Nel vertice $Z$ si incontrano tre facce: il triangolo davanti, la faccia obliqua grigia e "
             "la parete verticale. Nello sviluppo $Z$ appartiene quindi una volta a ciascuna di queste "
             "tre facce.\n"
