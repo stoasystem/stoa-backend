@@ -18,14 +18,21 @@ from typing import Any, cast
 from boto3.dynamodb.conditions import Attr, Key
 
 from stoa.db import table as db_table
-from stoa.db.repositories import attachment_repo
-from stoa.db.repositories.attachment_repo import AttachmentRepositoryConflict
 from stoa.security.attachment_errors import AttachmentDecisionError, AttachmentErrorCode
 
 RECORD_SORT_KEY = "CONV"
 MESSAGE_PREFIX = "MSG#"
 # A read on GSI-StudentId continues from the index's key as well as the table's.
 STUDENT_INDEX_KEY = ("PK", "SK", "student_id", "created_at")
+
+
+class SessionWriteRefused(Exception):
+    """A row of the session that will not be written.
+
+    Either the caller named no student or no fence generation to write it
+    under, or the table turned the record's fenced write down (the cause is
+    chained). No route answers it with a code of its own.
+    """
 
 
 def conv_pk(conv_id: str) -> str:
@@ -154,7 +161,7 @@ def build_conversation_write_transaction(
     Message rows no longer go through it: `append` (in `_write`) makes them.
     """
     if not owner_id or type(generation) is not int or generation <= 0:
-        raise AttachmentRepositoryConflict("conditional_conflict")
+        raise SessionWriteRefused("no owner or fence generation")
     stamped = {
         **item,
         "owner_id": owner_id,
@@ -162,7 +169,7 @@ def build_conversation_write_transaction(
         "account_fence_generation": generation,
     }
     if not isinstance(stamped.get("PK"), str) or not isinstance(stamped.get("SK"), str):
-        raise AttachmentRepositoryConflict("conditional_conflict")
+        raise SessionWriteRefused("no key")
     if mode == "put":
         mutation = {
             "Put": {
@@ -182,7 +189,7 @@ def build_conversation_write_transaction(
             }
         }
     else:
-        raise AttachmentRepositoryConflict("conditional_conflict")
+        raise SessionWriteRefused("unknown mode")
     return [mutation]
 
 
@@ -197,18 +204,18 @@ def _conversation_write(
     operations = build_conversation_write_transaction(
         item=item, owner_id=owner_id, generation=generation, mode=mode
     )
+    stamped = dict(cast(dict[str, dict[str, object]], operations[0]["Put"])["Item"])
     target = table or db_table.table()
     if not db_table.transactional(target) and hasattr(target, "put_item") and mode == "put":
         # Narrow compatibility for inherited in-memory fakes. Production tables
         # always execute the fenced transaction below.
-        put = attachment_repo._mapping(operations[0].get("Put"))
-        attachment_repo._put_item(target, Item=attachment_repo._mapping(put.get("Item")))
+        db_table.put(table=target, Item=stamped)
     else:
         try:
             db_table.fenced(owner_id, operations, generation=generation, table=target)
         except (db_table.WriteRefused, db_table.TableUnavailable) as exc:
-            raise AttachmentRepositoryConflict("conditional_conflict") from exc
-    return attachment_repo._mapping(attachment_repo._mapping(operations[0].get("Put")).get("Item"))
+            raise SessionWriteRefused("record write refused") from exc
+    return stamped
 
 
 def create_conversation_record(
@@ -226,15 +233,20 @@ def create_conversation_record(
 def owns_conversation(
     conversation_id: str, owner_id: str, *, table: object | None = None
 ) -> bool:
-    """Whether this learning session exists, is the owner's own, and is not deleted."""
+    """Whether this learning session exists, is the owner's own, and is not deleted.
+
+    A record the table does not answer with is `UPLOAD_SERVICE_UNAVAILABLE`,
+    as it is for `get_record`.
+    """
     target = table or db_table.table()
-    item = attachment_repo._optional_mapping(
-        attachment_repo._get_item(
-            target,
+    try:
+        item = db_table.get(
+            table=target,
             Key={"PK": f"CONV#{conversation_id}", "SK": "CONV"},
             ConsistentRead=True,
-        ).get("Item")
-    )
+        )
+    except db_table.TableUnavailable:
+        raise AttachmentDecisionError(AttachmentErrorCode.UPLOAD_SERVICE_UNAVAILABLE) from None
     return (
         item is not None
         and item.get("entity_type") == "conversation"

@@ -15,7 +15,6 @@ import pytest
 from fakes.dynamodb import FakeTable
 from fakes.learning_session import patch_session_table, seed_conversation, seed_message
 
-from stoa.db.repositories.attachment_repo import AttachmentRepositoryConflict
 from stoa.security.attachment_errors import AttachmentDecisionError, AttachmentErrorCode
 from stoa.services import learning_session
 
@@ -213,12 +212,12 @@ def test_a_role_s_required_field_cannot_be_left_out(role):
 
 @pytest.mark.parametrize("generation", [0, -1, True, 1.0, "1"])
 def test_a_generation_that_is_not_a_positive_int_is_refused(generation):
-    with pytest.raises(AttachmentRepositoryConflict):
+    with pytest.raises(learning_session.SessionWriteRefused):
         _append("student", attachment_ids=[], generation=generation)
 
 
 def test_a_message_without_a_student_is_refused():
-    with pytest.raises(AttachmentRepositoryConflict):
+    with pytest.raises(learning_session.SessionWriteRefused):
         learning_session.append(
             CONVERSATION,
             role="student",

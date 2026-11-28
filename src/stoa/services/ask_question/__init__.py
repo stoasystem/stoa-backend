@@ -284,7 +284,7 @@ def cancel_for_account_deletion(
     """Cancel `row` if it is a command still active, as account deletion meets it.
 
     Returns whether it was canceled; any other private row is the caller's.
-    A command of another owner is refused (`AttachmentRepositoryConflict`).
+    A command of another owner is refused (`QuestionStoreConflict`).
     """
     if (
         row.get("entity_type") != "message_command"

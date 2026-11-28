@@ -2,15 +2,16 @@
 
 Moved from `attachment_repo` (#217, step 1 of #204). The command row, the AI
 lease, the provider records, the generation progress and the settlement of the
-quota reservation are the question's own; attachment and conversation rows stay
-in `attachment_repo`, which this module still writes through for the shared
-key and scrub helpers. Its own transactions go to the table gateway
-(`db_table.fenced`, `db_table.transact`) and it reads their refusals itself (#657).
+quota reservation are the question's own. Every read and write goes to the
+table gateway (`stoa.db.table`): the store reads a transaction's refusal itself
+(#657), checks its own rows and reports its own failures as
+`QuestionStoreConflict` (#658).
 """
 
 from __future__ import annotations
 
 import logging
+import sys
 from collections.abc import Mapping, Sequence
 from dataclasses import dataclass
 from datetime import UTC, datetime, timedelta
@@ -21,9 +22,67 @@ from typing import Any
 
 from stoa.db import owner_registry
 from stoa.db import table as db_table
-from stoa.db.repositories import account_deletion_repo, attachment_repo
+from stoa.db.repositories import account_deletion_repo
+from stoa.security.attachment_errors import in_flight_cause
 
 logger = logging.getLogger(__name__)
+
+
+class QuestionStoreConflict(Exception):
+    """One of the question's rows could not be read, written or trusted.
+
+    `category` is `dependency_failure` when the table could not be asked or
+    answered with something that is no row, and `conditional_conflict` when a
+    row is not what the step was built on. The question's request boundary
+    (`_replay._conversation_repository_call`) answers the first as
+    `upload_service_unavailable` and the second as the step's own conflict.
+
+    Most sites raise this `from None`: a provider's words are not an answer to
+    give a student. The cause is still in flight while this is constructed, so
+    it is written down once here, by class and code alone, with the line that
+    decided.
+    """
+
+    def __init__(self, category: str = "conditional_conflict") -> None:
+        super().__init__(category)
+        self.category = category
+        cause = sys.exception()
+        raiser = sys._getframe(1)
+        # A conflict is ordinary control flow; a dependency failure is the one
+        # nobody can otherwise see.
+        log = logger.warning if category == "dependency_failure" else logger.info
+        log(
+            "question_store_conflict category=%s site=%s:%s cause=%s detail=%s",
+            category,
+            raiser.f_code.co_name,
+            raiser.f_lineno,
+            in_flight_cause() or "none",
+            cause.code
+            if isinstance(cause, (db_table.WriteRefused, db_table.TableUnavailable))
+            else "-",
+        )
+
+
+def _required_text(value: object) -> str:
+    """A stored text the step cannot go on without."""
+    if not isinstance(value, str) or not value:
+        raise QuestionStoreConflict()
+    return value
+
+
+def _required_integer(value: object, *, minimum: int = 0) -> int:
+    """A stored whole number of at least `minimum`; DynamoDB hands numbers back as Decimal."""
+    if isinstance(value, bool):
+        raise QuestionStoreConflict()
+    if isinstance(value, int):
+        result = value
+    elif isinstance(value, Decimal) and value == value.to_integral_value():
+        result = int(value)
+    else:
+        raise QuestionStoreConflict()
+    if result < minimum:
+        raise QuestionStoreConflict()
+    return result
 
 
 class MessageCommandDisposition(StrEnum):
@@ -281,10 +340,8 @@ def read_generation_progress(
     """
     target = table or db_table.table()
     try:
-        item = attachment_repo._optional_mapping(
-            attachment_repo._get_item(
-                target, Key=generation_progress_key(conversation_id), ConsistentRead=True
-            ).get("Item")
+        item = db_table.get(
+            table=target, Key=generation_progress_key(conversation_id), ConsistentRead=True
         )
     except Exception:
         return [], ""
@@ -329,7 +386,7 @@ def cancel_stale_message_command(
     command that has already moved on, or is gone, is left to that tombstone.
     """
     if command.get("owner_id") != owner_id and command.get("student_id") != owner_id:
-        raise attachment_repo.AttachmentRepositoryConflict("conditional_conflict")
+        raise QuestionStoreConflict("conditional_conflict")
     try:
         db_table.transact(
             [
@@ -370,10 +427,14 @@ def get_message_command(
     *,
     table: object | None = None,
 ) -> dict[str, object] | None:
-    response = attachment_repo._get_item(table or db_table.table(),
-        Key=message_command_key(conversation_id, idempotency_key), ConsistentRead=True
-    )
-    return attachment_repo._optional_mapping(response.get("Item"))
+    try:
+        return db_table.get(
+            table=table or db_table.table(),
+            Key=message_command_key(conversation_id, idempotency_key),
+            ConsistentRead=True,
+        )
+    except db_table.TableUnavailable:
+        raise QuestionStoreConflict("dependency_failure") from None
 
 
 def classify_message_command(
@@ -488,7 +549,7 @@ def read_message_command_result(
     try:
         command = get_message_command(conversation_id, idempotency_key, table=table)
     except Exception:
-        raise attachment_repo.AttachmentRepositoryConflict("dependency_failure") from None
+        raise QuestionStoreConflict("dependency_failure") from None
     return classify_message_command(
         command,
         owner_id=owner_id,
@@ -590,17 +651,17 @@ def build_message_command_claim_transaction(
 def _message_usage_event_item(
     *, command: dict[str, object], owner_id: str, now_iso: str
 ) -> dict[str, object]:
-    action = attachment_repo._required_text(command.get("usage_action"))
-    quota_period = attachment_repo._required_text(command.get("quota_period"))
-    idempotency_key = attachment_repo._required_text(command.get("usage_idempotency_key"))
-    counter_value = attachment_repo._required_integer(command.get("counter_value"), minimum=1)
-    resource_id = attachment_repo._required_text(command.get("usage_resource_id"))
+    action = _required_text(command.get("usage_action"))
+    quota_period = _required_text(command.get("quota_period"))
+    idempotency_key = _required_text(command.get("usage_idempotency_key"))
+    counter_value = _required_integer(command.get("counter_value"), minimum=1)
+    resource_id = _required_text(command.get("usage_resource_id"))
     return {
         "PK": f"USAGE_LEDGER#{owner_id}",
         "SK": f"EVENT#{action}#{quota_period}#{idempotency_key}",
         "entity_type": "usage_ledger_event",
         "schema_version": "usage-ledger.v1",
-        "event_id": attachment_repo._required_text(command.get("usage_event_id")),
+        "event_id": _required_text(command.get("usage_event_id")),
         "actor_id": owner_id,
         "actor_role": "student",
         "student_id": owner_id,
@@ -624,14 +685,14 @@ def _message_usage_event_item(
             "summary_group": "chat",
             "quota_enforced": True,
             "support_visible": True,
-            "conversation_id": attachment_repo._required_text(command.get("conversation_id")),
+            "conversation_id": _required_text(command.get("conversation_id")),
             "request_id": resource_id,
             "status": "sent",
             "write_order": "message_effect_transaction",
         },
-        "created_at": attachment_repo._required_text(command.get("created_at")),
+        "created_at": _required_text(command.get("created_at")),
         "updated_at": now_iso,
-        "expires_at": attachment_repo._required_integer(command.get("expires_at"), minimum=1),
+        "expires_at": _required_integer(command.get("expires_at"), minimum=1),
     }
 
 
@@ -660,8 +721,8 @@ def message_committed_operations(
         {
             "Update": {
                 "Key": message_command_key(
-                    attachment_repo._required_text(command.get("conversation_id")),
-                    attachment_repo._required_text(command.get("idempotency_key")),
+                    _required_text(command.get("conversation_id")),
+                    _required_text(command.get("idempotency_key")),
                 ),
                 "UpdateExpression": (
                     "SET #status=:committed, message_committed_at=:now, "
@@ -721,13 +782,15 @@ def claim_message_command_and_quota(
     expected = 0
     for _ in range(3):
         try:
-            raw_counter = attachment_repo._get_item(target,
-                Key=chat_quota_key(owner_id, quota_period), ConsistentRead=True
-            ).get("Item")
-            counter = attachment_repo._optional_mapping(raw_counter) or {}
+            counter = (
+                db_table.get(
+                    table=target, Key=chat_quota_key(owner_id, quota_period), ConsistentRead=True
+                )
+                or {}
+            )
         except Exception:
-            raise attachment_repo.AttachmentRepositoryConflict("dependency_failure") from None
-        expected = attachment_repo._required_integer(counter.get("count", 0))
+            raise QuestionStoreConflict("dependency_failure") from None
+        expected = _required_integer(counter.get("count", 0))
         if expected >= limit:
             raced = read_message_command_result(
                 str(command["conversation_id"]),
@@ -1103,8 +1166,8 @@ def record_message_generation_context(
     wins, so two resuming requests agree on one language. Returns the stored one.
     """
     try:
-        response = attachment_repo._update_item(
-            table or db_table.table(),
+        stored = db_table.update(
+            table=table or db_table.table(),
             Key=message_command_key(conversation_id, idempotency_key),
             UpdateExpression="SET generation_context=if_not_exists(generation_context, :context)",
             ConditionExpression=(
@@ -1121,13 +1184,14 @@ def record_message_generation_context(
             ReturnValues="ALL_NEW",
         )
     except db_table.WriteRefused:
-        raise attachment_repo.AttachmentRepositoryConflict("conditional_conflict") from None
+        raise QuestionStoreConflict("conditional_conflict") from None
     except db_table.TableUnavailable:
-        raise attachment_repo.AttachmentRepositoryConflict("dependency_failure") from None
-    stored = attachment_repo._optional_mapping(response.get("Attributes"))
-    stored_context = attachment_repo._optional_mapping((stored or {}).get("generation_context"))
-    if stored_context is None:
-        raise attachment_repo.AttachmentRepositoryConflict("dependency_failure")
+        raise QuestionStoreConflict("dependency_failure") from None
+    stored_context = stored.get("generation_context")
+    if not isinstance(stored_context, Mapping) or not all(
+        isinstance(name, str) for name in stored_context
+    ):
+        raise QuestionStoreConflict("dependency_failure")
     return dict(stored_context)
 
 
@@ -1147,8 +1211,8 @@ def release_claim_lease(
     meanwhile is left alone.
     """
     try:
-        attachment_repo._update_item(
-            table or db_table.table(),
+        db_table.update(
+            table=table or db_table.table(),
             Key=message_command_key(conversation_id, idempotency_key),
             UpdateExpression="REMOVE claim_expires_at",
             ConditionExpression=(
@@ -1186,8 +1250,8 @@ def reopen_failed_message_command(
     takes up if the worker's invoke is lost.
     """
     try:
-        attachment_repo._update_item(
-            table or db_table.table(),
+        db_table.update(
+            table=table or db_table.table(),
             Key=message_command_key(conversation_id, idempotency_key),
             UpdateExpression=(
                 f"SET #status=:committed, message_committed_at=:now, {_SET_SWEEP_INDEX} "
@@ -1212,7 +1276,7 @@ def reopen_failed_message_command(
     except db_table.WriteRefused:
         return False
     except db_table.TableUnavailable:
-        raise attachment_repo.AttachmentRepositoryConflict("dependency_failure") from None
+        raise QuestionStoreConflict("dependency_failure") from None
     return True
 
 
@@ -1245,8 +1309,8 @@ def fail_message_command(
         sweep_remove = ""
         sweep_values = _sweep_index_values(_due_after(now_iso, settle_after))
     try:
-        attachment_repo._update_item(
-            table or db_table.table(),
+        db_table.update(
+            table=table or db_table.table(),
             Key=message_command_key(conversation_id, idempotency_key),
             UpdateExpression=(
                 "SET #status=:failed, failure_category=:category, "
@@ -1274,7 +1338,7 @@ def fail_message_command(
     except db_table.WriteRefused:
         return False
     except db_table.TableUnavailable:
-        raise attachment_repo.AttachmentRepositoryConflict("dependency_failure") from None
+        raise QuestionStoreConflict("dependency_failure") from None
     return True
 
 
@@ -1292,8 +1356,8 @@ def _leased_command_update(
 ) -> bool:
     """One write the attempt holding an unexpired lease may make; False if it does not."""
     try:
-        attachment_repo._update_item(
-            table or db_table.table(),
+        db_table.update(
+            table=table or db_table.table(),
             Key=message_command_key(conversation_id, idempotency_key),
             UpdateExpression=update_expression,
             ConditionExpression=(
@@ -1313,7 +1377,7 @@ def _leased_command_update(
     except db_table.WriteRefused:
         return False
     except db_table.TableUnavailable:
-        raise attachment_repo.AttachmentRepositoryConflict("dependency_failure") from None
+        raise QuestionStoreConflict("dependency_failure") from None
     return True
 
 
@@ -1435,7 +1499,7 @@ def query_generation_sweep_commands(
                 return commands, True
     except db_table.TableUnavailable as exc:
         if exc.code.startswith("malformed"):
-            raise attachment_repo.AttachmentRepositoryConflict("dependency_failure") from None
+            raise QuestionStoreConflict("dependency_failure") from None
         raise
     return commands, False
 
@@ -1453,8 +1517,8 @@ def _unsettled_end_update(
 ) -> bool:
     """One write to an ended command still as the sweep read it and not yet settled."""
     try:
-        attachment_repo._update_item(
-            table or db_table.table(),
+        db_table.update(
+            table=table or db_table.table(),
             Key=message_command_key(conversation_id, idempotency_key),
             UpdateExpression=update_expression,
             ConditionExpression=(
@@ -1472,7 +1536,7 @@ def _unsettled_end_update(
     except db_table.WriteRefused:
         return False
     except db_table.TableUnavailable:
-        raise attachment_repo.AttachmentRepositoryConflict("dependency_failure") from None
+        raise QuestionStoreConflict("dependency_failure") from None
     return True
 
 
@@ -1547,8 +1611,8 @@ def close_stale_lease(
     again since holds a new one, and False leaves the command to them.
     """
     try:
-        attachment_repo._update_item(
-            table or db_table.table(),
+        db_table.update(
+            table=table or db_table.table(),
             Key=message_command_key(conversation_id, idempotency_key),
             UpdateExpression=(
                 f"SET #status=:terminal, terminal_at=:now_iso, {_SET_SWEEP_INDEX} "
@@ -1573,7 +1637,7 @@ def close_stale_lease(
     except db_table.WriteRefused:
         return False
     except db_table.TableUnavailable:
-        raise attachment_repo.AttachmentRepositoryConflict("dependency_failure") from None
+        raise QuestionStoreConflict("dependency_failure") from None
     return True
 
 
@@ -1620,7 +1684,7 @@ def renew_message_ai_lease(
         _log_refused("renew_message_ai_lease", exc)
         if _condition_refused(exc):
             return False
-        raise attachment_repo.AttachmentRepositoryConflict("dependency_failure") from None
+        raise QuestionStoreConflict("dependency_failure") from None
     return True
 
 
@@ -1654,9 +1718,9 @@ def reject_message_command_and_compensate(
     } or (current.command or {}).get("status") != "claimed":
         return current
     assert current.command is not None
-    command_id = attachment_repo._required_text(current.command.get("command_id"))
-    quota_period = attachment_repo._required_text(current.command.get("quota_period"))
-    counter_value = attachment_repo._required_integer(
+    command_id = _required_text(current.command.get("command_id"))
+    quota_period = _required_text(current.command.get("quota_period"))
+    counter_value = _required_integer(
         current.command.get("counter_value"), minimum=1
     )
     operations: tuple[dict[str, object], ...] = (
@@ -1747,7 +1811,8 @@ def mark_message_command_terminal(
     table: object | None = None,
 ) -> MessageCommandResult:
     try:
-        attachment_repo._update_item(table or db_table.table(),
+        db_table.update(
+            table=table or db_table.table(),
             Key=message_command_key(conversation_id, idempotency_key),
             UpdateExpression=(
                 f"SET #status=:terminal, terminal_at=:now, {_SET_SWEEP_INDEX} "

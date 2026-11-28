@@ -466,7 +466,7 @@ def test_repository_get_item_fault_is_redacted_dependency_result() -> None:
         def get_item(self, **_kwargs):
             raise RuntimeError("batch-provider-private-canary")
 
-    with pytest.raises(attachment_repo.AttachmentRepositoryConflict) as captured:
+    with pytest.raises(ask_question_store.QuestionStoreConflict) as captured:
         ask_question_store.read_message_command_result(
             "conv-1",
             "message-key",
@@ -1317,7 +1317,7 @@ def test_a_refused_lease_renewal_is_false_for_a_conflict_and_a_dependency_failur
     if _REFUSALS[refusal][1] == "conflict":
         assert renew() is False
     else:
-        with pytest.raises(attachment_repo.AttachmentRepositoryConflict) as captured:
+        with pytest.raises(ask_question_store.QuestionStoreConflict) as captured:
             renew()
         assert captured.value.category == "dependency_failure"
         assert "private-canary" not in str(captured.value)
@@ -1339,3 +1339,42 @@ def test_a_refused_rejection_is_retryable_unless_it_landed(refusal) -> None:
 
     assert result.disposition is ask_question_store.MessageCommandDisposition.RETRYABLE
     assert table.transactions == 1
+
+
+# ── #658: the store's own conflict, and what it leaves an operator ───────────
+
+
+def test_a_dependency_failure_names_its_cause_and_the_line_that_decided(caplog) -> None:
+    """Raised `from None`, so the cause is written down while it is still in flight."""
+
+    class Table:
+        def get_item(self, **_kwargs):
+            raise _provider_error("ProvisionedThroughputExceededException")
+
+    with caplog.at_level("INFO", logger=ask_question_store.__name__):
+        with pytest.raises(ask_question_store.QuestionStoreConflict):
+            ask_question_store.read_message_command_result(
+                "conv-1", "message-key", owner_id="student-1", fingerprint="f" * 64, table=Table()
+            )
+
+    [record] = [r for r in caplog.records if "question_store_conflict" in r.getMessage()]
+    message = record.getMessage()
+    assert record.levelname == "WARNING"
+    assert "category=dependency_failure" in message
+    assert "site=read_message_command_result:" in message
+    assert "cause=ClientError:ProvisionedThroughputExceededException" in message
+    assert "private-canary" not in message
+
+
+def test_a_conflict_is_not_logged_as_a_failure(caplog) -> None:
+    """A row that is not what the step was built on is ordinary control flow."""
+    with caplog.at_level("INFO", logger=ask_question_store.__name__):
+        with pytest.raises(ask_question_store.QuestionStoreConflict) as captured:
+            ask_question_store.message_committed_operations(
+                _message_command(usage_action=""), owner_id="student-1", now_iso=NOW
+            )
+
+    assert captured.value.category == "conditional_conflict"
+    [record] = [r for r in caplog.records if "question_store_conflict" in r.getMessage()]
+    assert record.levelname == "INFO"
+    assert "cause=none" in record.getMessage()

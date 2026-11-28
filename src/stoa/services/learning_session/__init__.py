@@ -30,7 +30,9 @@ made by `append`. The entry points:
   the session (#449).
 
 A record or message the session cannot be read back from raises
-`AttachmentDecisionError` (`UPLOAD_SERVICE_UNAVAILABLE`).
+`AttachmentDecisionError` (`UPLOAD_SERVICE_UNAVAILABLE`). A row the session
+will not write, or whose fenced write the table refuses, raises
+`SessionWriteRefused` (#658).
 """
 
 import uuid
@@ -44,7 +46,11 @@ from stoa.security.attachment_errors import AttachmentDecisionError, AttachmentE
 from stoa.services.learning_session import _history, _store, _write
 from stoa.services.learning_session._history import Message, message_from_row
 from stoa.services.learning_session._write import Role, append
-from stoa.services.learning_session._store import build_conversation_write_transaction, conv_pk
+from stoa.services.learning_session._store import (
+    SessionWriteRefused,
+    build_conversation_write_transaction,
+    conv_pk,
+)
 
 __all__ = [
     "Answer",
@@ -54,6 +60,7 @@ __all__ = [
     "StudentPeriod",
     "StudentSessions",
     "Role",
+    "SessionWriteRefused",
     "active_conversation_generation",
     "anchored_history",
     "append",
