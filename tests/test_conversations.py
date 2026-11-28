@@ -1156,20 +1156,19 @@ def test_conversation_repository_transport_stages_are_structured_retry(
     else:
         # The completing transaction's response is lost, and reading back
         # whether it landed fails too.
-        transact = attachment_repo.transact
+        from fakes.dynamodb import from_wire
 
-        def lose_the_completion(operations: Any, *, table: Any = None, **fence: Any) -> Any:
+        write = table.transact_write_items
+
+        def lose_the_completion(*, TransactItems: Any) -> Any:  # noqa: N803
             if any(
-                getattr(operation, "kind", None)
-                is attachment_repo.TransactionOperationKind.ASSISTANT_MESSAGE_PUT
-                for operation in operations
+                operation.get("Put", {}).get("Item", {}).get("role") == "assistant"
+                for operation in from_wire(TransactItems)
             ):
-                raise attachment_repo.AttachmentTransactionError(
-                    attachment_repo.AttachmentTransactionOutcome.RETRYABLE_DEPENDENCY
-                )
-            return transact(operations, table=table, **fence)
+                raise TimeoutError(f"{stage}-provider-table-private-canary")
+            return write(TransactItems=TransactItems)
 
-        monkeypatch.setattr(attachment_repo, "transact", lose_the_completion)
+        monkeypatch.setattr(table, "transact_write_items", lose_the_completion)
         # After the request's, the claim's and the lease's reads: the read-back.
         fail_store(monkeypatch, "get_message_command", failure, from_call=4)
 

@@ -1,12 +1,17 @@
-"""How an attachment transaction speaks to DynamoDB and reads its answer.
+"""How a message's binding transaction speaks to DynamoDB and reads its answer.
 
-`attachment_repo.transact` classifies a refusal from the error code and the
-ordered cancellation reasons alone - a conflict it conceals, a quota it names, a
-dependency the caller may retry - and lets nothing of the provider's message
-through. The quota condition and the read beside the write are checked against
-moto, a real parser, since the table doubles never parse a condition or
-serialize twice. Moved here from `test_attachment_security.py` (#254).
+`attachment_repo.commit_message_attachment_transaction` sorts a refusal from the
+error code and the ordered cancellation reasons alone. The transaction remembers
+which of its operations charges the storage quota: that condition failing alone
+is a quota the student is told about, any other condition a conflict it
+conceals, and everything else a dependency the caller may retry (#657). Nothing
+of the provider's message gets through. The quota condition and the read beside
+the write are checked against moto, a real parser, since the table doubles never
+parse a condition or serialize twice. Moved here from
+`test_attachment_security.py` (#254).
 """
+
+from collections.abc import Callable
 
 import boto3
 import pytest
@@ -15,6 +20,9 @@ from moto import mock_aws
 
 from stoa.db import table as db_table
 from stoa.db.repositories import attachment_repo
+
+OWNER = "student-1"
+Outcome = attachment_repo.AttachmentTransactionOutcome
 
 
 def _transaction_cancel_error(
@@ -58,74 +66,179 @@ def _transaction_cancel_error(
     return error
 
 
-class _CancellationClient:
-    def __init__(self, error: ClientError) -> None:
+# The account fence check the gateway puts in front of the message's operations.
+FENCE = 0
+
+
+def _cancelled(marks: dict[int, str]) -> Callable[[int], Exception]:
+    """A cancellation with `marks` as the reasons of those positions of what was sent.
+
+    One reason per item sent, the fence check in front and the owner registry
+    rows behind included, as DynamoDB gives them.
+    """
+
+    def error(sent: int) -> Exception:
+        codes = ["None"] * sent
+        for position, code in marks.items():
+            codes[position] = code
+        return _transaction_cancel_error(codes)
+
+    return error
+
+
+class _RefusingClient:
+    def __init__(self, error: Callable[[int], Exception]) -> None:
         self.error = error
-        self.items = None
 
     def transact_write_items(self, *, TransactItems):
-        self.items = TransactItems
-        raise self.error
+        raise self.error(len(TransactItems))
 
 
-class _HighLevelCancellationTable:
+class _HighLevelRefusingTable:
     name = "private-table-name-canary"
 
-    def __init__(self, error: ClientError) -> None:
-        self.client = _CancellationClient(error)
+    def __init__(self, error: Callable[[int], Exception]) -> None:
+        self.client = _RefusingClient(error)
 
     def transact_write_items(self, *, TransactItems):
         return self.client.transact_write_items(TransactItems=TransactItems)
 
 
-class _LowLevelCancellationTable:
+class _LowLevelRefusingTable:
     name = "private-table-name-canary"
 
-    def __init__(self, error: ClientError) -> None:
-        self.client = _CancellationClient(error)
+    def __init__(self, error: Callable[[int], Exception]) -> None:
+        self.client = _RefusingClient(error)
         self.meta = type("Meta", (), {"client": self.client})()
 
 
-def _cancellation_table(error: ClientError, *, low_level: bool):
-    if low_level:
-        return _LowLevelCancellationTable(error)
-    return _HighLevelCancellationTable(error)
+def _binding(*, fresh: bool = True) -> attachment_repo.MessageAttachmentTransaction:
+    """A message bound to one saved attachment and, when `fresh`, one new file.
+
+    With the question's own two operations behind, as `ask_question` hands them.
+    """
+    attachment = {
+        "attachment_id": "attachment-fresh",
+        "owner_id": OWNER,
+        "student_id": OWNER,
+        "entity_type": "attachment",
+        "status": "active",
+        "content_length": 40,
+    }
+    consume = {
+        "Update": {
+            "Key": {"PK": "UPLOAD#upload-1", "SK": "META"},
+            "UpdateExpression": "SET #status=:consumed",
+            "ConditionExpression": "#status=:validated",
+            "ExpressionAttributeNames": {"#status": "status"},
+            "ExpressionAttributeValues": {":consumed": "consumed", ":validated": "validated"},
+        }
+    }
+    return attachment_repo.build_message_attachment_transaction(
+        message_put={
+            "Put": {
+                "Item": {
+                    "PK": "CONV#conv-1",
+                    "SK": "MSG#message-1",
+                    "entity_type": "conversation_message",
+                    "student_id": OWNER,
+                }
+            }
+        },
+        fresh=[(consume, attachment)] if fresh else [],
+        reused=[{"attachment_id": "attachment-saved", "owner_id": OWNER}],
+        associations=[
+            {
+                **attachment_repo.association_key(
+                    "attachment-saved", "conversation", "conv-1", "message-1"
+                ),
+                "entity_type": "attachment_association",
+                "attachment_id": "attachment-saved",
+                "owner_id": OWNER,
+                "student_id": OWNER,
+            }
+        ],
+        owner_id=OWNER,
+        limit_bytes=100,
+        now_iso="2026-07-17T00:00:00+00:00",
+        trailing_operations=[
+            {"Put": {"Item": {"PK": f"USAGE_LEDGER#{OWNER}", "SK": "EVENT#1"}}},
+            {
+                "Update": {
+                    "Key": {"PK": "CONV#conv-1", "SK": "MESSAGE_COMMAND#key"},
+                    "UpdateExpression": "SET #status=:committed",
+                    "ConditionExpression": "#status=:claimed",
+                    "ExpressionAttributeNames": {"#status": "status"},
+                    "ExpressionAttributeValues": {":committed": "message_committed", ":claimed": "claimed"},
+                }
+            },
+        ],
+    )
+
+
+def _outcome(
+    transaction: attachment_repo.MessageAttachmentTransaction,
+    error: Callable[[int], Exception],
+    *,
+    table: object | None = None,
+) -> attachment_repo.AttachmentTransactionError:
+    with pytest.raises(attachment_repo.AttachmentTransactionError) as captured:
+        attachment_repo.commit_message_attachment_transaction(
+            transaction,
+            owner=OWNER,
+            generation=1,
+            table=table or _HighLevelRefusingTable(error),
+        )
+    return captured.value
+
+
+def test_the_binding_transaction_knows_where_it_charges_the_storage_quota() -> None:
+    transaction = _binding()
+    position = transaction.storage_quota_position
+    assert position is not None
+    # After the message, the upload's consume, the attachment, the saved
+    # attachment's reference and the association; before the question's own.
+    assert position == 5 and len(transaction.operations) == 8
+    charged = transaction.operations[position]["Update"]
+    assert charged["Key"] == attachment_repo.storage_key(OWNER)
+    assert charged["ExpressionAttributeValues"][":size"] == 40
+
+    # A message that brings no fresh file charges nothing, so nothing of it can
+    # be the quota's refusal.
+    reuse_only = _binding(fresh=False)
+    assert reuse_only.storage_quota_position is None
+    assert all(
+        operation.get("Update", {}).get("Key") != attachment_repo.storage_key(OWNER)
+        for operation in reuse_only.operations
+    )
 
 
 @pytest.mark.parametrize("low_level", [False, True])
-@pytest.mark.parametrize(
-    "failed_kind,expected",
-    [
-        *[
-            (kind, attachment_repo.AttachmentTransactionOutcome.CONCEALED_RESOURCE_CONFLICT)
-            for kind in attachment_repo.TransactionOperationKind
-            if kind is not attachment_repo.TransactionOperationKind.STORAGE_QUOTA_UPDATE
-        ],
-        (
-            attachment_repo.TransactionOperationKind.STORAGE_QUOTA_UPDATE,
-            attachment_repo.AttachmentTransactionOutcome.QUOTA_EXCEEDED,
-        ),
-    ],
-)
-def test_transaction_operation_index_classification_is_closed_and_redacted(
-    low_level, failed_kind, expected, monkeypatch
+@pytest.mark.parametrize("failed", range(8))
+def test_one_failed_condition_is_the_quota_only_at_the_quota_update_and_redacted(
+    low_level, failed, monkeypatch
 ) -> None:
-    operations = [
-        attachment_repo.TransactionOperation(kind, {"Put": {"Item": {"PK": kind.value}}})
-        for kind in attachment_repo.TransactionOperationKind
-    ]
-    failed_index = [operation.kind for operation in operations].index(failed_kind)
-    codes = ["None"] * len(operations)
-    codes[failed_index] = "ConditionalCheckFailed"
-    table = _cancellation_table(_transaction_cancel_error(codes), low_level=low_level)
+    """Storage full: the quota update's condition alone. Any other one is concealed."""
+    transaction = _binding()
+    error = _cancelled({FENCE + 1 + failed: "ConditionalCheckFailed"})
+    table: object
     if low_level:
+        table = _LowLevelRefusingTable(error)
         # Transactions go through a client built for the purpose, so the double
         # is supplied the same way rather than through the table's own client.
         monkeypatch.setattr(db_table, "client", lambda: table.client)
-    with pytest.raises(attachment_repo.AttachmentTransactionError) as error:
-        attachment_repo.transact(operations, table=table)
-    assert error.value.outcome is expected
-    rendered = str(error.value)
+    else:
+        table = _HighLevelRefusingTable(error)
+
+    raised = _outcome(transaction, error, table=table)
+
+    expected = (
+        Outcome.QUOTA_EXCEEDED
+        if failed == transaction.storage_quota_position
+        else Outcome.CONCEALED_RESOURCE_CONFLICT
+    )
+    assert raised.outcome is expected
+    rendered = str(raised)
     for canary in (
         "provider-message-private-canary",
         "private-key-canary",
@@ -137,61 +250,83 @@ def test_transaction_operation_index_classification_is_closed_and_redacted(
         assert canary not in rendered
 
 
+def test_the_quota_beside_another_failed_condition_is_a_concealed_conflict() -> None:
+    """Hidden conflict: telling a student their storage is full would be half the answer."""
+    transaction = _binding()
+    quota = FENCE + 1 + (transaction.storage_quota_position or 0)
+
+    both = _outcome(
+        transaction,
+        _cancelled({quota: "ConditionalCheckFailed", FENCE + 2: "ConditionalCheckFailed"}),
+    )
+
+    assert both.outcome is Outcome.CONCEALED_RESOURCE_CONFLICT
+
+
+def test_a_message_without_a_fresh_file_is_never_told_its_storage_is_full() -> None:
+    transaction = _binding(fresh=False)
+
+    for failed in range(len(transaction.operations)):
+        raised = _outcome(transaction, _cancelled({FENCE + 1 + failed: "ConditionalCheckFailed"}))
+        assert raised.outcome is Outcome.CONCEALED_RESOURCE_CONFLICT
+
+
+def test_an_account_fence_that_no_longer_holds_is_a_concealed_conflict() -> None:
+    raised = _outcome(_binding(), _cancelled({FENCE: "ConditionalCheckFailed"}))
+
+    assert raised.outcome is Outcome.CONCEALED_RESOURCE_CONFLICT
+
+
 @pytest.mark.parametrize(
-    "response,expected",
+    "code",
     [
-        (
-            {"codes": ["TransactionConflict"]},
-            attachment_repo.AttachmentTransactionOutcome.RETRYABLE_DEPENDENCY,
-        ),
-        (
-            {"codes": ["ProvisionedThroughputExceeded"]},
-            attachment_repo.AttachmentTransactionOutcome.RETRYABLE_DEPENDENCY,
-        ),
-        (
-            {"codes": ["ThrottlingError"]},
-            attachment_repo.AttachmentTransactionOutcome.RETRYABLE_DEPENDENCY,
-        ),
+        "TransactionConflict",
+        "ProvisionedThroughputExceeded",
+        "ThrottlingError",
         # A reason that waiting will not fix, and one nobody has named yet: the
         # client is still told to retry - it has nothing better to do - and the
         # gateway writes the refusal down as an error (#271).
-        (
-            {"codes": ["ValidationError"]},
-            attachment_repo.AttachmentTransactionOutcome.RETRYABLE_DEPENDENCY,
-        ),
-        (
-            {"codes": ["ItemCollectionSizeLimitExceeded"]},
-            attachment_repo.AttachmentTransactionOutcome.RETRYABLE_DEPENDENCY,
-        ),
-        (
-            {"codes": ["SomethingNew"]},
-            attachment_repo.AttachmentTransactionOutcome.RETRYABLE_DEPENDENCY,
-        ),
-        (
-            {"codes": []},
-            attachment_repo.AttachmentTransactionOutcome.RETRYABLE_DEPENDENCY,
-        ),
-        (
-            {"missing": True},
-            attachment_repo.AttachmentTransactionOutcome.RETRYABLE_DEPENDENCY,
-        ),
+        "ValidationError",
+        "ItemCollectionSizeLimitExceeded",
+        "SomethingNew",
     ],
 )
-def test_transaction_cancellation_dependency_categories_are_retryable(response, expected) -> None:
-    operation = attachment_repo.TransactionOperation(
-        attachment_repo.TransactionOperationKind.MESSAGE_PUT,
-        {"Put": {"Item": {"PK": "MESSAGE#opaque"}}},
-    )
-    if response.get("missing"):
-        error = ClientError(
-            {"Error": {"Code": "TransactionCanceledException", "Message": "private"}},
-            "TransactWriteItems",
-        )
-    else:
-        error = _transaction_cancel_error(response["codes"])
-    with pytest.raises(attachment_repo.AttachmentTransactionError) as captured:
-        attachment_repo.transact([operation], table=_cancellation_table(error, low_level=False))
-    assert captured.value.outcome is expected
+@pytest.mark.parametrize("beside_the_quota", [False, True])
+def test_a_reason_that_is_no_condition_is_retryable_whatever_else_failed(
+    code, beside_the_quota, monkeypatch
+) -> None:
+    """Retry: nothing was decided about the message, the quota's condition included."""
+    monkeypatch.setattr(db_table, "_sleep", lambda _seconds: None)
+    transaction = _binding()
+    marks = {FENCE + 1: code}
+    if beside_the_quota:
+        marks[FENCE + 1 + (transaction.storage_quota_position or 0)] = "ConditionalCheckFailed"
+
+    assert _outcome(transaction, _cancelled(marks)).outcome is Outcome.RETRYABLE_DEPENDENCY
+
+
+def test_a_busy_account_fence_is_retryable(monkeypatch) -> None:
+    monkeypatch.setattr(db_table, "_sleep", lambda _seconds: None)
+
+    raised = _outcome(_binding(), _cancelled({FENCE: "TransactionConflict"}))
+
+    assert raised.outcome is Outcome.RETRYABLE_DEPENDENCY
+
+
+@pytest.mark.parametrize("reasons", ["none_named", "missing", "short"])
+def test_a_cancellation_whose_reasons_cannot_be_read_is_retryable(reasons) -> None:
+    def error(sent: int) -> Exception:
+        if reasons == "missing":
+            return ClientError(
+                {"Error": {"Code": "TransactionCanceledException", "Message": "private"}},
+                "TransactWriteItems",
+            )
+        if reasons == "short":
+            # Fewer reasons than items: they cannot be lined up with the operations.
+            return _transaction_cancel_error(["ConditionalCheckFailed"])
+        return _transaction_cancel_error(["None"] * sent)
+
+    assert _outcome(_binding(), error).outcome is Outcome.RETRYABLE_DEPENDENCY
 
 
 def test_generic_transaction_client_error_is_retryable_and_redacted() -> None:
@@ -204,35 +339,42 @@ def test_generic_transaction_client_error_is_retryable_and_redacted() -> None:
         },
         "TransactWriteItems",
     )
-    operation = attachment_repo.TransactionOperation(
-        attachment_repo.TransactionOperationKind.MESSAGE_PUT,
-        {"Put": {"Item": {"PK": "QUESTION#opaque"}}},
-    )
-    with pytest.raises(attachment_repo.AttachmentTransactionError) as captured:
-        attachment_repo.transact([operation], table=_cancellation_table(error, low_level=False))
-    assert (
-        captured.value.outcome is attachment_repo.AttachmentTransactionOutcome.RETRYABLE_DEPENDENCY
-    )
-    assert "raw-provider-reason-private-canary" not in str(captured.value)
+
+    raised = _outcome(_binding(), lambda _sent: error)
+
+    assert raised.outcome is Outcome.RETRYABLE_DEPENDENCY
+    assert "raw-provider-reason-private-canary" not in str(raised)
 
 
-def test_described_transaction_generic_transport_is_retryable_and_redacted() -> None:
-    class TransportTable:
-        def transact_write_items(self, **_kwargs):
-            raise TimeoutError("generic-transaction-provider-table-private-canary")
-
-    operation = attachment_repo.TransactionOperation(
-        attachment_repo.TransactionOperationKind.MESSAGE_PUT,
-        {"Put": {"Item": {"PK": "MESSAGE#opaque"}}},
+def test_generic_transport_is_retryable_and_redacted() -> None:
+    raised = _outcome(
+        _binding(),
+        lambda _sent: TimeoutError("generic-transaction-provider-table-private-canary"),
     )
 
-    with pytest.raises(attachment_repo.AttachmentTransactionError) as captured:
-        attachment_repo.transact([operation], table=TransportTable())
+    assert raised.outcome is Outcome.RETRYABLE_DEPENDENCY
+    assert "private-canary" not in str(raised)
 
-    assert (
-        captured.value.outcome
-        is attachment_repo.AttachmentTransactionOutcome.RETRYABLE_DEPENDENCY
-    )
+
+@pytest.mark.parametrize(
+    "error,category",
+    [
+        (_cancelled({0: "ConditionalCheckFailed"}), "conditional_conflict"),
+        (_cancelled({0: "TransactionConflict"}), "conditional_conflict"),
+        (lambda _sent: TimeoutError("own-transaction-private-canary"), "dependency_failure"),
+    ],
+)
+def test_the_attachments_own_unfenced_transaction_answers_with_the_repository_conflict(
+    error, category
+) -> None:
+    """`transact` is what is left for letting go of a reference and finishing a deletion."""
+    with pytest.raises(attachment_repo.AttachmentRepositoryConflict) as captured:
+        attachment_repo.transact(
+            [{"Delete": {"Key": {"PK": "ATTACHMENT#a", "SK": "REF#x"}}}],
+            table=_HighLevelRefusingTable(error),
+        )
+
+    assert captured.value.category == category
     assert "private-canary" not in str(captured.value)
 
 

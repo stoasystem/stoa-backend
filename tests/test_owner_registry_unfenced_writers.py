@@ -146,6 +146,14 @@ REVIEWED: dict[str, str] = {
     "src/stoa/services/teacher_support_allowance_service.py::set_assigned_weekly_cases": "derived_partition",
     "src/stoa/db/repositories/attachment_repo.py::mark_deletion_absence_proven": "existing_partition",
     "src/stoa/db/repositories/attachment_repo.py::mark_saved_attachment_deletion_pending": "existing_partition",
+    # The attachment's own unfenced transactions (#657), which only change or
+    # delete rows a fenced binding made: a reference let go of or deleted
+    # (`build_release_reference_transaction`, `delete_association`), a file's
+    # deletion finished (`build_finalize_deletion_transaction`) and an empty
+    # storage usage row deleted (`delete_empty_storage_usage`). Until #657 it
+    # also carried the fenced ones and so was not seen here. A new caller that
+    # puts a row needs `db_table.fenced` or `registered` instead.
+    "src/stoa/db/repositories/attachment_repo.py::transact": "existing_partition",
     "src/stoa/db/repositories/identity_repo.py::record_session_revocation": "existing_partition",
     "src/stoa/db/repositories/public_identity_repo.py::advance_public_identity_command": "existing_partition",
     "src/stoa/db/repositories/report_repo.py::put_report_audit_event": "existing_partition",
@@ -168,11 +176,19 @@ REVIEWED: dict[str, str] = {
     "src/stoa/services/ask_question/_store.py::fail_message_command": "existing_partition",
     "src/stoa/services/ask_question/_store.py::mark_message_command_terminal": "existing_partition",
     "src/stoa/services/ask_question/_store.py::record_message_generation_context": "existing_partition",
+    # Rejects the command the fenced claim wrote, deletes that claim's quota
+    # operation and gives its count back: three rows the claim made, none added.
+    "src/stoa/services/ask_question/_store.py::reject_message_command_and_compensate": "existing_partition",
     "src/stoa/services/ask_question/_store.py::release_claim_lease": "existing_partition",
     "src/stoa/services/ask_question/_store.py::reopen_failed_message_command": "existing_partition",
     "src/stoa/services/learning_session/_store.py::retitle_conversation": "existing_partition",
     "src/stoa/services/uploads/_store.py::_apply": "existing_partition",
     "src/stoa/services/uploads/_store.py::_cleanup_update": "existing_partition",
+    # Account closure, behind the fence it has already flipped to `deletion_pending`.
+    "src/stoa/services/uploads/_store.py::claim_account_upload_cleanup": "deletion_flow",
+    "src/stoa/services/uploads/_store.py::delete_account_upload_tombstone": "deletion_flow",
+    # Deletes the part rows of an upload already in cleanup; puts nothing.
+    "src/stoa/services/uploads/_store.py::scrub_upload_parts": "existing_partition",
     "src/stoa/services/uploads/_store.py::claim_stale_upload_operation": "existing_partition",
     "src/stoa/services/uploads/_store.py::complete_upload_part": "existing_partition",
     "src/stoa/services/uploads/_store.py::pin_upload_part": "existing_partition",

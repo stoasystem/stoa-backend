@@ -758,57 +758,70 @@ def test_attachment_repo_classifies_the_gateways_refusals_itself() -> None:
 
 
 def test_attachment_repo_reads_the_cancellation_reasons_per_operation() -> None:
-    """Described operations are classified by which one refused: a quota update
-    that failed its condition is `quota_exceeded`, a message put that did is a
-    concealed resource conflict. Losing the per-operation reasons on the way
+    """A message's binding transaction is sorted by which operation refused: the
+    storage quota update failing its condition is `quota_exceeded`, a message put
+    that did is a concealed resource conflict. Losing the per-operation reasons
+    on the way - the fence check in front of them, the registry rows behind -
     would make both `retryable_dependency`."""
     from stoa.db.repositories import attachment_repo
 
-    Kind = attachment_repo.TransactionOperationKind
     Outcome = attachment_repo.AttachmentTransactionOutcome
     table = FakeTable()
+    table.seed_active_account("s1")
     table.seed({"PK": "QUOTA#s1", "SK": "STORAGE", "used": 10})
     table.seed({"PK": "CONV#1", "SK": "MSG#m1"})
 
-    def described(kind, operation):
-        return attachment_repo.TransactionOperation(kind, operation)
-
-    with pytest.raises(attachment_repo.AttachmentTransactionError) as over_quota:
-        attachment_repo.transact(
-            [
-                described(
-                    Kind.STORAGE_QUOTA_UPDATE,
-                    {
-                        "Update": {
-                            "Key": {"PK": "QUOTA#s1", "SK": "STORAGE"},
-                            "UpdateExpression": "SET used = used + :n",
-                            "ConditionExpression": "used < :cap",
-                            "ExpressionAttributeValues": {":n": 1, ":cap": 5},
-                        }
-                    },
-                ),
-                described(Kind.MESSAGE_PUT, {"Put": {"Item": {"PK": "CONV#1", "SK": "MSG#new"}}}),
-            ],
+    def commit(operations, storage_quota_position):
+        attachment_repo.commit_message_attachment_transaction(
+            attachment_repo.MessageAttachmentTransaction(operations, storage_quota_position),
+            owner="s1",
+            generation=1,
             table=table,
         )
-    with pytest.raises(attachment_repo.AttachmentTransactionError) as concealed:
-        attachment_repo.transact(
+
+    with pytest.raises(attachment_repo.AttachmentTransactionError) as over_quota:
+        commit(
             [
-                described(
-                    Kind.MESSAGE_PUT,
-                    {
-                        "Put": {
-                            "Item": {"PK": "CONV#1", "SK": "MSG#m1"},
-                            "ConditionExpression": "attribute_not_exists(PK)",
-                        }
-                    },
-                )
+                {"Put": {"Item": {"PK": "CONV#1", "SK": "MSG#new"}}},
+                {
+                    "Update": {
+                        "Key": {"PK": "QUOTA#s1", "SK": "STORAGE"},
+                        "UpdateExpression": "SET used = used + :n",
+                        "ConditionExpression": "used < :cap",
+                        "ExpressionAttributeValues": {":n": 1, ":cap": 5},
+                    }
+                },
             ],
+            1,
+        )
+    with pytest.raises(attachment_repo.AttachmentTransactionError) as concealed:
+        commit(
+            [
+                {
+                    "Put": {
+                        "Item": {"PK": "CONV#1", "SK": "MSG#m1"},
+                        "ConditionExpression": "attribute_not_exists(PK)",
+                    }
+                }
+            ],
+            None,
+        )
+    # The fence itself: a generation the account has moved past.
+    with pytest.raises(attachment_repo.AttachmentTransactionError) as fenced_off:
+        attachment_repo.commit_message_attachment_transaction(
+            attachment_repo.MessageAttachmentTransaction(
+                [{"Put": {"Item": {"PK": "CONV#1", "SK": "MSG#late"}}}], None
+            ),
+            owner="s1",
+            generation=2,
             table=table,
         )
 
     assert over_quota.value.args == (Outcome.QUOTA_EXCEEDED,)
     assert concealed.value.args == (Outcome.CONCEALED_RESOURCE_CONFLICT,)
+    assert fenced_off.value.args == (Outcome.CONCEALED_RESOURCE_CONFLICT,)
+    assert ("CONV#1", "MSG#new") not in table.rows
+    assert ("CONV#1", "MSG#late") not in table.rows
 
 
 def test_the_table_itself_refuses_a_null_that_reaches_the_row() -> None:
