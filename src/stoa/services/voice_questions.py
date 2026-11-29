@@ -1,11 +1,15 @@
-"""Whether a student may ask by voice: the parent's consent switch (#476, part of #469).
+"""Whether a student may ask by voice: one switch per student (#476, part of #469; #722).
 
-One switch per child, off until a parent turns it on. Any parent currently in a
-relationship with the child may change it; the last change wins. Every change
-is recorded - who, when, the new value - and that record is the consent.
+Off until someone turns it on. The student may change their own, and so may
+any parent currently in a relationship with them; it is one value, and the
+last change wins. Every change is recorded - who, when, the new value - and
+that record is the consent.
 
-The switch counts as on only while the child has at least one current parent:
-a student with no linked parent is off, whatever was stored before.
+It is read as stored: a student with no linked parent may turn it on
+themselves, and a switch a parent left on stays on after that parent is no
+longer linked, until the student or another parent turns it off (#722, the
+user's decision of 2026-11-29; before, it counted as on only while a parent
+was linked).
 """
 
 from __future__ import annotations
@@ -16,7 +20,6 @@ from typing import Any
 from uuid import uuid4
 
 from stoa.db.repositories import voice_question_consent_repo
-from stoa.services import current_relationship
 from stoa.services.current_relationship import Verdict
 
 
@@ -31,6 +34,10 @@ class VoiceQuestionSwitch:
 
 class RelationshipNotCurrent(RuntimeError):
     """The parent asked on a relationship that no longer holds."""
+
+
+class AccountNotWritable(RuntimeError):
+    """The student's own change was refused: their account is being deleted."""
 
 
 def _switch(row: dict[str, Any] | None) -> VoiceQuestionSwitch:
@@ -73,9 +80,28 @@ def set_by_parent(
     return _switch(row)
 
 
+def set_by_student(
+    student_id: str,
+    allowed: bool,
+    *,
+    now: str | None = None,
+    table: Any | None = None,
+) -> VoiceQuestionSwitch:
+    """Record the student's own change (#722). `AccountNotWritable` when their account is closing."""
+    try:
+        row = voice_question_consent_repo.record_student_change(
+            student_id=student_id,
+            allowed=allowed,
+            changed_at=now or datetime.now(UTC).isoformat(),
+            change_id=uuid4().hex,
+            table=table,
+        )
+    except voice_question_consent_repo.VoiceConsentConflict as exc:
+        raise AccountNotWritable(str(exc)) from exc
+    return _switch(row)
+
+
 def allowed_for_student(student_id: str, *, table: Any | None = None) -> bool:
-    """What the student's own side sees: on only if a parent turned it on and one is linked now."""
+    """Whether the student may ask by voice now: the switch as it stands, off if never set."""
     row = voice_question_consent_repo.get_state(student_id, table=table)
-    if row is None or row.get("allowed") is not True:
-        return False
-    return bool(current_relationship.parents_of(student_id, table=table))
+    return row is not None and row.get("allowed") is True

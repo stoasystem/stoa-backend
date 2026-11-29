@@ -4297,5 +4297,21 @@
     "method": "PUT",
     "path": "/parents/me/children/{child_id}/voice-questions",
     "sensitive": true
+  },
+  {
+    "authorization": [
+      {
+        "action": "update",
+        "capability": null,
+        "purpose": "self_service",
+        "resource_type": "student"
+      }
+    ],
+    "classification": "authorized",
+    "family": "students",
+    "identifiers": [],
+    "method": "PUT",
+    "path": "/students/me/voice-questions",
+    "sensitive": true
   }
 ]
