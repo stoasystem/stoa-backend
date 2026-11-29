@@ -1,0 +1,121 @@
+{
+ "source": {
+  "sourceId": "zap1-figure-task-2026-2b",
+  "sourceVersion": "2026-11-28",
+  "sourceType": "manifest"
+ },
+ "operatorNote": "ZAP1 2026-2b (#596, handed over by #597): the task of drawing the missing symbols into a fence from its shadow, adapted as one choose-several exercise with hotspots in a practice set of its own; new figure, key computed by scripts/zap_figure_2026_2b.py. A draft for review: the lesson is publish false.",
+ "lessons": [
+  {
+   "publicLessonId": "geometrie-koerper-darstellen-projektionen-schraegbilder--darstellen--zap-2",
+   "publish": false,
+   "lesson": {
+    "title": "Darstellen und Zerlegen · ZAP · Teil 2",
+    "titles": {
+     "de": "Darstellen und Zerlegen · ZAP · Teil 2",
+     "en": "Representing and decomposing · ZAP · Part 2",
+     "fr": "Représenter et décomposer · ZAP · Partie 2",
+     "it": "Rappresentare e scomporre · ZAP · Parte 2"
+    },
+    "objective": "Körper beschreiben und zerlegen sowie mit Projektionen und Schrägbildern darstellen.",
+    "description": "Körper beschreiben und zerlegen sowie mit Projektionen und Schrägbildern darstellen.",
+    "subjectId": "mathematics",
+    "topicId": "geometrie",
+    "unitId": "geometrie-koerper-darstellen-projektionen-schraegbilder",
+    "gradeLevel": "grade_6_primary",
+    "difficulty": "practice",
+    "estimatedMinutes": 5,
+    "language": "de",
+    "order": 532,
+    "extension": true,
+    "requiresPoints": [],
+    "tags": [
+     "zap"
+    ]
+   },
+   "exercises": [
+    {
+     "exerciseId": "kb-zap-stoa-zap1-2026-2b-v1",
+     "type": "multi_select",
+     "difficulty": "zap",
+     "order": 1,
+     "prompt": "Das Bild zeigt von vorn einen Gartenzaun aus drei Latten und seinen Schatten. Die Sonne steht hinter dem Zaun, darum fällt der Schatten nach vorn auf den Boden. Aus jeder Latte sind drei Formen ausgesägt: oben, in der Mitte und unten. Durch diese Löcher scheint die Sonne, darum sind die Formen im dunklen Schatten hell, aber schräg verzogen: Ein Kreis wird zum Oval, ein Quadrat zu einem schiefen Viereck, ein Dreieck zu einem schiefen Dreieck. Am Zaun selbst sind die Löcher nicht gezeichnet. Mia hat in jedes gestrichelte Feld die Form gezeichnet, die sie dort vermutet. Ein Feld ist richtig, wenn die Form stimmt und richtig herum steht (bei einem Dreieck: Spitze nach oben oder Spitze nach unten). Welche nummerierten Felder hat Mia richtig ausgefüllt? Wähle alle aus.",
+     "figure": "<svg xmlns=\"http://www.w3.org/2000/svg\" viewBox=\"0 0 347 361\"><polygon id=\"shadow-1\" points=\"34,194 94,194 142.6,331.7 118.6,348.7 82.6,331.7\" fill=\"#1a1a1a\" stroke=\"#1a1a1a\" stroke-width=\"1\" stroke-linejoin=\"round\"/><polygon id=\"hole-1-1\" points=\"85.9,298.55 115.9,298.55 108.7,320.65\" fill=\"#ffffff\"/><polygon id=\"hole-1-2\" points=\"102.3,262.85 102.91,265.93 102.52,268.8 101.17,271.26 98.94,273.16 95.98,274.34 92.5,274.75 88.73,274.34 84.94,273.16 81.37,271.26 78.28,268.8 75.86,265.93 74.3,262.85 73.69,259.77 74.08,256.9 75.43,254.44 77.66,252.54 80.62,251.36 84.1,250.95 87.87,251.36 91.66,252.54 95.23,254.44 98.32,256.9 100.74,259.77\" fill=\"#ffffff\"/><polygon id=\"hole-1-3\" points=\"55.2,205.9 81.2,205.9 89,228 63,228\" fill=\"#ffffff\"/><polygon id=\"slat-1\" points=\"34,194 94,194 94,32 64,12 34,32\" fill=\"#e9e9e9\" stroke=\"currentColor\" stroke-width=\"1.5\" stroke-linejoin=\"round\"/><polygon id=\"shadow-2\" points=\"128,194 188,194 236.6,331.7 212.6,348.7 176.6,331.7\" fill=\"#1a1a1a\" stroke=\"#1a1a1a\" stroke-width=\"1\" stroke-linejoin=\"round\"/><polygon id=\"hole-2-1\" points=\"212.5,308.75 213.11,311.83 212.72,314.7 211.37,317.16 209.14,319.06 206.18,320.24 202.7,320.65 198.93,320.24 195.14,319.06 191.57,317.16 188.48,314.7 186.06,311.83 184.5,308.75 183.89,305.67 184.28,302.8 185.63,300.34 187.86,298.44 190.82,297.26 194.3,296.85 198.07,297.26 201.86,298.44 205.43,300.34 208.52,302.8 210.94,305.67\" fill=\"#ffffff\"/><polygon id=\"hole-2-2\" points=\"170.9,273.05 200.9,273.05 178.1,250.95\" fill=\"#ffffff\"/><polygon id=\"hole-2-3\" points=\"147.5,206.75 177.5,206.75 170.3,228.85\" fill=\"#ffffff\"/><polygon id=\"slat-2\" points=\"128,194 188,194 188,32 158,12 128,32\" fill=\"#e9e9e9\" stroke=\"currentColor\" stroke-width=\"1.5\" stroke-linejoin=\"round\"/><polygon id=\"shadow-3\" points=\"222,194 282,194 330.6,331.7 306.6,348.7 270.6,331.7\" fill=\"#1a1a1a\" stroke=\"#1a1a1a\" stroke-width=\"1\" stroke-linejoin=\"round\"/><polygon id=\"hole-3-1\" points=\"275.6,297.7 301.6,297.7 309.4,319.8 283.4,319.8\" fill=\"#ffffff\"/><polygon id=\"hole-3-2\" points=\"257.7,252.65 287.7,252.65 280.5,274.75\" fill=\"#ffffff\"/><polygon id=\"hole-3-3\" points=\"248.7,227.15 278.7,227.15 255.9,205.05\" fill=\"#ffffff\"/><polygon id=\"slat-3\" points=\"222,194 282,194 282,32 252,12 222,32\" fill=\"#e9e9e9\" stroke=\"currentColor\" stroke-width=\"1.5\" stroke-linejoin=\"round\"/><g data-choice=\"A\" id=\"field-1\"><rect x=\"41\" y=\"36\" width=\"46\" height=\"46\" fill=\"#ffffff\" stroke=\"currentColor\" stroke-width=\"1\" stroke-dasharray=\"4 3\"/><polygon points=\"49,71 79,71 64,45\" fill=\"#bdbdbd\" stroke=\"currentColor\" stroke-width=\"2\" stroke-linejoin=\"round\"/><text x=\"24\" y=\"63\" font-size=\"12\" text-anchor=\"middle\" fill=\"currentColor\">1</text></g><g data-choice=\"B\" id=\"field-2\"><rect x=\"41\" y=\"90\" width=\"46\" height=\"46\" fill=\"#ffffff\" stroke=\"currentColor\" stroke-width=\"1\" stroke-dasharray=\"4 3\"/><circle cx=\"64\" cy=\"113\" r=\"14\" fill=\"#bdbdbd\" stroke=\"currentColor\" stroke-width=\"2\" stroke-linejoin=\"round\"/><text x=\"24\" y=\"117\" font-size=\"12\" text-anchor=\"middle\" fill=\"currentColor\">2</text></g><g data-choice=\"C\" id=\"field-3\"><rect x=\"41\" y=\"144\" width=\"46\" height=\"46\" fill=\"#ffffff\" stroke=\"currentColor\" stroke-width=\"1\" stroke-dasharray=\"4 3\"/><polygon points=\"49,155 79,155 64,181\" fill=\"#bdbdbd\" stroke=\"currentColor\" stroke-width=\"2\" stroke-linejoin=\"round\"/><text x=\"24\" y=\"171\" font-size=\"12\" text-anchor=\"middle\" fill=\"currentColor\">3</text></g><g data-choice=\"D\" id=\"field-4\"><rect x=\"135\" y=\"36\" width=\"46\" height=\"46\" fill=\"#ffffff\" stroke=\"currentColor\" stroke-width=\"1\" stroke-dasharray=\"4 3\"/><polygon points=\"143,47 173,47 158,73\" fill=\"#bdbdbd\" stroke=\"currentColor\" stroke-width=\"2\" stroke-linejoin=\"round\"/><text x=\"118\" y=\"63\" font-size=\"12\" text-anchor=\"middle\" fill=\"currentColor\">4</text></g><g data-choice=\"E\" id=\"field-5\"><rect x=\"135\" y=\"90\" width=\"46\" height=\"46\" fill=\"#ffffff\" stroke=\"currentColor\" stroke-width=\"1\" stroke-dasharray=\"4 3\"/><polygon points=\"143,125 173,125 158,99\" fill=\"#bdbdbd\" stroke=\"currentColor\" stroke-width=\"2\" stroke-linejoin=\"round\"/><text x=\"118\" y=\"117\" font-size=\"12\" text-anchor=\"middle\" fill=\"currentColor\">5</text></g><g data-choice=\"F\" id=\"field-6\"><rect x=\"135\" y=\"144\" width=\"46\" height=\"46\" fill=\"#ffffff\" stroke=\"currentColor\" stroke-width=\"1\" stroke-dasharray=\"4 3\"/><polygon points=\"143,179 173,179 158,153\" fill=\"#bdbdbd\" stroke=\"currentColor\" stroke-width=\"2\" stroke-linejoin=\"round\"/><text x=\"118\" y=\"171\" font-size=\"12\" text-anchor=\"middle\" fill=\"currentColor\">6</text></g><g data-choice=\"G\" id=\"field-7\"><rect x=\"229\" y=\"36\" width=\"46\" height=\"46\" fill=\"#ffffff\" stroke=\"currentColor\" stroke-width=\"1\" stroke-dasharray=\"4 3\"/><rect x=\"239\" y=\"46\" width=\"26\" height=\"26\" fill=\"#bdbdbd\" stroke=\"currentColor\" stroke-width=\"2\" stroke-linejoin=\"round\"/><text x=\"212\" y=\"63\" font-size=\"12\" text-anchor=\"middle\" fill=\"currentColor\">7</text></g><g data-choice=\"H\" id=\"field-8\"><rect x=\"229\" y=\"90\" width=\"46\" height=\"46\" fill=\"#ffffff\" stroke=\"currentColor\" stroke-width=\"1\" stroke-dasharray=\"4 3\"/><polygon points=\"237,125 267,125 252,99\" fill=\"#bdbdbd\" stroke=\"currentColor\" stroke-width=\"2\" stroke-linejoin=\"round\"/><text x=\"212\" y=\"117\" font-size=\"12\" text-anchor=\"middle\" fill=\"currentColor\">8</text></g><g data-choice=\"I\" id=\"field-9\"><rect x=\"229\" y=\"144\" width=\"46\" height=\"46\" fill=\"#ffffff\" stroke=\"currentColor\" stroke-width=\"1\" stroke-dasharray=\"4 3\"/><rect x=\"239\" y=\"154\" width=\"26\" height=\"26\" fill=\"#bdbdbd\" stroke=\"currentColor\" stroke-width=\"2\" stroke-linejoin=\"round\"/><text x=\"212\" y=\"171\" font-size=\"12\" text-anchor=\"middle\" fill=\"currentColor\">9</text></g></svg>",
+     "options": [
+      "1",
+      "2",
+      "3",
+      "4",
+      "5",
+      "6",
+      "7",
+      "8",
+      "9"
+     ],
+     "correctOptions": [
+      0,
+      1,
+      5,
+      6,
+      7
+     ],
+     "explanation": "Der Schatten jeder Latte beginnt an ihrem Fuss und liegt wie umgeklappt auf dem Boden: Was unten aus der Latte gesägt ist, liegt im Schatten nahe beim Zaun; was oben ausgesägt ist, liegt am weitesten vom Zaun entfernt. Darum zeigt ein Dreieck, dessen Spitze an der Latte nach oben zeigt, im Schatten mit der Spitze vom Zaun weg. Im Bild sieht der Schatten darum aus wie auf den Kopf gestellt: Was an der Latte oben ist, liegt im Bild ganz unten, und die Spitze eines solchen Dreiecks zeigt im Bild nach unten. Jedes Feld liest du im Schatten seiner eigenen Latte ab.\nFeld 1: Am weitesten vom Zaun zeigt der Schatten ein Dreieck mit der Spitze vom Zaun weg. Dorthin gehört also ein Dreieck mit der Spitze nach oben, wie gezeichnet.\nFeld 2: In der Mitte zeigt der Schatten ein Oval. Dorthin gehört also ein Kreis, wie gezeichnet.\nFeld 3: Am nächsten beim Zaun zeigt der Schatten ein schiefes Viereck. Dorthin gehört also ein Quadrat; gezeichnet ist ein Dreieck mit der Spitze nach unten.\nFeld 4: Am weitesten vom Zaun zeigt der Schatten ein Oval. Dorthin gehört also ein Kreis; gezeichnet ist ein Dreieck mit der Spitze nach unten.\nFeld 5: In der Mitte zeigt der Schatten ein Dreieck mit der Spitze zum Zaun hin. Dorthin gehört also ein Dreieck mit der Spitze nach unten; gezeichnet ist ein Dreieck mit der Spitze nach oben.\nFeld 6: Am nächsten beim Zaun zeigt der Schatten ein Dreieck mit der Spitze vom Zaun weg. Dorthin gehört also ein Dreieck mit der Spitze nach oben, wie gezeichnet.\nFeld 7: Am weitesten vom Zaun zeigt der Schatten ein schiefes Viereck. Dorthin gehört also ein Quadrat, wie gezeichnet.\nFeld 8: In der Mitte zeigt der Schatten ein Dreieck mit der Spitze vom Zaun weg. Dorthin gehört also ein Dreieck mit der Spitze nach oben, wie gezeichnet.\nFeld 9: Am nächsten beim Zaun zeigt der Schatten ein Dreieck mit der Spitze zum Zaun hin. Dorthin gehört also ein Dreieck mit der Spitze nach unten; gezeichnet ist ein Quadrat.\nRichtig sind also die Felder 1, 2, 6, 7 und 8.",
+     "skills": [
+      "geometrie-koerper-darstellen-projektionen-schraegbilder--darstellen"
+     ],
+     "tags": [
+      "zap",
+      "ZAP1 2026 · 2b"
+     ],
+     "translations": {
+      "en": {
+       "prompt": "The picture shows a garden fence made of three slats, seen from the front, and its shadow. The sun is behind the fence, so the shadow falls forwards onto the ground. Three shapes are cut out of each slat: at the top, in the middle and at the bottom. The sun shines through these holes, so the shapes show up bright in the dark shadow, but skewed: a circle becomes an oval, a square becomes a slanted four-sided shape, a triangle becomes a lopsided triangle. The holes are not drawn on the fence itself. Mia has drawn into each dashed field the shape she thinks is cut out there. A field is right when the shape is correct and the right way up (for a triangle: pointing up or pointing down). Which numbered fields has Mia filled in correctly? Select all of them.",
+       "options": [
+        "1",
+        "2",
+        "3",
+        "4",
+        "5",
+        "6",
+        "7",
+        "8",
+        "9"
+       ],
+       "explanation": "Each slat's shadow starts at its foot and lies on the ground as if folded down: what is cut out at the bottom of the slat lies near the fence in the shadow; what is cut out at the top lies farthest from the fence. So a triangle that points up on the slat points away from the fence in the shadow. In the picture the shadow therefore looks upside down: what is at the top of the slat is at the very bottom of the picture, and the tip of such a triangle points down in the picture. Read each field off the shadow of its own slat.\nField 1: farthest from the fence, the shadow shows a triangle pointing away from the fence. So a triangle pointing up belongs there, as drawn.\nField 2: in the middle, the shadow shows an oval. So a circle belongs there, as drawn.\nField 3: nearest to the fence, the shadow shows a slanted four-sided shape. So a square belongs there; a triangle pointing down is drawn.\nField 4: farthest from the fence, the shadow shows an oval. So a circle belongs there; a triangle pointing down is drawn.\nField 5: in the middle, the shadow shows a triangle pointing towards the fence. So a triangle pointing down belongs there; a triangle pointing up is drawn.\nField 6: nearest to the fence, the shadow shows a triangle pointing away from the fence. So a triangle pointing up belongs there, as drawn.\nField 7: farthest from the fence, the shadow shows a slanted four-sided shape. So a square belongs there, as drawn.\nField 8: in the middle, the shadow shows a triangle pointing away from the fence. So a triangle pointing up belongs there, as drawn.\nField 9: nearest to the fence, the shadow shows a triangle pointing towards the fence. So a triangle pointing down belongs there; a square is drawn.\nSo fields 1, 2, 6, 7 and 8 are right."
+      },
+      "fr": {
+       "prompt": "L'image montre, vue de devant, une clôture de jardin formée de trois lattes, ainsi que son ombre. Le soleil est derrière la clôture, l'ombre tombe donc vers l'avant sur le sol. Dans chaque latte, trois formes sont découpées : en haut, au milieu et en bas. Le soleil passe par ces trous, c'est pourquoi les formes sont claires dans l'ombre foncée, mais déformées en biais : un cercle devient un ovale, un carré devient un quadrilatère penché, un triangle devient un triangle penché. Sur la clôture elle-même, les trous ne sont pas dessinés. Mia a dessiné dans chaque case en traitillé la forme qui, d'après elle, y est découpée. Une case est juste si la forme est la bonne et qu'elle est dans le bon sens (pour un triangle : pointe en haut ou pointe en bas). Quelles cases numérotées Mia a-t-elle remplies correctement ? Sélectionne-les toutes.",
+       "options": [
+        "1",
+        "2",
+        "3",
+        "4",
+        "5",
+        "6",
+        "7",
+        "8",
+        "9"
+       ],
+       "explanation": "L'ombre de chaque latte commence à son pied et repose sur le sol comme si elle était rabattue : ce qui est découpé en bas de la latte se trouve près de la clôture dans l'ombre ; ce qui est découpé en haut se trouve le plus loin de la clôture. Un triangle qui pointe vers le haut sur la latte a donc, dans l'ombre, la pointe tournée du côté opposé à la clôture. Sur l'image, l'ombre paraît donc à l'envers : ce qui est en haut de la latte se trouve tout en bas de l'image, et la pointe d'un tel triangle est tournée vers le bas de l'image. Chaque case se lit dans l'ombre de sa propre latte.\nCase 1 : le plus loin de la clôture, l'ombre montre un triangle, pointe à l'opposé de la clôture. Il faut donc un triangle pointe en haut, comme dessiné.\nCase 2 : au milieu, l'ombre montre un ovale. Il faut donc un cercle, comme dessiné.\nCase 3 : le plus près de la clôture, l'ombre montre un quadrilatère penché. Il faut donc un carré ; c'est un triangle pointe en bas qui est dessiné.\nCase 4 : le plus loin de la clôture, l'ombre montre un ovale. Il faut donc un cercle ; c'est un triangle pointe en bas qui est dessiné.\nCase 5 : au milieu, l'ombre montre un triangle, pointe vers la clôture. Il faut donc un triangle pointe en bas ; c'est un triangle pointe en haut qui est dessiné.\nCase 6 : le plus près de la clôture, l'ombre montre un triangle, pointe à l'opposé de la clôture. Il faut donc un triangle pointe en haut, comme dessiné.\nCase 7 : le plus loin de la clôture, l'ombre montre un quadrilatère penché. Il faut donc un carré, comme dessiné.\nCase 8 : au milieu, l'ombre montre un triangle, pointe à l'opposé de la clôture. Il faut donc un triangle pointe en haut, comme dessiné.\nCase 9 : le plus près de la clôture, l'ombre montre un triangle, pointe vers la clôture. Il faut donc un triangle pointe en bas ; c'est un carré qui est dessiné.\nLes cases justes sont donc 1, 2, 6, 7 et 8."
+      },
+      "it": {
+       "prompt": "L'immagine mostra, visto da davanti, uno steccato da giardino fatto di tre assi e la sua ombra. Il sole è dietro lo steccato, perciò l'ombra cade in avanti sul terreno. In ogni asse sono ritagliate tre forme: in alto, al centro e in basso. Il sole passa attraverso questi buchi, perciò nell'ombra scura le forme sono chiare, ma deformate di sbieco: un cerchio diventa un ovale, un quadrato diventa un quadrilatero inclinato, un triangolo diventa un triangolo inclinato. Sullo steccato stesso i buchi non sono disegnati. Mia ha disegnato in ogni casella tratteggiata la forma che secondo lei è ritagliata lì. Una casella è giusta se la forma è quella corretta ed è nel verso giusto (per un triangolo: punta in alto o punta in basso). Quali caselle numerate ha riempito correttamente Mia? Selezionale tutte.",
+       "options": [
+        "1",
+        "2",
+        "3",
+        "4",
+        "5",
+        "6",
+        "7",
+        "8",
+        "9"
+       ],
+       "explanation": "L'ombra di ogni asse comincia al suo piede e giace sul terreno come ribaltata: ciò che è ritagliato in basso nell'asse si trova nell'ombra vicino allo steccato; ciò che è ritagliato in alto si trova nel punto più lontano dallo steccato. Perciò un triangolo che sull'asse ha la punta in alto, nell'ombra ha la punta rivolta dalla parte opposta allo steccato. Nell'immagine l'ombra appare quindi capovolta: ciò che è in alto nell'asse si trova in fondo all'immagine, e la punta di un tale triangolo è rivolta verso il basso dell'immagine. Ogni casella si legge nell'ombra della propria asse.\nCasella 1: più lontano dallo steccato, l'ombra mostra un triangolo con la punta opposta allo steccato. Serve quindi un triangolo con la punta in alto, come disegnato.\nCasella 2: al centro, l'ombra mostra un ovale. Serve quindi un cerchio, come disegnato.\nCasella 3: più vicino allo steccato, l'ombra mostra un quadrilatero inclinato. Serve quindi un quadrato; è disegnato un triangolo con la punta in basso.\nCasella 4: più lontano dallo steccato, l'ombra mostra un ovale. Serve quindi un cerchio; è disegnato un triangolo con la punta in basso.\nCasella 5: al centro, l'ombra mostra un triangolo con la punta verso lo steccato. Serve quindi un triangolo con la punta in basso; è disegnato un triangolo con la punta in alto.\nCasella 6: più vicino allo steccato, l'ombra mostra un triangolo con la punta opposta allo steccato. Serve quindi un triangolo con la punta in alto, come disegnato.\nCasella 7: più lontano dallo steccato, l'ombra mostra un quadrilatero inclinato. Serve quindi un quadrato, come disegnato.\nCasella 8: al centro, l'ombra mostra un triangolo con la punta opposta allo steccato. Serve quindi un triangolo con la punta in alto, come disegnato.\nCasella 9: più vicino allo steccato, l'ombra mostra un triangolo con la punta verso lo steccato. Serve quindi un triangolo con la punta in basso; è disegnato un quadrato.\nLe caselle giuste sono quindi 1, 2, 6, 7 e 8."
+      }
+     }
+    }
+   ]
+  }
+ ]
+}
