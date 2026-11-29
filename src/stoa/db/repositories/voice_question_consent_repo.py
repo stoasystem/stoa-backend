@@ -31,6 +31,12 @@ STATE_SK: Final = "VOICE_QUESTIONS"
 CHANGE_SK_PREFIX: Final = "VOICE_QUESTIONS_CHANGE#"
 
 
+#: Who made a change (`changed_by_role`). A row written before #722 has none
+#: and was a parent's: only a parent could change the switch then.
+BY_PARENT: Final = "parent"
+BY_STUDENT: Final = "student"
+
+
 class VoiceConsentConflict(RuntimeError):
     """The change lost to a closed relationship or an account being deleted."""
 
@@ -50,7 +56,7 @@ def change_key(student_id: str, changed_at: str, change_id: str) -> dict[str, st
 
 
 def get_state(student_id: str, *, table: Any | None = None) -> dict[str, Any] | None:
-    """The switch as stored, or `None` when no parent has ever changed it."""
+    """The switch as stored, or `None` when nobody has ever changed it."""
     item = db_table.get(
         table=table or db_table.table(), Key=state_key(student_id), ConsistentRead=True
     )
@@ -113,19 +119,10 @@ def record_change(
         raise ValueError("allowed must be a boolean")
     if not relationship_version:
         raise ValueError("relationship_version is required")
-    body = {
-        "student_id": student_id,
-        "allowed": allowed,
-        "changed_by": parent_id,
-        "changed_at": changed_at,
-    }
-    state = {**state_key(student_id), "entity_type": ENTITY_TYPE, **body}
-    change = {
-        **change_key(student_id, changed_at, change_id),
-        "entity_type": CHANGE_ENTITY_TYPE,
-        "change_id": change_id,
-        **body,
-    }
+    state, change = _rows(
+        student_id, allowed, changed_by=parent_id, role=BY_PARENT,
+        changed_at=changed_at, change_id=change_id,
+    )
     operations = [
         _link_still_current(
             parent_link_repo.parent_side_key(parent_id, student_id), relationship_version
@@ -153,3 +150,68 @@ def record_change(
     except db_table.WriteRefused as exc:
         raise VoiceConsentConflict("the relationship changed") from exc
     return state
+
+
+def record_student_change(
+    *,
+    student_id: str,
+    allowed: bool,
+    changed_at: str,
+    change_id: str,
+    table: Any | None = None,
+) -> dict[str, Any]:
+    """The student sets their own switch and the change is recorded, in one transaction (#722).
+
+    As a parent's change: the last change wins, and the change row is the
+    record of it. It holds only while the student's own account is writable;
+    no relationship is asked about, so a student with no linked parent may.
+    """
+    if not isinstance(allowed, bool):
+        raise ValueError("allowed must be a boolean")
+    state, change = _rows(
+        student_id, allowed, changed_by=student_id, role=BY_STUDENT,
+        changed_at=changed_at, change_id=change_id,
+    )
+    operations = [
+        {"Put": {"Item": state}},
+        {
+            "Put": {
+                "Item": change,
+                "ConditionExpression": "attribute_not_exists(PK) AND attribute_not_exists(SK)",
+            }
+        },
+    ]
+    try:
+        db_table.fenced(student_id, operations, table=table or db_table.table())
+    except account_deletion_repo.AccountDeletionConflict as exc:
+        raise VoiceConsentConflict("the account is not writable") from exc
+    except db_table.WriteRefused as exc:
+        raise VoiceConsentConflict("the change was already recorded") from exc
+    return state
+
+
+def _rows(
+    student_id: str,
+    allowed: bool,
+    *,
+    changed_by: str,
+    role: str,
+    changed_at: str,
+    change_id: str,
+) -> tuple[dict[str, Any], dict[str, Any]]:
+    """The state row and the change row of one change."""
+    body = {
+        "student_id": student_id,
+        "allowed": allowed,
+        "changed_by": changed_by,
+        "changed_by_role": role,
+        "changed_at": changed_at,
+    }
+    state = {**state_key(student_id), "entity_type": ENTITY_TYPE, **body}
+    change = {
+        **change_key(student_id, changed_at, change_id),
+        "entity_type": CHANGE_ENTITY_TYPE,
+        "change_id": change_id,
+        **body,
+    }
+    return state, change

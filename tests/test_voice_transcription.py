@@ -92,7 +92,7 @@ def voxtral():
 
 @pytest.fixture
 def allowed(monkeypatch: pytest.MonkeyPatch) -> list[str]:
-    """The parent's switch on, with a parent linked (the switch's own tests are #476's)."""
+    """The student's switch on (the switch's own tests are #476's and #722's)."""
     asked: list[str] = []
 
     def _allowed(student_id: str, **_kwargs: Any) -> bool:
@@ -139,9 +139,8 @@ def test_switch_never_set_is_refused_without_asking_the_model(table, voxtral) ->
     assert _count() == 0
 
 
-def test_switch_on_without_a_linked_parent_is_refused_without_asking_the_model(
-    table, voxtral
-) -> None:
+def test_switch_on_without_a_linked_parent_is_enough(table, voxtral) -> None:
+    """The switch is read as stored (#722): no parent has to be linked now."""
     table.seed(
         {
             **voice_question_consent_repo.state_key(STUDENT),
@@ -155,9 +154,8 @@ def test_switch_on_without_a_linked_parent_is_refused_without_asking_the_model(
 
     response = _post(recordings.wav(5))
 
-    assert response.status_code == 403
-    assert _code(response) == "voice_questions_not_allowed"
-    assert voxtral.requests == []
+    assert response.status_code == 200, response.text
+    assert len(voxtral.requests) == 1
 
 
 def test_switch_is_checked_before_the_recording_is_read(table, voxtral) -> None:

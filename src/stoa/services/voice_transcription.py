@@ -2,8 +2,9 @@
 
 The order is the rule:
 
-1. The parent's switch (`voice_questions.allowed_for_student`): off, or no
-   linked parent, and the request is refused before anything else is read.
+1. The student's switch (`voice_questions.allowed_for_student`), which they
+   or a linked parent set: off, and the request is refused before anything
+   else is read.
 2. The recording itself: the one format the transcription takes (`voice_audio`),
    at most `MAX_BYTES`, at most `MAX_SECONDS` long by its own headers.
 3. The day's allowance: one count per transcription, at most

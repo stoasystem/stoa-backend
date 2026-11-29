@@ -1,9 +1,9 @@
-"""#476: a child's "voice questions allowed" switch, set by a linked parent.
+"""#476, #722: a student's "voice questions allowed" switch.
 
-Off by default. Any parent currently in a relationship with the child may read
-and change it, the last change wins, and every change is recorded (who, when,
-the new value) as the consent. The student reads their own state; with no
-linked parent it is off.
+Off by default. The student may change their own, and any parent currently in
+a relationship with them may read and change it; it is one value, the last
+change wins, and every change is recorded (who, when, the new value) as the
+consent. It is read as stored: no parent has to be linked for it to be on.
 """
 
 from __future__ import annotations
@@ -322,19 +322,127 @@ def test_a_student_reads_off_until_a_parent_allows_it(table: ConsentTable) -> No
     assert _student().get(STUDENT_PATH).json() == {"allowed": False}
 
 
-def test_a_student_with_no_linked_parent_reads_off(table: ConsentTable) -> None:
-    response = _student("student-c").get(STUDENT_PATH)
+def test_a_student_with_no_linked_parent_reads_off_until_they_turn_it_on(
+    table: ConsentTable,
+) -> None:
+    student = _student("student-c")
+    response = student.get(STUDENT_PATH)
 
     assert response.status_code == 200, response.text
     assert response.json() == {"allowed": False}
 
+    changed = student.put(STUDENT_PATH, json={"allowed": True})
 
-def test_a_switch_left_on_reads_off_once_no_parent_is_linked(table: ConsentTable) -> None:
+    assert changed.status_code == 200, changed.text
+    assert changed.json() == {"allowed": True}
+    assert student.get(STUDENT_PATH).json() == {"allowed": True}
+    assert voice_questions.allowed_for_student("student-c") is True
+
+
+def test_a_switch_a_parent_left_on_stays_on_after_the_parent_is_gone(
+    table: ConsentTable,
+) -> None:
+    """Read as stored (#722): before, it counted as on only while a parent was linked."""
     _link("parent-a")
     _parent().put(PATH, json={"allowed": True})
     current_relationship.revoke("parent-a", CHILD, actor_id="admin-1")
 
-    assert _student().get(STUDENT_PATH).json() == {"allowed": False}
+    assert _student().get(STUDENT_PATH).json() == {"allowed": True}
+    # And the student can turn it off themselves.
+    assert _student().put(STUDENT_PATH, json={"allowed": False}).json() == {"allowed": False}
+
+
+# --- The student's own change (#722) -----------------------------------------------
+
+
+def test_the_student_and_a_parent_change_one_value_and_the_last_change_wins(
+    table: ConsentTable,
+) -> None:
+    _link("parent-a")
+    student, parent = _student(), _parent()
+
+    assert student.put(STUDENT_PATH, json={"allowed": True}).status_code == 200
+    seen = parent.get(PATH).json()
+    assert seen["allowed"] is True
+    # Changed, and not by this parent: the child did it.
+    assert seen["changedByMe"] is False
+    assert seen["changedAt"]
+
+    assert parent.put(PATH, json={"allowed": False}).status_code == 200
+    assert student.get(STUDENT_PATH).json() == {"allowed": False}
+    assert parent.get(PATH).json()["changedByMe"] is True
+
+    assert student.put(STUDENT_PATH, json={"allowed": True}).status_code == 200
+    assert parent.get(PATH).json()["allowed"] is True
+
+
+def test_the_students_own_change_is_recorded_as_theirs(table: ConsentTable) -> None:
+    _link("parent-a")
+    _parent().put(PATH, json={"allowed": True})
+    voice_questions.set_by_student(CHILD, False, now="2100-01-01T00:00:00+00:00")
+
+    changes = _changes(table)
+
+    assert [(c["changed_by"], c["changed_by_role"], c["allowed"]) for c in changes] == [
+        ("parent-a", voice_question_consent_repo.BY_PARENT, True),
+        (CHILD, voice_question_consent_repo.BY_STUDENT, False),
+    ]
+    assert changes[1]["changed_at"] == "2100-01-01T00:00:00+00:00"
+    state = voice_question_consent_repo.get_state(CHILD)
+    assert (state["allowed"], state["changed_by"], state["changed_by_role"]) == (
+        False,
+        CHILD,
+        voice_question_consent_repo.BY_STUDENT,
+    )
+    # Neither row may show up among the student's questions (GSI-StudentId).
+    assert all("created_at" not in row for row in (*changes, state))
+
+
+def test_the_students_body_takes_only_a_boolean(table: ConsentTable) -> None:
+    student = _student()
+
+    for body in ({"allowed": "true"}, {"allowed": 1}, {}, {"allowed": True, "extra": 1}):
+        assert student.put(STUDENT_PATH, json=body).status_code == 422, body
+    assert _changes(table) == []
+
+
+def test_a_student_changes_only_their_own_switch(table: ConsentTable) -> None:
+    assert _student("student-c").put(STUDENT_PATH, json={"allowed": True}).status_code == 200
+
+    assert _student(CHILD).get(STUDENT_PATH).json() == {"allowed": False}
+    assert _changes(table, CHILD) == []
+    assert len(_changes(table, "student-c")) == 1
+
+
+def test_a_student_whose_account_is_being_deleted_cannot_change_it(
+    table: ConsentTable,
+) -> None:
+    table.seed_account_fence(CHILD, status="deleting")
+
+    with pytest.raises(voice_questions.AccountNotWritable):
+        voice_questions.set_by_student(CHILD, True)
+
+    assert _changes(table) == []
+    assert voice_questions.allowed_for_student(CHILD) is False
+
+
+@pytest.mark.parametrize(
+    ("user_id", "role"),
+    [
+        ("parent-a", CanonicalRole.PARENT),
+        ("teacher-1", CanonicalRole.TEACHER),
+        ("admin-1", CanonicalRole.ADMIN),
+    ],
+)
+def test_other_roles_cannot_use_the_students_write(
+    table: ConsentTable, user_id: str, role: CanonicalRole
+) -> None:
+    _link("parent-a")
+
+    response = _client(user_id, role).put(STUDENT_PATH, json={"allowed": True})
+
+    assert response.status_code in {403, 404}
+    assert _changes(table) == []
 
 
 def test_a_student_reads_only_their_own_switch(table: ConsentTable) -> None:

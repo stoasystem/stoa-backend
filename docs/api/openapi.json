@@ -13518,6 +13518,20 @@
         "title": "StudentUsagePeriod",
         "type": "object"
       },
+      "StudentVoiceQuestionsCommand": {
+        "additionalProperties": false,
+        "properties": {
+          "allowed": {
+            "title": "Allowed",
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "allowed"
+        ],
+        "title": "StudentVoiceQuestionsCommand",
+        "type": "object"
+      },
       "StudentVoiceQuestionsResponse": {
         "properties": {
           "allowed": {
@@ -34938,7 +34952,7 @@
     },
     "/students/me/voice-questions": {
       "get": {
-        "description": "Whether this student may ask by voice. Off with no linked parent, or until one allows it.",
+        "description": "Whether this student may ask by voice. Off until they or a linked parent turn it on.",
         "operationId": "get_my_voice_questions_students_me_voice_questions_get",
         "responses": {
           "200": {
@@ -34985,6 +34999,83 @@
           "authorization": [
             {
               "action": "read",
+              "capability": null,
+              "purpose": "self_service",
+              "resource_type": "student"
+            }
+          ],
+          "classification": "authorized",
+          "identifiers": []
+        }
+      },
+      "put": {
+        "description": "Turn voice questions on or off for oneself (#722). A linked parent may too; the last change wins.\n\nEach change is recorded with who made it and when, as the consent record.",
+        "operationId": "set_my_voice_questions_students_me_voice_questions_put",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/StudentVoiceQuestionsCommand"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/StudentVoiceQuestionsResponse"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/UnauthenticatedResponse"
+                }
+              }
+            },
+            "description": "No usable bearer token"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          },
+          "default": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RuleViolationResponse"
+                }
+              }
+            },
+            "description": "A rule violation (`stoa.rule_violation`)"
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "summary": "Set My Voice Questions",
+        "tags": [
+          "students"
+        ],
+        "x-stoa-authorization": {
+          "authorization": [
+            {
+              "action": "update",
               "capability": null,
               "purpose": "self_service",
               "resource_type": "student"

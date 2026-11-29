@@ -667,21 +667,45 @@ async def request_parent_link(
     return _parent_request_item(link)
 
 
-# --- Voice questions: whether a parent has allowed them (#476) -------------------
+# --- Voice questions: the student's switch (#476, #722) --------------------------
 
 
 class StudentVoiceQuestionsResponse(BaseModel):
     allowed: bool
 
 
+class StudentVoiceQuestionsCommand(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    allowed: bool = Field(strict=True)
+
+
 @router.get("/me/voice-questions", response_model=StudentVoiceQuestionsResponse)
 async def get_my_voice_questions(
     actor: Actor = Depends(_own_account_read),
 ) -> StudentVoiceQuestionsResponse:
-    """Whether this student may ask by voice. Off with no linked parent, or until one allows it."""
+    """Whether this student may ask by voice. Off until they or a linked parent turn it on."""
     return StudentVoiceQuestionsResponse(
         allowed=voice_questions.allowed_for_student(actor.user_id)
     )
+
+
+@router.put("/me/voice-questions", response_model=StudentVoiceQuestionsResponse)
+async def set_my_voice_questions(
+    body: StudentVoiceQuestionsCommand,
+    actor: Actor = Depends(_own_account_update),
+) -> StudentVoiceQuestionsResponse:
+    """Turn voice questions on or off for oneself (#722). A linked parent may too; the last change wins.
+
+    Each change is recorded with who made it and when, as the consent record.
+    """
+    try:
+        switch = voice_questions.set_by_student(actor.user_id, body.allowed)
+    except voice_questions.AccountNotWritable as exc:
+        raise SecurityDecisionError(
+            SecurityErrorCode.ACTION_NOT_ALLOWED, internal_detail=str(exc)
+        ) from exc
+    return StudentVoiceQuestionsResponse(allowed=switch.allowed)
 
 
 # --- Voice questions: a recording turned into text (#477) ------------------------
