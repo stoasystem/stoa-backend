@@ -863,7 +863,7 @@ def test_repository_coordinate_guards_run_before_fence_removal(table, coordinate
         lambda: record_immutable(coordinate, "etag"),
         lambda: record_immutable("version", coordinate),
     ):
-        with pytest.raises(attachment_repo.AttachmentRepositoryConflict) as refused:
+        with pytest.raises(upload_store.UploadStoreConflict) as refused:
             call()
         assert refused.value.category == "invalid_provider_coordinate"
 

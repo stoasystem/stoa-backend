@@ -405,7 +405,7 @@ def test_the_reader_answers_a_table_failure_as_a_dependency_failure() -> None:
         def query(self, **_request: Any) -> dict[str, Any]:
             return {"Items": "not a page"}
 
-    with pytest.raises(attachment_repo.AttachmentRepositoryConflict):
+    with pytest.raises(_store.UploadStoreConflict):
         _store.query_upload_cleanup_candidates(START, limit=5, table=_Down())
 
 
@@ -485,7 +485,7 @@ def _walk_step(table: FakeTable, rng: random.Random, clock: list[int]) -> None:
                     )
                 ]
             )
-        except attachment_repo.AttachmentRepositoryConflict:
+        except (attachment_repo.AttachmentRepositoryConflict, _store.UploadStoreConflict):
             pass
     elif step == 11:
         _store.claim_upload_cleanup(upload_id, version, now, "abandoned")

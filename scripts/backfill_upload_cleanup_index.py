@@ -43,7 +43,6 @@ for folder in (ROOT, ROOT / "src"):
     if str(folder) not in sys.path:
         sys.path.insert(0, str(folder))
 
-from stoa.db.repositories.attachment_repo import AttachmentRepositoryConflict  # noqa: E402
 from stoa.security.aws_operator_identity import require_sso_operator_session  # noqa: E402
 from stoa.services.uploads import _store  # noqa: E402
 
@@ -70,7 +69,7 @@ def expected_fields(row: Mapping[str, Any]) -> dict[str, str] | None:
     """The index fields `row` should carry; `None` when its window cannot be read."""
     try:
         return _store.cleanup_index_fields(row)
-    except AttachmentRepositoryConflict:
+    except _store.UploadStoreConflict:
         return None
 
 

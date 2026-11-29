@@ -13,7 +13,7 @@ from stoa.security.attachment_errors import AttachmentDecisionError, AttachmentE
 from stoa.security.identity import AccountStatus, Actor, CanonicalRole
 from stoa.routers import files
 from stoa.services.uploads import _lifecycle as upload_lifecycle
-from stoa.db.repositories import attachment_repo
+from stoa.services import uploads
 
 
 def _actor(user_id: str = "student-1") -> Actor:
@@ -175,7 +175,7 @@ class _GatewayRepository:
 
     def _fail(self, stage: str):
         if self.stage == stage:
-            raise attachment_repo.AttachmentRepositoryConflict("dependency_failure")
+            raise uploads.UploadStoreConflict("dependency_failure")
         if self.stage == f"{stage}_generic":
             raise RuntimeError("table-client-owner-key-provider-canary")
 
@@ -299,7 +299,7 @@ def test_conditional_foreign_or_stale_gateway_state_stays_concealed_404(
     repository = _GatewayRepository("conditional_lookup")
 
     def get_upload_intent(_upload_id):
-        raise attachment_repo.AttachmentRepositoryConflict("conditional_conflict")
+        raise uploads.UploadStoreConflict("conditional_conflict")
 
     monkeypatch.setattr(repository, "get_upload_intent", get_upload_intent)
 

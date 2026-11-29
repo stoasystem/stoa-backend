@@ -3,6 +3,8 @@
 The S3 answers are read through `attachment_service`'s strict parsers
 (`_gateway_call`, `_provider_mapping` and the coordinate checks), which the
 untrusted-read inventory (`docs/security/untrusted-read-inventory.json`) registers there.
+The upload's own rows are read and written through `_store_call`, which
+answers the store's own failures (`_store.UploadStoreConflict`, #658).
 """
 
 from __future__ import annotations
@@ -55,6 +57,29 @@ from stoa.services.image_moderation_service import (
 from stoa.services.uploads import _store
 
 logger = logging.getLogger(__name__)
+
+
+def _store_call(operation):
+    """One call to the upload's own store, answered as the upload's request answers it.
+
+    The store's `dependency_failure` is `upload_service_unavailable`; any other
+    conflict of its rows is `upload_not_found`, which says no more than that
+    there is no such upload to go on with. Whatever else the call raises is
+    left to `_gateway_call`, the boundary every upload and attachment call
+    shares, which writes it down for the operator.
+    """
+
+    def answered():
+        try:
+            return operation()
+        except _store.UploadStoreConflict as exc:
+            raise AttachmentDecisionError(
+                AttachmentErrorCode.UPLOAD_SERVICE_UNAVAILABLE
+                if exc.category == "dependency_failure"
+                else AttachmentErrorCode.UPLOAD_NOT_FOUND
+            ) from None
+
+    return _gateway_call(answered)
 
 
 def _require_active_account_fence(
@@ -334,6 +359,8 @@ def cleanup_upload_intent(
             return "retryable"
     except (
         AttachmentDecisionError,
+        _store.UploadStoreConflict,
+        # Reading the attachment the upload became (`_attachment_still_holds`).
         attachment_repo.AttachmentRepositoryConflict,
     ):
         return "retryable"
@@ -668,7 +695,7 @@ def sign_upload_part(
             request.size_bytes,
             int(now.timestamp()),
         )
-    except attachment_repo.AttachmentRepositoryConflict as exc:
+    except _store.UploadStoreConflict as exc:
         if exc.category == "chunk_conflict":
             raise AttachmentDecisionError(AttachmentErrorCode.UPLOAD_CHUNK_CONFLICT) from None
         raise AttachmentDecisionError(AttachmentErrorCode.UPLOAD_SERVICE_UNAVAILABLE) from None
@@ -735,7 +762,7 @@ def _adopt_presigned_parts(
         _provider_sha256(encoded, expected_hex=checksum)
         if provider_size != length:
             raise AttachmentDecisionError(AttachmentErrorCode.UPLOAD_INVALID)
-        if _gateway_call(
+        if _store_call(
             lambda: repository.complete_upload_part(
                 item["upload_id"],
                 number,
@@ -749,7 +776,7 @@ def _adopt_presigned_parts(
             continue
         # A concurrent completion recorded this part first; the same acknowledgement
         # from S3 is as good as ours.
-        current = _gateway_call(
+        current = _store_call(
             lambda: repository.get_upload_part(item["upload_id"], number)
         )
         if not (
@@ -759,7 +786,7 @@ def _adopt_presigned_parts(
             and current.get("provider_checksum") == encoded
         ):
             raise AttachmentDecisionError(AttachmentErrorCode.UPLOAD_SERVICE_UNAVAILABLE)
-    refreshed = _gateway_call(lambda: repository.list_upload_parts(item["upload_id"]))
+    refreshed = _store_call(lambda: repository.list_upload_parts(item["upload_id"]))
     if not isinstance(refreshed, list) or any(not isinstance(part, dict) for part in refreshed):
         raise AttachmentDecisionError(AttachmentErrorCode.UPLOAD_SERVICE_UNAVAILABLE)
     return refreshed
@@ -861,7 +888,7 @@ def complete_upload(
         )
     if item.get("status") != "pending_upload" or part_count != int(item["part_count"]):
         raise AttachmentDecisionError(AttachmentErrorCode.UPLOAD_NOT_FOUND)
-    parts = _gateway_call(lambda: repository.list_upload_parts(upload_id))
+    parts = _store_call(lambda: repository.list_upload_parts(upload_id))
     if not isinstance(parts, list) or any(not isinstance(part, dict) for part in parts):
         raise AttachmentDecisionError(AttachmentErrorCode.UPLOAD_SERVICE_UNAVAILABLE)
     if [int(part.get("part_number", 0)) for part in parts] != list(range(1, part_count + 1)):
@@ -874,7 +901,7 @@ def complete_upload(
     version = int(item["version"])
     operation_fence = uuid4().hex
     ledger_digest = _part_ledger_digest(parts)
-    claimed = _gateway_call(
+    claimed = _store_call(
         lambda: repository.claim_staging_assembly(
             upload_id,
             actor.user_id,
@@ -908,7 +935,7 @@ def complete_upload(
         ))
         staging_version_id = _required_provider_coordinate(result, "VersionId")
         staging_etag = _required_provider_coordinate(result, "ETag")
-        persisted = _gateway_call(
+        persisted = _store_call(
             lambda: repository.recover_staging_completion(
                 upload_id,
                 actor.user_id,
@@ -1091,7 +1118,7 @@ def _recover_staging_assembly(
         )
         if matched is not None:
             version_id, etag = matched
-            if _gateway_call(
+            if _store_call(
                 lambda: repository.recover_staging_completion(
                     item["upload_id"],
                     actor.user_id,
@@ -1156,7 +1183,7 @@ def _recover_immutable_promotion(
                 raise AttachmentDecisionError(
                     AttachmentErrorCode.UPLOAD_SERVICE_UNAVAILABLE
                 )
-            if not _gateway_call(
+            if not _store_call(
                 lambda: repository.record_immutable_version(
                     item["upload_id"],
                     actor.user_id,
@@ -1199,7 +1226,7 @@ def _claim_recovery_fence(
     repository: Any,
     operation_kind: str,
 ) -> dict[str, Any]:
-    recovered = _gateway_call(
+    recovered = _store_call(
         lambda: repository.claim_stale_upload_operation(
             str(item["upload_id"]),
             actor.user_id,
@@ -1288,7 +1315,7 @@ def _validate_and_promote_completed(
                     )
                 spool.seek(0)
                 operation_fence = uuid4().hex
-                if not _gateway_call(
+                if not _store_call(
                     lambda: repository.begin_immutable_promotion(
                         item["upload_id"],
                         actor.user_id,
@@ -1384,7 +1411,7 @@ def _validate_and_promote_completed(
                     raise AttachmentDecisionError(
                         AttachmentErrorCode.UPLOAD_SERVICE_UNAVAILABLE
                     )
-                persisted = _gateway_call(
+                persisted = _store_call(
                     lambda: repository.record_immutable_version(
                         item["upload_id"],
                         actor.user_id,
@@ -1427,7 +1454,7 @@ def _validate_and_promote_completed(
                 ),
             )
         if not promotion_started:
-            _gateway_call(
+            _store_call(
                 lambda: repository.mark_invalid(
                     item["upload_id"],
                     actor.user_id,
@@ -1562,7 +1589,7 @@ def _reconcile_staging_cleanup_debt(
 def resolve_owned_upload(
     upload_id: str, actor: Actor, *, now: datetime | None = None, repository: Any = _store
 ) -> dict[str, Any]:
-    item = _gateway_call(lambda: repository.get_upload_intent(upload_id))
+    item = _store_call(lambda: repository.get_upload_intent(upload_id))
     if item is not None and not isinstance(item, dict):
         raise AttachmentDecisionError(AttachmentErrorCode.UPLOAD_SERVICE_UNAVAILABLE)
     if not item or item.get("owner_id") != actor.user_id:

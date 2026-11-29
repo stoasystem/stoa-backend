@@ -13,7 +13,7 @@ from stoa.db.dynamodb import stored_int
 from stoa.db.repositories import attachment_repo
 from stoa.models.attachment import AttachmentSummary
 from stoa.security.attachment_errors import AttachmentDecisionError, AttachmentErrorCode
-from stoa.services import attachment_service
+from stoa.services import attachment_service, uploads
 from stoa.services.ask_question._store import QuestionStoreConflict
 from stoa.services.ask_question.models import MessageQuote, stored_quote
 from stoa.services import learning_session
@@ -71,14 +71,19 @@ def _conversation_repository_call(
 ):
     """Keep conversation repository transport behind one closed public boundary.
 
-    The question's own store and the attachment repository each report a
-    failure with a `category`, and both are answered alike.
+    The question's own store, the attachment repository and the store of an
+    upload the message spends each report a failure with a `category`, and all
+    are answered alike.
     """
     try:
         return operation()
     except AttachmentDecisionError:
         raise
-    except (QuestionStoreConflict, attachment_repo.AttachmentRepositoryConflict) as exc:
+    except (
+        QuestionStoreConflict,
+        attachment_repo.AttachmentRepositoryConflict,
+        uploads.UploadStoreConflict,
+    ) as exc:
         if exc.category == "dependency_failure":
             raise AttachmentDecisionError(
                 AttachmentErrorCode.UPLOAD_SERVICE_UNAVAILABLE

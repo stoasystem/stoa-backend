@@ -22,6 +22,12 @@ ready, failed or expired. The entry points:
   `cleanup_candidates` finds, and account deletion's, on each of the account's
   upload rows.
 
+A row of an upload that cannot be read, written or trusted is an
+`UploadStoreConflict`. `start`, `sign_part` and `complete` answer a failed
+call to the store themselves. A row whose usable window or version cannot be
+read is not answered here: `usable` and `consume_operation` raise it as it is,
+for the caller's own boundary (the question's answers it).
+
 The durable attachment an upload becomes is `attachment_service`'s.
 """
 
@@ -44,7 +50,7 @@ from stoa.services.uploads._lifecycle import (
     create_upload_intent as start,
     sign_upload_part as sign_part,
 )
-from stoa.services.uploads._store import consume_operation
+from stoa.services.uploads._store import UploadStoreConflict, consume_operation
 
 CLEANUP_PAGE_KEY = _store.CLEANUP_INDEX_PAGE_KEY
 
@@ -52,6 +58,7 @@ __all__ = [
     "CLEANUP_PAGE_KEY",
     "Phase",
     "UPLOAD_CHUNK_BYTES",
+    "UploadStoreConflict",
     "cleanup",
     "cleanup_candidates",
     "complete",
