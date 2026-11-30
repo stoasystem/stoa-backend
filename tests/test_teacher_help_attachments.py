@@ -27,7 +27,8 @@ from stoa import aws
 from stoa.aws import Kind
 from stoa.routers import files, teachers
 from stoa.security.declared_authorization import get_authorization_fact_repository
-from stoa.services import help_requests
+from stoa.security.attachment_errors import AttachmentDecisionError, AttachmentErrorCode
+from stoa.services import attachment_service, help_requests
 from test_chat_help_request_lifecycle import (
     CONV,
     OTHER_TEACHER,
@@ -423,6 +424,22 @@ def test_the_detail_opens_without_attachments_when_they_cannot_be_read(
         "help_request_attachment_summaries_unavailable" in record.getMessage()
         for record in caplog.records
     )
+
+
+@pytest.mark.parametrize("failure", ["store_fails", "row_missing"])
+def test_unreadable_summaries_are_the_attachment_services_own_error(
+    sent_image, monkeypatch, failure
+) -> None:
+    # #635: a caller of the service is not handed its repository's error.
+    if failure == "store_fails":
+        _serve_batch_reads(monkeypatch, sent_image, fail=True)
+    else:
+        del sent_image.rows[(f"ATTACHMENT#{ATTACHMENT}", "META")]
+
+    with pytest.raises(AttachmentDecisionError) as refused:
+        attachment_service.list_attachment_summaries([ATTACHMENT])
+
+    assert refused.value.code is AttachmentErrorCode.UPLOAD_SERVICE_UNAVAILABLE
 
 
 def test_the_detail_names_more_attachments_than_one_batch_read_holds(

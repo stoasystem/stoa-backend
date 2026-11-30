@@ -1248,7 +1248,20 @@ def _finish_pending_deletion(
 
 
 def list_attachment_summaries(attachment_ids: list[str]) -> dict[str, AttachmentSummary]:
-    records = attachment_repo.get_attachments(list(dict.fromkeys(attachment_ids)))
+    """What to show of each live attachment, by id.
+
+    When the attachments cannot be read this says so as the service's own
+    error, `upload_service_unavailable`, whatever the repository's reason: a
+    caller of the service need not know its repository's error (#635). Asking
+    again may work, and nothing here was the reader's mistake.
+    """
+    try:
+        records = attachment_repo.get_attachments(list(dict.fromkeys(attachment_ids)))
+    except attachment_repo.AttachmentRepositoryConflict as exc:
+        raise AttachmentDecisionError(
+            AttachmentErrorCode.UPLOAD_SERVICE_UNAVAILABLE,
+            internal_detail=f"attachment summaries unreadable: {exc.category}",
+        ) from None
     return {
         attachment_id: _attachment_summary(item)
         for attachment_id, item in records.items()
