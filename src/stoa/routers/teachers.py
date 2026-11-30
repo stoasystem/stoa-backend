@@ -696,11 +696,13 @@ async def get_help_request(
         attachment_summaries = attachment_service.list_attachment_summaries(
             [value for m in history for value in m.attachment_ids]
         )
-    except attachment_repo.AttachmentRepositoryConflict as exc:
+    except AttachmentDecisionError as exc:
         # The request opens without them rather than not at all: before #140
         # the detail never read attachments.
         logger.warning(
-            "help_request_attachment_summaries_unavailable category=%s", exc
+            "help_request_attachment_summaries_unavailable code=%s detail=%s",
+            exc.code,
+            exc.internal_detail,
         )
         attachment_summaries = {}
     messages = [message_out(m, attachment_summaries) for m in history]
