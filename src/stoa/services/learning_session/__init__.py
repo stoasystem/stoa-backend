@@ -70,6 +70,7 @@ __all__ = [
     "committed_message",
     "conv_pk",
     "conversation_grade",
+    "conversation_subject",
     "conversation_response_items",
     "history",
     "history_fingerprint",
@@ -107,29 +108,37 @@ def _record(
     conversation_id: str,
     student_id: str,
     *,
-    subject: str,
+    subject: str | None,
     grade: str,
     title: str,
     now: str,
 ) -> dict[str, object]:
-    """The record `open` stores, before the owner and fence are stamped on it."""
-    return {
+    """The record `open` stores, before the owner and fence are stamped on it.
+
+    A session opened for no particular subject (#729) stores no `subject`.
+    """
+    record: dict[str, object] = {
         **_store.record_key(conversation_id),
         "conversation_id": conversation_id,
         "student_id": student_id,
         "entity_type": "conversation",
-        "subject": subject,
         "grade": grade,
         "title": title,
         "created_at": now,
         "updated_at": now,
     }
+    if subject:
+        record["subject"] = subject
+    return record
 
 
 def open(
-    student_id: str, *, subject: str, grade: str, title: str, now: str
+    student_id: str, *, subject: str | None, grade: str, title: str, now: str
 ) -> dict[str, object]:
     """Start a session for the student, behind their account fence.
+
+    `subject` is a canonical subject id, or None for a session asked from the
+    star map's home, which answers a question of any subject (#729).
 
     Returns the record as stored: owner-stamped, with the fence generation it
     was written under in `account_fence_generation`. A student whose account
@@ -298,6 +307,22 @@ def conversation_response_items(
 def required_conversation_text(record: Mapping[str, object], field: str) -> str:
     value = record.get(field)
     if not isinstance(value, str) or not value:
+        raise AttachmentDecisionError(AttachmentErrorCode.UPLOAD_SERVICE_UNAVAILABLE)
+    return value
+
+
+def conversation_subject(record: Mapping[str, object]) -> str:
+    """The subject the session was opened for, or "" for none (#729).
+
+    A session asked from the star map's home is not tied to one subject: its
+    record stores no `subject`, and its answers are given for any subject the
+    platform teaches. A value of the wrong type is still refused, as
+    `required_conversation_text` would.
+    """
+    value = record.get("subject")
+    if value is None:
+        return ""
+    if not isinstance(value, str):
         raise AttachmentDecisionError(AttachmentErrorCode.UPLOAD_SERVICE_UNAVAILABLE)
     return value
 
