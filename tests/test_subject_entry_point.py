@@ -27,7 +27,7 @@ from stoa.deps import get_actor, get_authorization_audit_sink
 from stoa.routers import conversations, practice, students
 from stoa.security import declared_authorization
 from stoa.security.identity import AccountStatus, Actor, CanonicalRole
-from stoa.services import curriculum_service, message_catalog
+from stoa.services import ask_answer, curriculum_service, message_catalog
 from stoa.services.ask_question import _answering
 from test_curriculum_catalog_shows_seeded_topics import _seeded_table
 
@@ -217,6 +217,63 @@ def test_an_unknown_conversation_subject_is_refused_and_nothing_is_opened(table,
     assert detail["code"] == "subject_unknown"
     assert detail["fields"] == ["subject"]
     assert len(_stored_conversations(table)) == before
+
+
+@pytest.mark.parametrize("body", [{"grade": "Sek1"}, {"subject": None, "grade": "Sek1"}])
+def test_a_conversation_without_a_subject_is_opened_for_no_particular_subject(
+    table, monkeypatch, stub_memory_summary, body
+):
+    """#729: the star map's home asks without a subject; the conversation is tied to none."""
+    seed_period_active(monkeypatch)
+    client = _conversation_client()
+
+    created = client.post("/conversations", json=body)
+
+    assert created.status_code == 201, created.text
+    assert created.json()["subject"] is None
+    conversation_id = created.json()["id"]
+    [row] = [row for row in _stored_conversations(table) if row["conversation_id"] == conversation_id]
+    assert "subject" not in row
+    read = client.get(f"/conversations/{conversation_id}")
+    assert read.status_code == 200, read.text
+    assert read.json()["subject"] is None
+    listed = client.get("/conversations")
+    assert listed.status_code == 200, listed.text
+    [summary] = [item for item in listed.json()["items"] if item["id"] == conversation_id]
+    assert summary["subject"] is None
+
+
+def test_a_blank_conversation_subject_is_still_refused(table, monkeypatch, stub_memory_summary):
+    """No subject is said by leaving it out; a blank one is a subject nobody teaches."""
+    seed_period_active(monkeypatch)
+
+    refused = _conversation_client().post("/conversations", json={"subject": " ", "grade": "Sek1"})
+
+    assert refused.status_code == 422
+    assert refused.json()["detail"]["code"] == "subject_unknown"
+
+
+@pytest.mark.parametrize(
+    ("body", "named"),
+    [
+        ({}, f"Subject: {ask_answer.NO_SUBJECT}\n"),
+        ({"subject": "english"}, "Subject: english\n"),
+    ],
+)
+def test_a_question_is_answered_for_the_subject_its_conversation_was_opened_for(
+    table, model, monkeypatch, stub_memory_summary, body, named
+):
+    """#729: with no subject any subject is answered; with one, it stays scoped to it."""
+    seed_period_active(monkeypatch)
+
+    created = _conversation_client().post(
+        "/conversations",
+        json={**body, "grade": "Sek1", "initialMessage": "Wie berechne ich 1/2 + 1/3?"},
+    )
+
+    assert created.status_code == 201, created.text
+    assert [message["role"] for message in created.json()["messages"]] == ["student", "assistant"]
+    assert named in model.system(-1)
 
 
 @pytest.mark.parametrize(("stored", "context"), [("deutsch", "german"), ("Mathematics", "math"), ("english", "english")])

@@ -253,11 +253,48 @@ def test_a_question_within_the_grade_keeps_the_same_scope_and_depth_guide():
 
 
 def test_a_question_outside_the_subject_is_still_rejected():
+    """A conversation opened for one subject (a practice, a star, a lesson) stays within it."""
     prompt = _system_prompt(subject="math", grade="grade_6_primary", content="Wer war Napoleon?")
     assert f"You ONLY answer questions related to {ask_answer.SUBJECT_IN_PROMPT}." in prompt
     assert "Subject: math\n" in prompt
     assert "Stay strictly within the subject scope. Reject unrelated questions politely." in prompt
     assert f"Reject only questions outside {ask_answer.SUBJECT_IN_PROMPT}." in prompt
+    assert ask_answer.NO_SUBJECT not in prompt
+    assert ask_answer.NO_SUBJECT_CONTEXT not in prompt
+
+
+@pytest.mark.parametrize("subject", ["", "Alchemy"])
+def test_a_conversation_without_a_subject_is_answered_for_every_subject_taught(subject):
+    """#729: asked from the star map's home, a question of any subject is answered.
+
+    The subject the student happened to be looking at is not sent, so the
+    prompt must not leave one subject as the only one allowed: the subject
+    lines name every subject the platform teaches, and none of them alone.
+    """
+    prompt = _system_prompt(subject=subject, content="Wie berechne ich 1/2 + 1/3?")
+    assert f"Subject: {ask_answer.NO_SUBJECT}\n" in prompt
+    assert f"Subject context: {ask_answer.NO_SUBJECT_CONTEXT}\n" in prompt
+    for label in ("Mathematics", "Physics", "German", "English"):
+        assert label in ask_answer.NO_SUBJECT
+    assert "never refused for belonging to one of them rather than another" in prompt
+    for scoped in ("Subject: math\n", "Subject: english\n", "Subject label:"):
+        assert scoped not in prompt
+    assert subject == "" or subject not in prompt
+
+
+def test_a_conversation_without_a_subject_shares_the_cached_part():
+    """No subject changes only the student's part, so the cache still holds (#442)."""
+    model = FakeModel(answer=_REPLY)
+    for index, subject in enumerate(("english", "")):
+        ask_answer.answer(
+            ask_answer.Asked(content="Wie berechne ich 1/2 + 1/3?"),
+            ask_answer.Asker(student_id="student-1", subject=subject, grade="", locale="de"),
+            asking(model, effect_id=f"effect-{index}"),
+            read_star_map=lambda *_a, **_k: None,
+        )
+    assert model.cached_system(0) == model.cached_system(1)
+    assert "Subject: english\n" in model.system(0)
+    assert f"Subject: {ask_answer.NO_SUBJECT}\n" in model.system(1)
 
 
 # ── The shared part is the same for every student (#442) ────────────────────

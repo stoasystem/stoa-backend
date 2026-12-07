@@ -436,11 +436,14 @@ def _refusal_reason(
         return standing
     if teacher["teacherId"] in previous:
         return {"refusalCode": "previously_timed_out", "refusalReason": "Teacher already timed out or declined this request."}
-    subject = curriculum_service.subject_key(question.get("subject") or "")
-    if teacher["subjects"] and subject not in teacher["subjects"]:
-        return {"refusalCode": "subject_mismatch", "refusalReason": "Teacher subject capability does not match the question."}
     if not teacher["subjects"]:
         return {"refusalCode": "missing_subject_capability", "refusalReason": "Teacher profile has no dispatch subject capability."}
+    # A request with no subject the platform teaches - one asked from the star
+    # map's home (#729), or an old one naming a subject nobody teaches - was
+    # answered for any subject, so any teacher who teaches one can take it.
+    subject = curriculum_service.subject_id(question.get("subject"))
+    if subject is not None and subject not in teacher["subjects"]:
+        return {"refusalCode": "subject_mismatch", "refusalReason": "Teacher subject capability does not match the question."}
     return None
 
 

@@ -67,11 +67,25 @@ UNREADABLE_GRADE = (
     "recognises; pitch it at lower secondary school)"
 )
 
-# A conversation stored, before subjects were checked (#354), with a subject
-# the platform does not teach: answered as school work in general, never as
-# mathematics, and the stored text is not put in the prompt.
-NO_SUBJECT = "the school subjects the student is learning"
-NO_SUBJECT_CONTEXT = "No particular subject was chosen for this conversation."
+# A conversation with no subject: one asked from the star map's home, which is
+# not tied to the subject of the galaxy the student was looking at (#729), or
+# one stored, before subjects were checked (#354), with a subject the platform
+# does not teach. Either is answered for every subject the platform teaches,
+# never as mathematics alone, and a stored text is not put in the prompt. It
+# fills the same two lines a subject does, so the shared, cached rules below
+# ("ONLY answer questions related to the subject named under THIS STUDENT",
+# "Reject only questions outside it") then keep out only what is no school
+# subject of the platform's at all.
+_TAUGHT = curriculum_service.SUPPORTED_SUBJECTS.values()
+NO_SUBJECT = "any school subject taught on STOA (" + ", ".join(
+    meta["label"] for meta in _TAUGHT
+) + ")"
+NO_SUBJECT_CONTEXT = (
+    "No particular subject was chosen for this conversation: the student may ask about any of "
+    "these subjects, and a question is never refused for belonging to one of them rather than "
+    "another. Answer each question as the subject it belongs to asks: "
+    + " ".join(f"{meta['label']}: {meta['prompt_focus']}" for meta in _TAUGHT)
+)
 
 # The quick replies (#443). At most this many are kept, the first ones the
 # model wrote. The prompt asks for at most `QUICK_REPLY_PROMPT_CHARS` each; one

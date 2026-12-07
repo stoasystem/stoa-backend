@@ -85,6 +85,7 @@ from stoa.services.ask_question.models import (
 from stoa.services.learning_session import (
     active_conversation_generation,
     conversation_grade,
+    conversation_subject,
     required_conversation_text,
 )
 
@@ -155,7 +156,16 @@ def _list_conversations(
 class CreateConversationRequest(BaseModel):
     model_config = ConfigDict(extra="forbid")
 
-    subject: str
+    # Absent or null: no particular subject (#729). A question asked from the
+    # star map's home is answered whatever subject it belongs to; one asked
+    # with a subject stays within it.
+    subject: str | None = Field(
+        default=None,
+        description=(
+            "The subject the conversation is about, kept to it in every answer. "
+            "Absent or null for no particular subject: any subject is answered."
+        ),
+    )
     grade: str
     initialMessage: str | None = Field(default=None, min_length=1, max_length=10_000)
     practiceContext: PracticeContextReference | None = None
@@ -289,7 +299,8 @@ async def _conversation_create_actor(
 class ConversationSummary(BaseModel):
     id: str
     title: str
-    subject: str
+    # Null for a conversation opened for no particular subject (#729).
+    subject: str | None
     grade: str
     updatedAt: str
     lastMessagePreview: str | None = None
@@ -395,7 +406,7 @@ async def list_conversations(
             # subject id put the stored `math` in the sidebar as if it were a
             # name, which is the placeholder #124 removed.
             title=_conversation_title(item),
-            subject=curriculum_service.readable_subject(item.get("subject", "")),
+            subject=_reader_subject(item.get("subject")),
             grade=item.get("grade", ""),
             updatedAt=item.get("updated_at", item.get("created_at", _now())),
             lastMessagePreview=item.get("last_message_preview"),
@@ -403,6 +414,11 @@ async def list_conversations(
         for item in page.items
     ]
     return ConversationListResponse(items=summaries, truncated=page.truncated)
+
+
+def _reader_subject(stored: object) -> str | None:
+    """A stored subject as a client reads it back, or None for no subject (#729)."""
+    return curriculum_service.readable_subject(stored) or None
 
 
 def _default_conversation_title(subject: object, grade: object) -> str:
@@ -525,8 +541,12 @@ async def create_conversation(
     # Before anything is written: a subject the platform does not teach, or an
     # id that names no exercise this student can be shown, leaves no
     # half-opened conversation behind. The subject is stored as its canonical
-    # id (#354).
-    subject = curriculum_service.require_subject(body.subject, field="subject")
+    # id (#354); none at all opens a conversation for any subject (#729).
+    subject = (
+        None
+        if body.subject is None
+        else curriculum_service.require_subject(body.subject, field="subject")
+    )
     practice_context = _resolved_practice_context(student_id, body.practiceContext)
     now = _now()
     title = (
@@ -598,7 +618,7 @@ async def get_conversation(
     return ConversationDetail(
         id=conv_id,
         title=_conversation_title(conv),
-        subject=curriculum_service.readable_subject(required_conversation_text(conv, "subject")),
+        subject=_reader_subject(conversation_subject(conv)),
         grade=conversation_grade(conv),
         updatedAt=required_conversation_text(conv, "updated_at"),
         messages=messages,

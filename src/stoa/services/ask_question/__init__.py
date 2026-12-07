@@ -39,7 +39,7 @@ from stoa.services.ask_question.models import (
     SendMessageRequest,
     SendMessageResponse,
 )
-from stoa.services.learning_session import conversation_grade, required_conversation_text
+from stoa.services.learning_session import conversation_grade, conversation_subject
 
 logger = logging.getLogger(__name__)
 
@@ -80,8 +80,9 @@ def submit(
     them, as `_admission.AdmissionError`); the route maps it.
     """
     # A record the conversation cannot be read back from is refused before
-    # anything is read or written, as reading it would be.
-    subject = required_conversation_text(conversation, "subject")
+    # anything is read or written, as reading it would be. A session opened for
+    # no particular subject is "" (#729): answered for any subject.
+    subject = conversation_subject(conversation)
     grade = conversation_grade(conversation)
     command_context: dict[str, object] = {
         "actor": actor,

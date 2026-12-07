@@ -2543,8 +2543,15 @@
             "type": "array"
           },
           "subject": {
-            "title": "Subject",
-            "type": "string"
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Subject"
           },
           "title": {
             "title": "Title",
@@ -2609,8 +2616,15 @@
             "title": "Lastmessagepreview"
           },
           "subject": {
-            "title": "Subject",
-            "type": "string"
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Subject"
           },
           "title": {
             "title": "Title",
@@ -2740,12 +2754,19 @@
             ]
           },
           "subject": {
-            "title": "Subject",
-            "type": "string"
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "The subject the conversation is about, kept to it in every answer. Absent or null for no particular subject: any subject is answered.",
+            "title": "Subject"
           }
         },
         "required": [
-          "subject",
           "grade"
         ],
         "title": "CreateConversationRequest",

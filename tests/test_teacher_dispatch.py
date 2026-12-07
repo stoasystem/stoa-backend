@@ -1,3 +1,5 @@
+import pytest
+
 from stoa.services import help_requests, teacher_dispatch_service
 from fakes.dynamodb import FakeTable, as_stored as _as_stored
 
@@ -76,6 +78,39 @@ def test_dispatch_planner_ranks_eligible_and_explains_refusals():
     assert refusals["teacher-busy"] == "max_active_sessions"
     assert refusals["teacher-german"] == "subject_mismatch"
     assert refusals["teacher-paused"] == "not_available"
+
+
+@pytest.mark.parametrize("subject", [None, "", "Alchemy"])
+def test_a_request_with_no_subject_taught_goes_to_any_teacher_with_one(subject):
+    """#729: asked from the star map's home, a request names no subject; it is
+    offered to every teacher who teaches some subject, not refused by all."""
+    question = {**QUESTION, "subject": subject}
+    no_capability = {**TEACHERS[0], "user_id": "teacher-no-subject", "subjects": []}
+
+    plan = teacher_dispatch_service.plan_dispatch(
+        question,
+        [*TEACHERS, no_capability],
+        now="2026-06-15T10:05:00+00:00",
+    )
+
+    assert plan["status"] == "ready"
+    assert {item["teacherId"] for item in plan["selected"]} == {"teacher-low-load", "teacher-german"}
+    refusals = {item["teacherId"]: item["refusalCode"] for item in plan["refused"]}
+    assert "subject_mismatch" not in refusals.values()
+    assert refusals["teacher-no-subject"] == "missing_subject_capability"
+
+
+def test_a_request_for_a_subject_still_goes_only_to_its_teachers():
+    """A stored subject spelling is read as its canonical id."""
+    plan = teacher_dispatch_service.plan_dispatch(
+        {**QUESTION, "subject": "Deutsch"},
+        TEACHERS,
+        now="2026-06-15T10:05:00+00:00",
+    )
+
+    assert [item["teacherId"] for item in plan["selected"]] == ["teacher-german"]
+    refusals = {item["teacherId"]: item["refusalCode"] for item in plan["refused"]}
+    assert refusals["teacher-low-load"] == "subject_mismatch"
 
 
 def test_dispatch_planner_rejects_inactive_deleting_and_implicit_availability():
