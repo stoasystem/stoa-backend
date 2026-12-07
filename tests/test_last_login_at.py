@@ -15,7 +15,7 @@ from datetime import UTC, datetime, timedelta
 from typing import Any
 
 from fastapi.testclient import TestClient
-from jose import jwt
+import jwt
 import pytest
 
 from security.conftest import FakeAsyncJwksTransport

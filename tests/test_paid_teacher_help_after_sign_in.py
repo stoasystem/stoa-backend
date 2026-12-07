@@ -20,7 +20,7 @@ from typing import Any
 import pytest
 from fastapi import FastAPI
 from fastapi.testclient import TestClient
-from jose import jwt
+import jwt
 
 from security.conftest import FakeAsyncJwksTransport, build_key_set
 from test_grant_test_account_paid_access import (

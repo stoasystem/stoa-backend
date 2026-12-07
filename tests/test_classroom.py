@@ -16,7 +16,7 @@ from urllib.parse import parse_qs, urlsplit
 
 from fakes.dynamodb import FakeTable
 import httpx
-from jose import jwt
+import jwt
 import pytest
 
 import test_chat_help_request_lifecycle as lifecycle
@@ -324,5 +324,5 @@ def test_an_earlier_entry_never_shortens_the_rooms_expiry():
 def test_the_whiteboard_token_is_hs256_for_this_board_only():
     token = classroom.whiteboard_token(CONV, secret=SECRET, expires_at=NOW)
     assert jwt.get_unverified_header(token)["alg"] == "HS256"
-    claims = jwt.get_unverified_claims(token)
+    claims = jwt.decode(token, options={"verify_signature": False})
     assert claims == {"roles": [f"editor:help-{CONV}"], "exp": int(NOW.timestamp())}

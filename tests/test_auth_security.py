@@ -1,13 +1,19 @@
 """Authentication security contracts with no AWS credentials or network access."""
 
+import base64
 from datetime import datetime, timedelta, timezone
 from decimal import Decimal
+import hashlib
+import hmac
+import json
 from pathlib import Path
 
+from cryptography.hazmat.primitives import serialization
 import pytest
 from fastapi import Depends, FastAPI
 from fastapi.testclient import TestClient
-from jose import jwt
+import jwt
+from jwt.algorithms import RSAAlgorithm
 from pydantic import ValidationError
 
 from security.conftest import (
@@ -99,7 +105,7 @@ async def test_t472_02_provider_isolates_same_kid_between_issuers(rsa_jwks_keyse
     first_key = await provider.get_key(first.issuer, shared_kid)
     second_key = await provider.get_key(second.issuer, shared_kid)
 
-    assert first_key.to_dict()["n"] != second_key.to_dict()["n"]
+    assert RSAAlgorithm.to_jwk(first_key, as_dict=True)["n"] != RSAAlgorithm.to_jwk(second_key, as_dict=True)["n"]
     assert transport.calls == [first.issuer, second.issuer]
 
 
@@ -113,7 +119,7 @@ async def test_t472_02_unknown_kid_refreshes_once_and_supports_rotation(rsa_jwks
     await provider.get_key(first.issuer, first.kid)
     rotated_key = await provider.get_key(first.issuer, "primary-kid-v2")
 
-    assert rotated_key.to_dict()["n"] == first.jwks["keys"][0]["n"]
+    assert RSAAlgorithm.to_jwk(rotated_key, as_dict=True)["n"] == first.jwks["keys"][0]["n"]
     assert transport.calls == [first.issuer, first.issuer]
 
 
@@ -204,6 +210,107 @@ async def test_t472_02_verifier_accepts_only_bound_access_token(rsa_jwks_keysets
         "subject-1",
         "student-client",
     )
+
+
+def _claims(keyset, *, issued=0, expires=300, **overrides):
+    now = int(datetime.now(timezone.utc).timestamp())
+    claims = {
+        "iss": keyset.issuer,
+        "sub": "subject-1",
+        "client_id": "student-client",
+        "token_use": "access",
+        "iat": now + issued,
+        "exp": now + expires,
+    }
+    claims.update(overrides)
+    return {key: value for key, value in claims.items() if value is not None}
+
+
+def _signed(keyset, claims, *, key=None):
+    return jwt.encode(
+        claims, key or keyset.private_key, algorithm="RS256", headers={"kid": keyset.kid}
+    )
+
+
+def _hs256_with_public_key(keyset, claims):
+    """The algorithm-confusion token: HMAC keyed with the public key's PEM."""
+    def part(value: object) -> str:
+        return base64.urlsafe_b64encode(json.dumps(value).encode()).rstrip(b"=").decode()
+
+    signing_input = f"{part({'alg': 'HS256', 'kid': keyset.kid})}.{part(claims)}"
+    pem = keyset.private_key.public_key().public_bytes(
+        serialization.Encoding.PEM, serialization.PublicFormat.SubjectPublicKeyInfo
+    )
+    digest = hmac.new(pem, signing_input.encode(), hashlib.sha256).digest()
+    return f"{signing_input}.{base64.urlsafe_b64encode(digest).rstrip(b'=').decode()}"
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize(
+    ("case", "expected"),
+    [
+        # Issued a moment "ahead" of this host's clock: accepted, as python-jose
+        # accepted it. PyJWT refuses it unless told not to compare `iat` with the clock.
+        ("iat_ahead_of_the_clock", None),
+        ("expired", SecurityErrorCode.TOKEN_EXPIRED),
+        ("no_exp", SecurityErrorCode.INVALID_TOKEN),
+        ("no_iat", SecurityErrorCode.INVALID_TOKEN),
+        ("other_issuer_claimed", SecurityErrorCode.INVALID_TOKEN),
+        ("signed_by_another_key", SecurityErrorCode.INVALID_TOKEN),
+        ("hs256_with_the_public_key", SecurityErrorCode.INVALID_TOKEN),
+        ("not_a_token", SecurityErrorCode.INVALID_TOKEN),
+    ],
+)
+async def test_the_verifier_decides_each_token_as_it_did_on_python_jose(
+    rsa_jwks_keysets, case, expected
+):
+    first, second = rsa_jwks_keysets
+    provider = JwksKeyProvider(
+        FakeAsyncJwksTransport({first.issuer: first.jwks, second.issuer: second.jwks}),
+        ttl_seconds=60,
+        max_stale_seconds=120,
+    )
+    token = {
+        "iat_ahead_of_the_clock": lambda: _signed(first, _claims(first, issued=30)),
+        "expired": lambda: _signed(first, _claims(first, issued=-600, expires=-60)),
+        "no_exp": lambda: _signed(first, _claims(first, exp=None)),
+        "no_iat": lambda: _signed(first, _claims(first, iat=None)),
+        "other_issuer_claimed": lambda: _signed(first, _claims(first, iss=second.issuer)),
+        "signed_by_another_key": lambda: _signed(first, _claims(first), key=second.private_key),
+        "hs256_with_the_public_key": lambda: _hs256_with_public_key(first, _claims(first)),
+        "not_a_token": lambda: "not-a-token",
+    }[case]()
+
+    async def verify() -> VerifiedAccessToken:
+        return await verify_access_token(
+            token,
+            allowed_issuers={first.issuer, second.issuer},
+            allowed_client_ids={"student-client"},
+            key_provider=provider,
+        )
+
+    if expected is None:
+        assert (await verify()).subject == "subject-1"
+        return
+    with pytest.raises(SecurityDecisionError) as refused:
+        await verify()
+    assert refused.value.code is expected
+
+
+@pytest.mark.asyncio
+async def test_a_jwk_carrying_its_private_part_yields_only_the_public_key(rsa_jwks_keysets):
+    first, _ = rsa_jwks_keysets
+    private_jwk = {**RSAAlgorithm.to_jwk(first.private_key, as_dict=True), "kid": first.kid}
+    provider = JwksKeyProvider(
+        FakeAsyncJwksTransport({first.issuer: {"keys": [private_jwk]}}),
+        ttl_seconds=60,
+        max_stale_seconds=120,
+    )
+
+    key = await provider.get_key(first.issuer, first.kid)
+
+    assert not hasattr(key, "sign")
+    assert RSAAlgorithm.to_jwk(key, as_dict=True)["n"] == first.jwks["keys"][0]["n"]
 
 
 def test_t472_02_dependency_path_denies_suspension_next_request_without_mutation():
@@ -817,7 +924,7 @@ async def test_unknown_kid_cooldown_still_discovers_a_real_key_rotation(
 
     current += 30.0
     rotated_key = await provider.get_key(keyset.issuer, "primary-kid-v2")
-    assert rotated_key.to_dict()["n"] == keyset.jwks["keys"][0]["n"]
+    assert RSAAlgorithm.to_jwk(rotated_key, as_dict=True)["n"] == keyset.jwks["keys"][0]["n"]
     assert len(transport.calls) == 3
 
 
@@ -841,6 +948,6 @@ async def test_a_rotation_arriving_with_no_wasted_fetch_is_not_delayed_at_all(
     await provider.get_key(keyset.issuer, keyset.kid)
     current += 1.0
     rotated_key = await provider.get_key(keyset.issuer, "primary-kid-v2")
-    assert rotated_key.to_dict()["n"] == keyset.jwks["keys"][0]["n"]
+    assert RSAAlgorithm.to_jwk(rotated_key, as_dict=True)["n"] == keyset.jwks["keys"][0]["n"]
     assert len(transport.calls) == 2
 

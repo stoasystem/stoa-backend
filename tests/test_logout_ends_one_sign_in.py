@@ -24,7 +24,7 @@ from typing import Any
 from botocore.exceptions import ClientError
 from fastapi import Depends, FastAPI
 from fastapi.testclient import TestClient
-from jose import jwt
+import jwt
 import pytest
 
 from fakes.dynamodb import FakeTable

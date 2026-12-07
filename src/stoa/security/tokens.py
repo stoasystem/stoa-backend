@@ -5,7 +5,8 @@ from __future__ import annotations
 from dataclasses import dataclass
 from typing import Collection
 
-from jose import ExpiredSignatureError, JWTError, jwt
+import jwt
+from jwt import ExpiredSignatureError, PyJWTError
 
 from stoa.security.errors import SecurityDecisionError, SecurityErrorCode
 from stoa.security.jwks import JwksKeyProvider
@@ -37,9 +38,9 @@ async def verify_access_token(
     key_provider: JwksKeyProvider,
 ) -> VerifiedAccessToken:
     try:
-        headers = jwt.get_unverified_headers(token)
-        unverified = jwt.get_unverified_claims(token)
-    except JWTError as exc:
+        headers = jwt.get_unverified_header(token)
+        unverified = jwt.decode(token, options={"verify_signature": False})
+    except PyJWTError as exc:
         raise SecurityDecisionError(SecurityErrorCode.INVALID_TOKEN) from exc
 
     issuer = unverified.get("iss")
@@ -56,11 +57,14 @@ async def verify_access_token(
             public_key,
             algorithms=["RS256"],
             issuer=issuer,
-            options={"verify_aud": False, "require_exp": True, "require_iat": True},
+            # `iat` must be present; its value is checked below. Not compared
+            # with the clock: a token Cognito issued a moment "ahead" of this
+            # host is not refused, as it never was (python-jose did not).
+            options={"verify_aud": False, "verify_iat": False, "require": ["exp", "iat"]},
         )
     except ExpiredSignatureError as exc:
         raise SecurityDecisionError(SecurityErrorCode.TOKEN_EXPIRED) from exc
-    except JWTError as exc:
+    except PyJWTError as exc:
         raise SecurityDecisionError(SecurityErrorCode.INVALID_TOKEN) from exc
 
     client_id = claims.get("client_id")

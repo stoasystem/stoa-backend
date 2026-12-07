@@ -32,7 +32,7 @@ from typing import Any, Protocol
 from urllib.parse import quote
 
 import httpx
-from jose import jwt
+import jwt
 
 from stoa import config
 from stoa.db.repositories import user_repo

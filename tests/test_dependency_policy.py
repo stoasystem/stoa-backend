@@ -429,62 +429,34 @@ def test_exception_json_schema_is_closed_and_required_fields_match_runtime_valid
     }
 
 
-def test_committed_ecdsa_exception_is_exact_approved_expiring_and_source_supported():
+def test_ecdsa_has_left_the_runtime_and_the_ledger_holds_no_exception():
+    """python-jose brought ecdsa (PYSEC-2026-1325, no upstream fix) into the
+    runtime; its exception was the ledger's only entry. PyJWT replaced
+    python-jose, so ecdsa and the packages only it pulled in are gone and the
+    exception was removed rather than renewed."""
     policy = _load_policy()
     ledger = policy.load_json(ROOT / "docs" / "security" / "dependency-exceptions.json")
-    validated = policy.validate_exception_ledger(ledger, now=NOW)
+    assert policy.validate_exception_ledger(ledger, now=NOW) == ()
 
-    assert validated == (
-        {
-            "ecosystem": "backend-python",
-            "package": "ecdsa",
-            "advisory": "PYSEC-2026-1325",
-            "advisory_aliases": ["CVE-2024-23342", "GHSA-wj6h-64fc-37mp"],
-            "installed_version": "0.19.2",
-            "lock_sha256": "9be0623aa3f07b074149c96370d5242fd2775e5c37fab8d67ff349f428f0f3ff",
-            "dependency_scope": "runtime",
-            "severity": "unavailable",
-            "reachability": "proven-unreachable",
-            "reachability_evidence": (
-                "Re-verified 2026-11-15 after the pytest-xdist lock change. "
-                "src/stoa/security/tokens.py rejects any alg other "
-                "than RS256 and passes algorithms RS256 only. src/stoa/security/jwks.py "
-                "accepts kty RSA alone and constructs RSAKey alone. A search of src for "
-                "ecdsa ECDH and curve names returns nothing. ecdsa arrives only through "
-                "python-jose and no runtime path signs verifies or derives with it."
-            ),
-            "owner": "project-owner",
-            "approval_evidence": (
-                "Owner directed in Claude Code conversation on 2026-11-15: the lock changed "
-                "only by adding pytest-xdist and execnet as dev dependencies so the runtime "
-                "export is byte-identical and this exception is rebound to the new lock with "
-                "its expiry unchanged. "
-                "Upstream ecdsa still publishes "
-                "0.19.2 as latest so neither exit named in the target is available yet."
-            ),
-            "expires_at": "2026-12-21T09:00:00Z",
-            "target": (
-                "replace python-jose so ecdsa leaves the runtime tree or remove this "
-                "exception the day an upstream fixed release exists"
-            ),
-        },
-    )
+    runtime = policy._parse_runtime_requirements(ROOT / "requirements.txt")
+    assert {"ecdsa", "python-jose", "rsa", "pyasn1"}.isdisjoint(runtime)
+    assert "pyjwt" in runtime
+    locked = {item["name"] for item in tomllib.loads((ROOT / "uv.lock").read_text(encoding="utf-8"))["package"]}
+    assert {"ecdsa", "python-jose"}.isdisjoint(locked)
 
     tokens = (ROOT / "src" / "stoa" / "security" / "tokens.py").read_text(encoding="utf-8")
-    runtime = "\n".join(
+    source = "\n".join(
         path.read_text(encoding="utf-8") for path in sorted((ROOT / "src").rglob("*.py"))
     ).casefold()
     assert 'headers.get("alg") != "RS256"' in tokens
     assert 'algorithms=["RS256"]' in tokens
-    assert "from ecdsa" not in runtime
-    assert "import ecdsa" not in runtime
-    assert "signingkey" not in runtime
-    assert "sign_digest" not in runtime
-    assert "ecdh" not in runtime
+    for module in ("jose", "ecdsa"):
+        assert f"from {module}" not in source
+        assert f"import {module}" not in source
 
 
 @pytest.mark.asyncio
-async def test_committed_ecdsa_exception_jwks_boundary_rejects_ec_keys():
+async def test_jwks_boundary_rejects_ec_keys():
     from stoa.security.errors import SecurityDecisionError, SecurityErrorCode
     from stoa.security.jwks import JwksKeyProvider
 
@@ -523,67 +495,28 @@ def test_backend_cli_defaults_to_the_committed_exception_ledger():
     assert args.exceptions == ROOT / "docs" / "security" / "dependency-exceptions.json"
 
 
-def test_committed_ecdsa_exception_accepts_only_the_exact_audit_identity():
+def test_committed_runtime_passes_a_clean_audit_with_no_exception():
     policy = _load_policy()
-    lock = ROOT / "uv.lock"
-    requirements = ROOT / "requirements.txt"
-    runtime = policy._parse_runtime_requirements(requirements)
+    runtime = policy._parse_runtime_requirements(ROOT / "requirements.txt")
     audit = {
         "dependencies": [
-            {
-                "name": package,
-                "version": version,
-                "vulns": [
-                    {
-                        "id": "PYSEC-2026-1325",
-                        "fix_versions": [],
-                        "aliases": ["CVE-2024-23342", "GHSA-wj6h-64fc-37mp"],
-                        "description": "not retained",
-                    }
-                ]
-                if package == "ecdsa"
-                else [],
-            }
+            {"name": package, "version": version, "vulns": []}
             for package, version in runtime.items()
         ],
         "fixes": [],
     }
-    ledger = policy.load_json(ROOT / "docs" / "security" / "dependency-exceptions.json")
 
     accepted = policy.evaluate_backend(
         audit=audit,
-        lock_path=lock,
-        requirements_path=requirements,
-        exceptions=ledger,
+        lock_path=ROOT / "uv.lock",
+        requirements_path=ROOT / "requirements.txt",
+        exceptions=policy.load_json(ROOT / "docs" / "security" / "dependency-exceptions.json"),
         now=NOW,
     )
 
     assert accepted["status"] == "PASS"
     assert accepted["blockers"] == []
-    assert accepted["accepted_exceptions"] == [
-        {
-            "ecosystem": "backend-python",
-            "package": "ecdsa",
-            "advisory": "PYSEC-2026-1325",
-            "advisory_aliases": ["CVE-2024-23342", "GHSA-wj6h-64fc-37mp"],
-            "installed_version": "0.19.2",
-            "lock_sha256": "9be0623aa3f07b074149c96370d5242fd2775e5c37fab8d67ff349f428f0f3ff",
-            "reachability": "proven-unreachable",
-            "expires_at": "2026-12-21T09:00:00Z",
-        }
-    ]
-
-    audit["dependencies"][
-        next(index for index, item in enumerate(audit["dependencies"]) if item["name"] == "ecdsa")
-    ]["vulns"][0]["aliases"] = ["CVE-2024-23342"]
-    with pytest.raises(policy.DependencyPolicyError, match="unmatched"):
-        policy.evaluate_backend(
-            audit=audit,
-            lock_path=lock,
-            requirements_path=requirements,
-            exceptions=ledger,
-            now=NOW,
-        )
+    assert accepted["accepted_exceptions"] == []
 
 
 def test_duplicate_json_fields_are_rejected(tmp_path):

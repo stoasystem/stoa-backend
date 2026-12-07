@@ -8,9 +8,9 @@ from dataclasses import dataclass
 import time
 from typing import Callable, Protocol
 
+from cryptography.hazmat.primitives.asymmetric.rsa import RSAPrivateKey, RSAPublicKey
 import httpx
-from jose.backends import RSAKey as _RSAKey
-from jose.backends.base import Key
+from jwt.algorithms import RSAAlgorithm
 
 from stoa.security.errors import SecurityDecisionError, SecurityErrorCode
 
@@ -27,6 +27,18 @@ def _string_keyed_object(value: object) -> dict[str, object] | None:
         if isinstance(key, str):
             result[key] = item
     return result
+
+
+def _rsa_public_key(key_data: Mapping[str, object]) -> RSAPublicKey:
+    """The RSA public key a JWK names; a malformed one fails the whole refresh.
+
+    A key set publishes public keys only. Should one carry its private part,
+    only the public half is kept, so nothing here can ever sign.
+    """
+    key = RSAAlgorithm.from_jwk(dict(key_data))
+    if isinstance(key, RSAPrivateKey):
+        return key.public_key()
+    return key
 
 
 class HttpxJwksTransport:
@@ -50,7 +62,7 @@ class HttpxJwksTransport:
 
 @dataclass(frozen=True, slots=True)
 class _CachedKey:
-    key: Key
+    key: RSAPublicKey
     fetched_at: float
 
 
@@ -80,7 +92,7 @@ class JwksKeyProvider:
         self._refresh_tasks: dict[str, asyncio.Task[None]] = {}
         self._task_lock = asyncio.Lock()
 
-    async def get_key(self, issuer: str, kid: str) -> Key:
+    async def get_key(self, issuer: str, kid: str) -> RSAPublicKey:
         if not issuer or not kid:
             raise SecurityDecisionError(SecurityErrorCode.INVALID_TOKEN)
         now = self._monotonic()
@@ -149,10 +161,7 @@ class JwksKeyProvider:
                 continue
             if key_data.get("kty") != "RSA" or key_data.get("alg") not in {None, "RS256"}:
                 continue
-            key_type = _RSAKey
-            if key_type is None:
-                raise ValueError("RS256 key support is unavailable")
-            parsed[kid] = _CachedKey(key_type(key_data, algorithm="RS256"), fetched_at)
+            parsed[kid] = _CachedKey(_rsa_public_key(key_data), fetched_at)
         if not parsed:
             raise ValueError("JWKS contains no usable RS256 keys")
         self._keys[issuer] = parsed

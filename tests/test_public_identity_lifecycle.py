@@ -5,7 +5,7 @@ from __future__ import annotations
 from datetime import datetime, timedelta, timezone
 
 from botocore.exceptions import ClientError
-from jose import jwt
+import jwt
 import pytest
 
 from stoa.db import table as db_table
