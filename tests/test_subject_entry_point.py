@@ -276,7 +276,7 @@ def test_a_question_is_answered_for_the_subject_its_conversation_was_opened_for(
     assert named in model.system(-1)
 
 
-@pytest.mark.parametrize(("stored", "context"), [("deutsch", "german"),("Mathematics", "math"), ("english", "english")])
+@pytest.mark.parametrize(("stored", "context"), [("deutsch", "german"), ("Mathematics", "math"), ("english", "english")])
 def test_the_answer_context_names_the_stored_subject_without_guessing_math(stored, context):
     assert _answering._generation_context_without_request("student-x", {"subject": stored})["subject"] == context
 
