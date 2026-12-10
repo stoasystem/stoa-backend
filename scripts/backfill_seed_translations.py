@@ -255,7 +255,7 @@ def challenge_update(stored: Mapping[str, Any], target: Mapping[str, Any]) -> di
     present = [name for name in fields if name in target]
     names = {f"#f{index}": name for index, name in enumerate(present)}
     values = {f":f{index}": target[name] for index, name in enumerate(present)}
-    condition = _equals_read(names, values, stored, ("challenge_content_hash",))
+    condition = _equals_read(names, values, stored, ("challenge_content_hash", "rollout_state"))
     return {
         "Key": {"PK": stored["PK"], "SK": stored["SK"]},
         "UpdateExpression": "SET " + ", ".join(f"#f{i} = :f{i}" for i in range(len(present))),
@@ -313,6 +313,8 @@ def transact(table: Any, operations: list[tuple[str, Mapping[str, Any]]]) -> boo
     except ClientError as error:
         if error.response.get("Error", {}).get("Code") != "TransactionCanceledException":
             raise
+        reasons = [reason.get("Code", "?") for reason in error.response.get("CancellationReasons", [])]
+        print(f"  cancelled: {', '.join(reasons) or 'no reason given'}", file=sys.stderr)
         return False
     return True
 
@@ -324,6 +326,14 @@ def apply(table: Any, planned: Plan) -> Counter[str]:
     was read: both change or neither does, so no reader ever finds a pointer
     aimed at a version the table does not hold."""
     outcome: Counter[str] = Counter()
+    try:
+        _apply_rows(table, planned, outcome)
+    finally:
+        curriculum_cache.touch_catalog_stamp(table)
+    return outcome
+
+
+def _apply_rows(table: Any, planned: Plan, outcome: Counter[str]) -> None:
     for stored, target, pointer in planned.challenges:
         if transact(table, [
             ("Update", challenge_update(stored, target)),
@@ -342,8 +352,6 @@ def apply(table: Any, planned: Plan) -> Counter[str]:
             outcome["renamed rows written"] += 1
         else:
             outcome["renamed rows changed meanwhile, skipped"] += 1
-    curriculum_cache.touch_catalog_stamp(table)
-    return outcome
 
 
 def read_plan(table: Any) -> Plan:

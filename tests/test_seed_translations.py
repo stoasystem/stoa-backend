@@ -215,6 +215,17 @@ def test_an_exercise_changed_meanwhile_is_skipped_with_its_pointer(table: FakeTa
     assert table.rows[_pointer_key(stored["challenge_id"])] == pointer_before
 
 
+def test_an_exercise_archived_meanwhile_is_skipped(table: FakeTable) -> None:
+    planned = backfill.read_plan(table)
+    stored, _target, _pointer = planned.challenges[0]
+    table.rows[(stored["PK"], stored["SK"])]["rollout_state"] = "archived"
+
+    outcome = backfill.apply(table, planned)
+
+    assert outcome["exercises changed meanwhile, skipped"] == 1
+    assert "translations" not in table.rows[(stored["PK"], stored["SK"])]
+
+
 def test_a_pointer_changed_meanwhile_keeps_its_exercise_unwritten(table: FakeTable) -> None:
     planned = backfill.read_plan(table)
     stored, _target, _pointer = planned.challenges[0]
