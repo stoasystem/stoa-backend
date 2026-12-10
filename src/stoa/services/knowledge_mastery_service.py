@@ -234,7 +234,9 @@ def judge_unit(
 
     if every_lesson_done and every_exercise_right:
         state = LearningState.LIT
-    elif lessons_done or len(unmet) < len(exercise_ids):
+    elif lessons_done:
+        # Only a finished lesson starts a star: answers given in review or Ask
+        # alone left 158 of a test student's 159 stars "in progress" at 0 %.
         state = LearningState.IN_PROGRESS
     else:
         state = LearningState.READY

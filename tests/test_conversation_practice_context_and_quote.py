@@ -178,8 +178,9 @@ def _stub_curriculum(
 ):
     """The content held still, and a student whose evidence puts every unit in `state`.
 
-    Each lesson has two exercises. In progress is one of them answered right;
-    lit is every star's quiz passed; ready is nothing done.
+    Each lesson has two exercises. In progress is every lesson done with one
+    exercise of each answered right; lit is every star's quiz passed; ready is
+    nothing done.
     """
     rows = challenges or {
         "challenge-1": _challenge() if challenge is None else challenge
@@ -194,6 +195,9 @@ def _stub_curriculum(
             STUDENT,
             catalog=content,
             exercises={lesson: [f"{lesson}-a", f"{lesson}-b"] for lesson in lessons},
+            completed=(
+                lessons if judged is knowledge_mastery_service.LearningState.IN_PROGRESS else []
+            ),
             answered_right=(
                 [f"{lesson}-a" for lesson in lessons]
                 if judged is knowledge_mastery_service.LearningState.IN_PROGRESS

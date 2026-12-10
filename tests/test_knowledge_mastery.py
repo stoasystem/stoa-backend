@@ -95,6 +95,20 @@ def test_answering_everything_right_without_finishing_the_lessons_does_not_light
     assert result.lessons_done == 1 and result.lesson_count == 2
 
 
+def test_right_answers_without_a_finished_lesson_leave_the_star_ready() -> None:
+    """Answers from review or Ask alone do not start a star (card 138)."""
+    result = judge(
+        lessons=[lesson("l1"), lesson("l2")],
+        exercises={"l1": ["e1", "e2"], "l2": ["e3"]},
+        completed=set(),
+        right={"e1"},
+    )
+
+    assert result.state is mastery.LearningState.READY
+    assert result.unmet_exercises == 2
+    assert result.progress == 0.0
+
+
 def test_one_lesson_done_out_of_three_is_in_progress_at_a_third() -> None:
     result = judge(
         lessons=[lesson("l1"), lesson("l2"), lesson("l3")],
