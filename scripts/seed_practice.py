@@ -774,7 +774,7 @@ def _prozent_data():
 
     topic = {
         "topic_id": tid, "subject_id": sid, "grade_level": gl, "title": tt,
-        "description": "Prozentwert, Grundwert, Verhältnisse und Proportionalität – ZAP-typisch.",
+        "description": "Prozentwert, Grundwert, Verhältnisse und Dreisatz – ZAP-typisch.",
         "order": 4, "status": "available",
     }
     return topic, units, lessons, challenges

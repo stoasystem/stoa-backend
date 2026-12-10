@@ -1,7 +1,7 @@
 {
  "catalog": {
   "de": {
-   "digest": "5e5827b377a31b1b26516386d7c36ca707725289c3e2259bbc5c6ef7b212bb8c",
+   "digest": "8d4f79d761e4046e904b48c8afbc8db37ad18bdac9b20ecae4c6a517ba018e31",
    "names": [
     ".lessons[0].title=Brüche kürzen, addieren und subtrahieren 21",
     ".lessons[1].title=Brüche multiplizieren und dividieren 23",
@@ -378,7 +378,7 @@
    ]
   },
   "en": {
-   "digest": "27d18782616ed7ec12064797372f377662acfd4e942768c217f4bcaa52148e92",
+   "digest": "c5e8ddb88bc0b94118bbaeba9fd94421a618042dfb1ebf8a9c7a54a4718c4c4c",
    "names": [
     ".lessons[0].title=Brüche kürzen, addieren und subtrahieren 21",
     ".lessons[1].title=Brüche multiplizieren und dividieren 23",
@@ -755,7 +755,7 @@
    ]
   },
   "fr": {
-   "digest": "00ab61ab003ff3c3f4c6c8500acce7f6470646e13ea1fb53de0e73018e01cc33",
+   "digest": "429d0183de1dc4b67638f4088d653ff65c68b5129a241d3974d486d576928e0c",
    "names": [
     ".lessons[0].title=Brüche kürzen, addieren und subtrahieren 21",
     ".lessons[1].title=Brüche multiplizieren und dividieren 23",
@@ -1132,7 +1132,7 @@
    ]
   },
   "it": {
-   "digest": "7936a5d4e2d84831999c24e880174c2c51c059c8eae97de846f8b15b39fdcc2a",
+   "digest": "dde4884588ebcf27fe0ee7cdfcc6229f04e66445e665154332982f6e9d3e1e3d",
    "names": [
     ".lessons[0].title=Brüche kürzen, addieren und subtrahieren 21",
     ".lessons[1].title=Brüche multiplizieren und dividieren 23",
@@ -2159,7 +2159,7 @@
  },
  "roadmap": {
   "de": {
-   "digest": "e36e9e53113d8daa8e977d911ba0fa5dc0577c04002d858cc03d0fefe6f458e8",
+   "digest": "69be6c1cbb6b252241ca77f46a7d6bc1e06bd63826274f9df9660fca978bfd6a",
    "names": [
     ".topic.title=Prozent- und Verhältnisrechnung",
     ".units[0].lessons[0].title=Prozent-Grundaufgaben",
@@ -2175,7 +2175,7 @@
    ]
   },
   "en": {
-   "digest": "0e81e9d9b421f3d184d8eae31f764be9dc473df8a48620dd0224a2624fbf75a8",
+   "digest": "08edfd6b0abf084a4eadd7d422ec9188b1a8b225450fd4ea4de4289c3397d421",
    "names": [
     ".topic.title=Percentages and ratios",
     ".units[0].lessons[0].title=Basic percentage problems",
@@ -2191,7 +2191,7 @@
    ]
   },
   "fr": {
-   "digest": "1f888bb2c6d63c8085cc1b58f9db2a20e679a0b5500274a9dafe7c372b91c950",
+   "digest": "0fa54fd1484ed83bdfb7c803810d87bb9e024eda2bda7fd36789902ca0623d47",
    "names": [
     ".topic.title=Pourcentages et proportions",
     ".units[0].lessons[0].title=Exercices de base sur les pourcentages",
@@ -2207,7 +2207,7 @@
    ]
   },
   "it": {
-   "digest": "fff621ab2aa50f56e5d0a7f4fe4c834891549ea00e75637f906e3e3ce31c93ac",
+   "digest": "9118031a31f5d96ad46f5ebe13c69c0891e10484e6a30fc4d65566aad361e58a",
    "names": [
     ".topic.title=Percentuali e proporzioni",
     ".units[0].lessons[0].title=Esercizi di base sulle percentuali",

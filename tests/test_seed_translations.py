@@ -94,6 +94,17 @@ def test_the_ratio_star_is_no_longer_named_like_the_knowledge_base_one() -> None
 # -- backfill ---------------------------------------------------------------------
 
 
+OLD_UNIT = {
+    "title": "Verhältnisse und Proportionalität",
+    "titles": {"de": "Verhältnisse und Proportionalität", "en": "Ratios and proportionality",
+               "fr": "Proportions et proportionnalité", "it": "Rapporti e proporzionalità"},
+    "description": "Verhältnisse, direkte und indirekte Proportionalität.",
+}
+OLD_TOPIC = {"description": "Prozentwert, Grundwert, Verhältnisse und Proportionalität – ZAP-typisch."}
+UNIT_KEY = ("PRACTICE", "UNIT#prozentrechnung-u2")
+TOPIC_KEY = ("PRACTICE", "TOPIC#prozentrechnung")
+
+
 def _before_card_139() -> list[dict[str, Any]]:
     """The seeded rows as the table holds them before this card."""
     rows = []
@@ -101,13 +112,10 @@ def _before_card_139() -> list[dict[str, Any]]:
         if row["PK"] == "PRACTICE" and row["SK"].startswith("CHALLENGE#"):
             stored = _versioned({k: v for k, v in row.items() if k != "translations"})
             rows += [stored, practice_repo.challenge_pointer(stored)]
-        elif row["SK"] == "UNIT#prozentrechnung-u2":
-            rows.append({
-                **row, "title": "Verhältnisse und Proportionalität",
-                "titles": {"de": "Verhältnisse und Proportionalität", "en": "Ratios and proportionality",
-                           "fr": "Proportions et proportionnalité", "it": "Rapporti e proporzionalità"},
-                "description": "Verhältnisse, direkte und indirekte Proportionalität.",
-            })
+        elif (row["PK"], row["SK"]) == UNIT_KEY:
+            rows.append({**row, **OLD_UNIT})
+        elif (row["PK"], row["SK"]) == TOPIC_KEY:
+            rows.append({**row, **OLD_TOPIC})
     return rows
 
 
@@ -125,8 +133,15 @@ def table() -> FakeTable:
     table = FakeTable()
     table.seed(*_before_card_139())
     db_table.install(table)
-    yield table
-    db_table.install(None)
+    return table
+
+
+def _key(challenge_id: str) -> tuple[str, str]:
+    return ("PRACTICE", next(row["SK"] for row in _live() if row["challenge_id"] == challenge_id))
+
+
+def _pointer_key(challenge_id: str) -> tuple[str, str]:
+    return (practice_repo.CHALLENGE_POINTER_PK, f"CHALLENGE#{challenge_id}")
 
 
 def test_report_only_writes_nothing(table: FakeTable, capsys: pytest.CaptureFixture[str]) -> None:
@@ -137,8 +152,8 @@ def test_report_only_writes_nothing(table: FakeTable, capsys: pytest.CaptureFixt
     assert table.rows == before
     out = capsys.readouterr().out
     assert "Exercises: to write 53 | already translated 0" in out
-    assert "Pointers: to write 53 | in place 0" in out
-    assert "Units renamed: to write 1 | in place 0" in out
+    assert "Pointers alone: to write 0 | in place 0" in out
+    assert "Renamed rows: to write 2 | in place 0" in out
     assert "Live exercises without en/fr/it after this run: 0" in out
     assert "[REPORT ONLY]" in out
 
@@ -153,34 +168,95 @@ def test_apply_writes_what_the_seed_writes_and_a_second_run_finds_nothing(table:
             assert backfill._same(stored.get(name), row.get(name)), (row["challenge_id"], name)
         found = practice_repo.get_challenge(row["challenge_id"])
         assert found is not None and found["challenge_version"] == row["challenge_version"]
-    unit = table.rows[("PRACTICE", "UNIT#prozentrechnung-u2")]
-    for name in backfill.UNIT_FIELDS:
-        assert backfill._same(unit[name], wanted[("PRACTICE", "UNIT#prozentrechnung-u2")][name])
+        assert practice_projection_service.approved_directional_hint(found) is not None
+    for key in (UNIT_KEY, TOPIC_KEY):
+        for name in backfill.RENAMED[key[1]]:
+            assert backfill._same(table.rows[key][name], wanted[key][name])
 
     again = backfill.read_plan(table)
-    assert (again.challenges, again.pointers, again.units, again.refused) == ([], [], [], [])
-    assert again.settled == {"challenge": 53, "pointer": 53, "unit": 1}
+    assert (again.challenges, again.pointers, again.renamed, again.refused) == ([], [], [], [])
+    assert again.settled == {"challenge": 53, "pointer": 53, "renamed": 2}
 
 
 def test_an_exercise_whose_text_is_not_the_seeds_is_left_alone(table: FakeTable) -> None:
-    key = ("PRACTICE", next(row["SK"] for row in _live() if row["challenge_id"] == "brueche-l3-c1"))
-    table.rows[key]["prompt"] = "Berechne: 1/5 + 2/5 = ?"
+    table.rows[_key("brueche-l3-c1")]["prompt"] = "Berechne: 1/5 + 2/5 = ?"
 
     planned = backfill.read_plan(table)
 
-    assert any(reason.startswith("brueche-l3-c1: stored text is not the seed's (prompt)") for reason in planned.refused)
-    assert "brueche-l3-c1" not in {row["challenge_id"] for row, _ in planned.challenges}
+    assert any(
+        reason.startswith("brueche-l3-c1: stored text is not the seed's (prompt)")
+        for reason in planned.refused
+    )
+    assert "brueche-l3-c1" not in {row["challenge_id"] for row, _, _ in planned.challenges}
     assert planned.untranslated == {"brueche-u2": 1}
 
 
-def test_a_row_changed_meanwhile_is_skipped_and_its_pointer_held_back(table: FakeTable) -> None:
+def test_an_exercise_taken_out_of_the_table_is_left_alone(table: FakeTable) -> None:
+    table.rows[_key("brueche-l3-c1")]["rollout_state"] = "archived"
+
     planned = backfill.read_plan(table)
-    stored, _target = planned.challenges[0]
+
+    assert "brueche-l3-c1: not live in the table (rollout_state=archived)" in planned.refused
+    assert "brueche-l3-c1" not in {row["challenge_id"] for row, _, _ in planned.challenges}
+    assert planned.untranslated == {}
+
+
+def test_an_exercise_changed_meanwhile_is_skipped_with_its_pointer(table: FakeTable) -> None:
+    planned = backfill.read_plan(table)
+    stored, _target, _pointer = planned.challenges[0]
     table.rows[(stored["PK"], stored["SK"])]["challenge_content_hash"] = "0" * 64
+    pointer_before = dict(table.rows[_pointer_key(stored["challenge_id"])])
 
     outcome = backfill.apply(table, planned)
 
     assert outcome["exercises changed meanwhile, skipped"] == 1
-    assert outcome["pointers held back"] == 1
-    assert outcome["exercises written"] == outcome["pointers written"] == 52
+    assert outcome["exercises written with their pointer"] == 52
     assert "translations" not in table.rows[(stored["PK"], stored["SK"])]
+    assert table.rows[_pointer_key(stored["challenge_id"])] == pointer_before
+
+
+def test_a_pointer_changed_meanwhile_keeps_its_exercise_unwritten(table: FakeTable) -> None:
+    planned = backfill.read_plan(table)
+    stored, _target, _pointer = planned.challenges[0]
+    challenge_id = stored["challenge_id"]
+    table.rows[_pointer_key(challenge_id)]["challenge_content_hash"] = "1" * 64
+    exercise_before = dict(table.rows[(stored["PK"], stored["SK"])])
+
+    outcome = backfill.apply(table, planned)
+
+    assert outcome["exercises changed meanwhile, skipped"] == 1
+    assert table.rows[(stored["PK"], stored["SK"])] == exercise_before
+    assert table.rows[_pointer_key(challenge_id)]["challenge_content_hash"] == "1" * 64
+
+
+@pytest.mark.parametrize("name", ["title", "titles", "description"])
+def test_a_renamed_row_changed_meanwhile_is_skipped(table: FakeTable, name: str) -> None:
+    planned = backfill.read_plan(table)
+    changed = {"title": "X", "titles": {"de": "X"}, "description": "X"}[name]
+    table.rows[UNIT_KEY][name] = changed
+
+    outcome = backfill.apply(table, planned)
+
+    assert outcome["renamed rows changed meanwhile, skipped"] == 1
+    assert outcome["renamed rows written"] == 1
+    unit = table.rows[UNIT_KEY]
+    assert unit[name] == changed
+    for other in ("title", "titles", "description"):
+        if other != name:
+            assert unit[other] == OLD_UNIT[other]
+
+
+def test_a_skipped_write_makes_the_run_exit_1(
+    table: FakeTable, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+) -> None:
+    read_plan = backfill.read_plan
+
+    def stale(target: FakeTable) -> backfill.Plan:
+        planned = read_plan(target)
+        target.rows[UNIT_KEY]["title"] = "changed by someone else"
+        return planned
+
+    monkeypatch.setattr(backfill, "read_plan", stale)
+
+    assert backfill.run(table, apply_writes=True) == 1
+    assert "请重跑" in capsys.readouterr().out
