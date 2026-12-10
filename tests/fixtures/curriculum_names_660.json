@@ -378,7 +378,7 @@
    ]
   },
   "en": {
-   "digest": "5209d5c1225e1c29aaef2f53bbdda764102916fa537c705835b7721776928ddf",
+   "digest": "27d18782616ed7ec12064797372f377662acfd4e942768c217f4bcaa52148e92",
    "names": [
     ".lessons[0].title=Brüche kürzen, addieren und subtrahieren 21",
     ".lessons[1].title=Brüche multiplizieren und dividieren 23",
@@ -686,7 +686,7 @@
     ".units[166].title=Time: clock, units of time and duration",
     ".units[167].title=Length and area",
     ".units[168].title=Calculating percentages",
-    ".units[169].title=Ratios and the rule of three",
+    ".units[169].title=Ratios and the unitary method",
     ".units[170].title=Percentages and percentage calculation",
     ".units[171].title=Ratios and proportionality",
     ".units[172].title=Calculating with whole numbers and decimals",
@@ -755,7 +755,7 @@
    ]
   },
   "fr": {
-   "digest": "f52cf6fc1542c4f4c0f20150d2b50e9a78b169d101569a6c35771f8fd33cb9cd",
+   "digest": "00ab61ab003ff3c3f4c6c8500acce7f6470646e13ea1fb53de0e73018e01cc33",
    "names": [
     ".lessons[0].title=Brüche kürzen, addieren und subtrahieren 21",
     ".lessons[1].title=Brüche multiplizieren und dividieren 23",
@@ -843,7 +843,7 @@
     ".lessons[83].title=Exercices de base sur les pourcentages",
     ".lessons[84].title=Remise, hausse de prix, TVA",
     ".lessons[85].title=Prozentwert berechnen 12",
-    ".lessons[86].title=Proportions",
+    ".lessons[86].title=Rapports",
     ".lessons[87].title=Exercices ZAP : pourcentages et proportions",
     ".lessons[88].title=Verhältnisse und Dreisatz 13",
     ".lessons[89].title=Kombinierte Sachaufgaben 19",
@@ -1566,7 +1566,7 @@
    ]
   },
   "en": {
-   "digest": "98b869b718548bd1d38aa655452a878bc42bf59f8d9edf4f53d8eff5d9d857c5",
+   "digest": "4c0f698491ca5e7f104841c998132498c200d76096f5ae39ff9e28861f56204a",
    "names": [
     ".subjectActivity[0].label=Mathematics",
     ".subjectActivity[0].subject=math",
@@ -1588,7 +1588,7 @@
     ".weakTopics[2].subject=math",
     ".weakTopics[3].label=Understanding and reducing fractions",
     ".weakTopics[3].subject=math",
-    ".weakTopics[4].label=Ratios and the rule of three",
+    ".weakTopics[4].label=Ratios and the unitary method",
     ".weakTopics[4].subject=math",
     ".weakTopics[5].label=Energie",
     ".weakTopics[5].subject=physics"
@@ -1767,7 +1767,7 @@
    ]
   },
   "en": {
-   "digest": "5d8a91f6c3339dde6968e1dd3cba804e19f07f1564354f7b7bde9031a747ee6e",
+   "digest": "8fb606d470fb68a8f52ddf41c91abb9e5dad732c857b1d2c33e9c70bcdcca7de",
    "names": [
     ".items[0].subject=math",
     ".items[0].summary=Reading and reducing fractions",
@@ -1797,7 +1797,7 @@
     ".items[8].summary=Volumen und Oberfläche 9",
     ".items[8].title=Practice lesson completed",
     ".items[9].subject=math",
-    ".items[9].summary=Ratios and the rule of three",
+    ".items[9].summary=Ratios and the unitary method",
     ".items[9].title=Practice mistake logged",
     ".items[10].subject=math",
     ".items[10].summary=Fläche und Umfang 8",
@@ -1984,7 +1984,7 @@
    ]
   },
   "en": {
-   "digest": "98b869b718548bd1d38aa655452a878bc42bf59f8d9edf4f53d8eff5d9d857c5",
+   "digest": "4c0f698491ca5e7f104841c998132498c200d76096f5ae39ff9e28861f56204a",
    "names": [
     ".subjectActivity[0].label=Mathematics",
     ".subjectActivity[0].subject=math",
@@ -2006,7 +2006,7 @@
     ".weakTopics[2].subject=math",
     ".weakTopics[3].label=Understanding and reducing fractions",
     ".weakTopics[3].subject=math",
-    ".weakTopics[4].label=Ratios and the rule of three",
+    ".weakTopics[4].label=Ratios and the unitary method",
     ".weakTopics[4].subject=math",
     ".weakTopics[5].label=Energie",
     ".weakTopics[5].subject=physics"
@@ -2094,7 +2094,7 @@
    ]
   },
   "en": {
-   "digest": "48aba0386c260cf77a05fedfaf12fb658deaa5381c766ee30e366ffe14c0135d",
+   "digest": "1976da49c661ee97c6ca36d83a8c2a47a28e1cebc8f5f8cbf5f67ef413c3b91f",
    "names": [
     ".recentActivity[0].subject=math",
     ".recentActivity[0].summary=Reading and reducing fractions",
@@ -2175,7 +2175,7 @@
    ]
   },
   "en": {
-   "digest": "96a6673d46f39741433227121ea03916e3dbeef2c295a212be70b79942676704",
+   "digest": "0e81e9d9b421f3d184d8eae31f764be9dc473df8a48620dd0224a2624fbf75a8",
    "names": [
     ".topic.title=Percentages and ratios",
     ".units[0].lessons[0].title=Basic percentage problems",
@@ -2185,20 +2185,20 @@
     ".units[1].lessons[0].title=Ratios",
     ".units[1].lessons[1].title=ZAP tasks: percentages & ratios",
     ".units[1].lessons[2].title=Verhältnisse und Dreisatz 13",
-    ".units[1].title=Ratios and the rule of three",
+    ".units[1].title=Ratios and the unitary method",
     ".units[2].title=Percentages and percentage calculation",
     ".units[3].title=Ratios and proportionality"
    ]
   },
   "fr": {
-   "digest": "7d01c75bb4dc0b59a1612165bef6ed6900205fc373905ec5ed70e6e33cb287ab",
+   "digest": "1f888bb2c6d63c8085cc1b58f9db2a20e679a0b5500274a9dafe7c372b91c950",
    "names": [
     ".topic.title=Pourcentages et proportions",
     ".units[0].lessons[0].title=Exercices de base sur les pourcentages",
     ".units[0].lessons[1].title=Remise, hausse de prix, TVA",
     ".units[0].lessons[2].title=Prozentwert berechnen 12",
     ".units[0].title=Calculer des pourcentages",
-    ".units[1].lessons[0].title=Proportions",
+    ".units[1].lessons[0].title=Rapports",
     ".units[1].lessons[1].title=Exercices ZAP : pourcentages et proportions",
     ".units[1].lessons[2].title=Verhältnisse und Dreisatz 13",
     ".units[1].title=Rapports et règle de trois",
@@ -6821,7 +6821,7 @@
    ]
   },
   "en": {
-   "digest": "ae878353ab08476a69516f92fbbf1490a283020ceffd2fee532f68ddbaf622ca",
+   "digest": "516e2c7d9d18c2e72cc4720c634ba899c807acb36f614a0715bd3a7f3497b11a",
    "names": [
     ".galaxies[0].name=Mathematics",
     ".galaxies[1].name=English",
@@ -6958,7 +6958,7 @@
     ".stars[42].skills[3].name=Finding the percentage amount",
     ".stars[42].skills[4].name=Discount and price change",
     ".stars[43].chapter.nextLesson.title=Ratios",
-    ".stars[43].name=Ratios and the rule of three",
+    ".stars[43].name=Ratios and the unitary method",
     ".stars[43].skills[0].name=Percentages in exam tasks",
     ".stars[43].skills[1].name=Direct proportionality",
     ".stars[43].skills[2].name=Inverse proportionality",
@@ -7035,7 +7035,7 @@
    ]
   },
   "fr": {
-   "digest": "5030ef9897aaafc79481d3cb7e1e22377f25c9a84f0db1b7c4c18617282b1dbb",
+   "digest": "9f941e79451350a904154623155fc3e73d6511401ad56563544f5af530ce34dc",
    "names": [
     ".galaxies[0].name=Mathématiques",
     ".galaxies[1].name=Anglais",
@@ -7171,7 +7171,7 @@
     ".stars[42].skills[2].name=Calculer le taux de pourcentage",
     ".stars[42].skills[3].name=Calculer la valeur du pourcentage",
     ".stars[42].skills[4].name=Remise et variation de prix",
-    ".stars[43].chapter.nextLesson.title=Proportions",
+    ".stars[43].chapter.nextLesson.title=Rapports",
     ".stars[43].name=Rapports et règle de trois",
     ".stars[43].skills[0].name=Pourcentages dans les exercices d'examen",
     ".stars[43].skills[1].name=Proportionnalité directe",

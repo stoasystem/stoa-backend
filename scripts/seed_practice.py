@@ -1400,7 +1400,7 @@ TRANSLATED_TITLES: dict[str, dict[str, str]] = {
         "it": "Calcolare le percentuali",
     },
     "prozentrechnung-u2": {
-        "en": "Ratios and the rule of three",
+        "en": "Ratios and the unitary method",
         "fr": "Rapports et règle de trois",
         "it": "Rapporti e regola del tre",
     },
@@ -1414,7 +1414,7 @@ TRANSLATED_TITLES: dict[str, dict[str, str]] = {
         "fr": "Remise, hausse de prix, TVA",
         "it": "Sconto, aumento di prezzo, IVA",
     },
-    "prozentrechnung-l3": {"en": "Ratios", "fr": "Proportions", "it": "Rapporti"},
+    "prozentrechnung-l3": {"en": "Ratios", "fr": "Rapports", "it": "Rapporti"},
     "prozentrechnung-l4": {
         "en": "ZAP tasks: percentages & ratios",
         "fr": "Exercices ZAP : pourcentages et proportions",

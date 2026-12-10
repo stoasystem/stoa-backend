@@ -70,7 +70,7 @@
       "prompt": "Complète : 3/4 = ?/12. Que vaut ?",
       "explanation": "3 × 3 = 9 et 4 × 3 = 12, donc 3/4 = 9/12.",
       "correct_feedback": "Super ! 3/4 = 9/12.",
-      "incorrect_feedback": "Pense que 4 × 3 = 12. Par quoi dois-tu aussi multiplier le numérateur ?"
+      "incorrect_feedback": "Rappelle-toi : 4 × 3 = 12. Par quoi dois-tu aussi multiplier le numérateur ?"
     },
     "it": {
       "prompt": "Completa: 3/4 = ?/12. Quanto vale ?",
@@ -128,7 +128,7 @@
       ],
       "explanation": "2/3 = 8/12, because both the numerator and the denominator were multiplied by 4.",
       "correct_feedback": "Correct!",
-      "incorrect_feedback": "Not quite. To expand a fraction, multiply top and bottom by the same number."
+      "incorrect_feedback": "Not quite. For an equivalent fraction, multiply top and bottom by the same number."
     },
     "fr": {
       "prompt": "Anna dit : 2/3 et 8/12 sont équivalentes. A-t-elle raison ?",
@@ -344,7 +344,7 @@
     },
     "it": {
       "prompt": "Quale equazione ha come soluzione x = 9?",
-      "explanation": "3 · 9 = 27 è vero. Nessuna delle altre equazioni dà 9.",
+      "explanation": "3 · 9 = 27 è giusto. Nessuna delle altre equazioni dà 9.",
       "correct_feedback": "Esatto! 3·x = 27 ha come soluzione x = 9.",
       "incorrect_feedback": "Sostituisci x = 9 in ogni equazione e verifica."
     }
@@ -391,7 +391,7 @@
   },
   "gleichungen-l2-c3": {
     "en": {
-      "prompt": "Which first step is right for solving 5·x + 12 = 47?",
+      "prompt": "What is the right first step for solving 5·x + 12 = 47?",
       "options": [
         "Divide by 5",
         "Subtract 12 from both sides",
@@ -407,7 +407,7 @@
       "options": [
         "Diviser par 5",
         "Soustraire 12 des deux côtés",
-        "Additionner 47 des deux côtés",
+        "Ajouter 47 des deux côtés",
         "Multiplier par 12"
       ],
       "explanation": "Première étape : 47 − 12 = 35, donc 5·x = 35. Puis :5 → x = 7.",
@@ -559,7 +559,7 @@
   },
   "gleichungen-l4-c4": {
     "en": {
-      "prompt": "A tank holds 200 litres. Every minute, 8 litres flow in and 3 litres flow out. After how many minutes are there 235 litres in the tank?",
+      "prompt": "A tank contains 200 litres. Every minute, 8 litres flow in and 3 litres flow out. After how many minutes are there 235 litres in the tank?",
       "explanation": "Net inflow = 5 L/min. 35 L are missing. 35/5 = 7 minutes.",
       "correct_feedback": "Correct! 7 minutes.",
       "incorrect_feedback": "Net inflow = 8 − 3 = 5 L/min. Then: (235 − 200) : 5."
@@ -679,7 +679,7 @@
   },
   "geometrie-l3-c3": {
     "en": {
-      "prompt": "An aquarium is 60 cm long, 30 cm wide and 40 cm high. It is filled 3/4 full with water. How many litres of water are in it? (1 dm³ = 1 litre)",
+      "prompt": "An aquarium is 60 cm long, 30 cm wide and 40 cm high. It is 3/4 full of water. How many litres of water are in it? (1 dm³ = 1 litre)",
       "options": [
         "54 litres",
         "72 litres",
@@ -779,7 +779,7 @@
   },
   "prozentrechnung-l1-c2": {
     "en": {
-      "prompt": "36 of 90 students take the bus. What percentage is that?",
+      "prompt": "36 out of 90 students take the bus. What percentage is that?",
       "accepted_answers": [
         "40 percent",
         "40 per cent"
@@ -811,22 +811,22 @@
   },
   "prozentrechnung-l1-c3": {
     "en": {
-      "prompt": "30% of a number is 45. What is the whole number (the base value)?",
+      "prompt": "30% of a number is 45. What is the number (100%)?",
       "explanation": "45 / 0.3 = 150.",
       "correct_feedback": "Great! The number is 150.",
-      "incorrect_feedback": "Base value = percentage value : percentage × 100 = 45 : 30 × 100."
+      "incorrect_feedback": "100% = part : percentage × 100 = 45 : 30 × 100."
     },
     "fr": {
-      "prompt": "30 % d’un nombre valent 45. Quel est ce nombre entier (la valeur de base) ?",
+      "prompt": "30 % d’un nombre valent 45. Quel est ce nombre (100 %) ?",
       "explanation": "45 / 0,3 = 150.",
       "correct_feedback": "Super ! Le nombre est 150.",
-      "incorrect_feedback": "Valeur de base = valeur du pourcentage : taux × 100 = 45 : 30 × 100."
+      "incorrect_feedback": "100 % = partie : pourcentage × 100 = 45 : 30 × 100."
     },
     "it": {
-      "prompt": "Il 30 % di un numero è 45. Qual è il numero intero (il valore di base)?",
+      "prompt": "Il 30 % di un numero è 45. Qual è il numero (100 %)?",
       "explanation": "45 / 0,3 = 150.",
       "correct_feedback": "Ottimo! Il numero è 150.",
-      "incorrect_feedback": "Valore di base = valore percentuale : percentuale × 100 = 45 : 30 × 100."
+      "incorrect_feedback": "100 % = parte : percentuale × 100 = 45 : 30 × 100."
     }
   },
   "prozentrechnung-l2-c1": {
@@ -977,7 +977,7 @@
       "prompt": "Jonas parcourt 12 km à vélo en 30 minutes. Quelle distance parcourt-il en 45 minutes à la même vitesse ?",
       "explanation": "Vitesse = 12/30 km/min. En 45 min : 12/30 × 45 = 18 km.",
       "correct_feedback": "Juste ! 18 km.",
-      "incorrect_feedback": "Proportionnalité : plus de temps → plus de distance. Facteur : 45/30."
+      "incorrect_feedback": "Proportionnalité directe : plus de temps → plus de distance. Facteur : 45/30."
     },
     "it": {
       "prompt": "Jonas percorre in bicicletta 12 km in 30 minuti. Quanta strada fa in 45 minuti alla stessa velocità?",
@@ -996,7 +996,7 @@
       ],
       "explanation": "60% corresponds to 15. 100% = 15 : 60 × 100 = 25.",
       "correct_feedback": "Correct! 25 students.",
-      "incorrect_feedback": "Base value = percentage value : percentage × 100 = 15 : 60 × 100."
+      "incorrect_feedback": "100% = part : percentage × 100 = 15 : 60 × 100."
     },
     "fr": {
       "prompt": "(ZAP 2024) Dans une classe, 60 % des élèves sont des filles. Il y a 15 filles. Combien d’élèves compte la classe ?",
@@ -1006,7 +1006,7 @@
       ],
       "explanation": "60 % correspondent à 15. 100 % = 15 : 60 × 100 = 25.",
       "correct_feedback": "Juste ! 25 élèves.",
-      "incorrect_feedback": "Valeur de base = valeur du pourcentage : taux × 100 = 15 : 60 × 100."
+      "incorrect_feedback": "100 % = partie : pourcentage × 100 = 15 : 60 × 100."
     },
     "it": {
       "prompt": "(ZAP 2024) In una classe il 60 % sono ragazze. Le ragazze sono 15. Quanti allievi ha la classe?",
@@ -1017,7 +1017,7 @@
       ],
       "explanation": "Il 60 % corrisponde a 15. 100 % = 15 : 60 × 100 = 25.",
       "correct_feedback": "Giusto! 25 allievi.",
-      "incorrect_feedback": "Valore di base = valore percentuale : percentuale × 100 = 15 : 60 × 100."
+      "incorrect_feedback": "100 % = parte : percentuale × 100 = 15 : 60 × 100."
     }
   },
   "prozentrechnung-l4-c2": {
@@ -1035,13 +1035,13 @@
     },
     "fr": {
       "prompt": "(ZAP) Un vélo coûte CHF 450.–. Son prix augmente de 10 %, puis baisse de 10 %. Combien coûte le vélo maintenant ?",
-      "explanation": "450 × 1,1 = 495. 495 × 0,9 = 445.50. La hausse et la baisse ne s’annulent pas.",
+      "explanation": "450 × 1,1 = 495. 495 × 0,9 = 445,5, donc CHF 445.50. La hausse et la baisse ne s’annulent pas.",
       "correct_feedback": "Exact ! CHF 445.50.",
       "incorrect_feedback": "+10 % de 450 = 495. Puis −10 % de 495 (et non de 450) !"
     },
     "it": {
       "prompt": "(ZAP) Una bicicletta costa CHF 450.–. Il prezzo aumenta del 10 % e poi diminuisce del 10 %. Quanto costa ora la bicicletta?",
-      "explanation": "450 × 1,1 = 495. 495 × 0,9 = 445.50. L’aumento e la riduzione non si compensano.",
+      "explanation": "450 × 1,1 = 495. 495 × 0,9 = 445,5, quindi CHF 445.50. L’aumento e la riduzione non si compensano.",
       "correct_feedback": "Esatto! CHF 445.50.",
       "incorrect_feedback": "+10 % di 450 = 495. Poi −10 % di 495 (non di 450)!"
     }
