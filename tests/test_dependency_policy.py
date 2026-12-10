@@ -446,7 +446,7 @@ def test_committed_ecdsa_exception_is_exact_approved_expiring_and_source_support
             "severity": "unavailable",
             "reachability": "proven-unreachable",
             "reachability_evidence": (
-                "Re-verified 2026-11-15 after the pytest-xdist lock change. "
+                "Re-verified 2026-12-10 with the lock unchanged. "
                 "src/stoa/security/tokens.py rejects any alg other "
                 "than RS256 and passes algorithms RS256 only. src/stoa/security/jwks.py "
                 "accepts kty RSA alone and constructs RSAKey alone. A search of src for "
@@ -455,14 +455,12 @@ def test_committed_ecdsa_exception_is_exact_approved_expiring_and_source_support
             ),
             "owner": "project-owner",
             "approval_evidence": (
-                "Owner directed in Claude Code conversation on 2026-11-15: the lock changed "
-                "only by adding pytest-xdist and execnet as dev dependencies so the runtime "
-                "export is byte-identical and this exception is rebound to the new lock with "
-                "its expiry unchanged. "
-                "Upstream ecdsa still publishes "
-                "0.19.2 as latest so neither exit named in the target is available yet."
+                "Owner approved a 30-day renewal in Claude Code conversation on 2026-12-10 "
+                "after being shown the re-verification. Lock sha256 unchanged since "
+                "2026-11-15. Upstream ecdsa still publishes "
+                "0.19.2 as latest on PyPI so neither exit named in the target is available yet."
             ),
-            "expires_at": "2026-12-21T09:00:00Z",
+            "expires_at": "2027-01-21T09:00:00Z",
             "target": (
                 "replace python-jose so ecdsa leaves the runtime tree or remove this "
                 "exception the day an upstream fixed release exists"
@@ -569,7 +567,7 @@ def test_committed_ecdsa_exception_accepts_only_the_exact_audit_identity():
             "installed_version": "0.19.2",
             "lock_sha256": "9be0623aa3f07b074149c96370d5242fd2775e5c37fab8d67ff349f428f0f3ff",
             "reachability": "proven-unreachable",
-            "expires_at": "2026-12-21T09:00:00Z",
+            "expires_at": "2027-01-21T09:00:00Z",
         }
     ]
 
