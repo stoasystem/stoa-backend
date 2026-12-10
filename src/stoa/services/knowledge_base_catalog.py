@@ -204,7 +204,7 @@ ZAP_UNITS: dict[str, str] = {
     "geometrie-u3": "Koordinaten und Abbildungen (Spiegelung, Drehung, Verschiebung)",
     "geometrie-u4": "Räumliches Vorstellen (Ansichten, Netze, Körper erkennen)",
     "prozentrechnung-u1": "Prozentwert berechnen",
-    "prozentrechnung-u2": "Verhältnisse und Proportionalität",
+    "prozentrechnung-u2": "Verhältnisse und Dreisatz (direkte und indirekte Proportionalität)",
     "groessen-u1": "Masseinheiten umrechnen (Länge, Fläche, Gewicht, Hohlmass)",
     "groessen-u2": "Geld und Preise",
     "groessen-u3": "Zeit, Geschwindigkeit und Weg (auch Uhrzeit, Kalender)",

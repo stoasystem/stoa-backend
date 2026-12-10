@@ -1,0 +1,186 @@
+"""Card 139: the seeded ZAP exercises read in the reader's language, and the
+backfill writes that onto a table seeded before it, and nothing else."""
+
+from __future__ import annotations
+
+import re
+from typing import Any
+
+import pytest
+
+from fakes.dynamodb import FakeTable
+from scripts import backfill_seed_translations as backfill
+from scripts import seed_practice
+from stoa.db import table as db_table
+from stoa.db.repositories import practice_repo
+from stoa.services import (
+    answer_judging,
+    exercise_localization,
+    knowledge_base_catalog,
+    practice_projection_service,
+)
+
+LOCALES = ("en", "fr", "it")
+SHOWN_TEXT = ("prompt", "explanation", "correct_feedback", "incorrect_feedback", "topic_title")
+# German words and letters none of the three translations has any business holding.
+GERMAN = re.compile(
+    r"[äöüÄÖÜß]|\b(und|der|die|das|ist|von|mit|nicht|richtig|genau|korrekt|berechne|"
+    r"löse|welche[rsn]?|wie|viele|viel|schüler|liter|franken|tage|stunden|jahre|denn|nein|ja|"
+    r"kürze|hat|sind|eine?[nr]?|gleichung|bruch|brüche|fläche|umfang)\b",
+    re.IGNORECASE,
+)
+
+
+def _seeded_challenges() -> list[dict[str, Any]]:
+    return [
+        row for row in seed_practice.seed_rows()
+        if row["PK"] == "PRACTICE" and row["SK"].startswith("CHALLENGE#")
+    ]
+
+
+def _live() -> list[dict[str, Any]]:
+    return [row for row in _seeded_challenges() if row.get("rollout_state") != seed_practice.RETIRED]
+
+
+def test_every_live_seeded_exercise_is_translated_and_none_is_left_over() -> None:
+    live = {row["challenge_id"] for row in _live()}
+    assert live == set(seed_practice.authored_translations())
+    retired = [row for row in _seeded_challenges() if row.get("rollout_state") == seed_practice.RETIRED]
+    assert retired and all("translations" not in row for row in retired)
+
+
+@pytest.mark.parametrize("locale", LOCALES)
+def test_no_german_reaches_a_reader_in_another_language(locale: str) -> None:
+    for row in _live():
+        shown = exercise_localization.localized(row, locale)
+        preview = practice_projection_service.build_challenge_preview(row, locale)
+        assert shown["prompt"] != row["prompt"], row["challenge_id"]
+        assert preview["prompt"] == shown["prompt"]
+        assert preview["topic"] == seed_practice.TRANSLATED_TITLES[row["topic_id"]][locale]
+        texts = [shown[name] for name in SHOWN_TEXT]
+        texts += list(shown.get("options") or [])
+        # Accepted answers are not shown; they keep the German writings on purpose.
+        texts.append(shown["correct_answer"])
+        for text in texts:
+            assert not GERMAN.search(str(text)), f"{row['challenge_id']} {locale}: {text!r}"
+
+
+@pytest.mark.parametrize("locale", LOCALES)
+def test_translation_does_not_change_what_counts_as_right(locale: str) -> None:
+    for row in _live():
+        assert exercise_localization.translation_issues(row, max_text=2000) == []
+        shown = exercise_localization.localized(row, locale)
+        accepted = shown.get("accepted_answers", [])
+        # The stored key, the translated key and every stored alternative count.
+        for answer in (row["correct_answer"], shown["correct_answer"], *row.get("accepted_answers", [])):
+            assert answer_judging.judge(answer, shown["correct_answer"], accepted), row["challenge_id"]
+        if row.get("options"):
+            index = row["options"].index(row["correct_answer"])
+            assert shown["options"][index] == shown["correct_answer"]
+            assert len(shown["options"]) == len(row["options"])
+
+
+def test_the_ratio_star_is_no_longer_named_like_the_knowledge_base_one() -> None:
+    unit = next(row for row in seed_practice.seed_rows() if row["SK"] == "UNIT#prozentrechnung-u2")
+    star = next(
+        u for u in knowledge_base_catalog.units()
+        if u["unit_id"] == "prozentrechnung-verhaeltnisse-und-proportionalitaet"
+    )
+    assert unit["title"] == unit["titles"]["de"] == "Verhältnisse und Dreisatz"
+    for locale in ("de", *LOCALES):
+        assert unit["titles"][locale] != star["titles"][locale]
+
+
+# -- backfill ---------------------------------------------------------------------
+
+
+def _before_card_139() -> list[dict[str, Any]]:
+    """The seeded rows as the table holds them before this card."""
+    rows = []
+    for row in seed_practice.seed_rows():
+        if row["PK"] == "PRACTICE" and row["SK"].startswith("CHALLENGE#"):
+            stored = _versioned({k: v for k, v in row.items() if k != "translations"})
+            rows += [stored, practice_repo.challenge_pointer(stored)]
+        elif row["SK"] == "UNIT#prozentrechnung-u2":
+            rows.append({
+                **row, "title": "Verhältnisse und Proportionalität",
+                "titles": {"de": "Verhältnisse und Proportionalität", "en": "Ratios and proportionality",
+                           "fr": "Proportions et proportionnalité", "it": "Rapporti e proporzionalità"},
+                "description": "Verhältnisse, direkte und indirekte Proportionalität.",
+            })
+    return rows
+
+
+def _versioned(row: dict[str, Any]) -> dict[str, Any]:
+    canonical = practice_repo.version_challenge(row)
+    decision = dict(row["hint_non_derivability_decision"])
+    decision["challenge_version"] = canonical["challenge_version"]
+    decision["content_hash"] = canonical["challenge_content_hash"]
+    canonical["hint_non_derivability_decision"] = decision
+    return canonical
+
+
+@pytest.fixture
+def table() -> FakeTable:
+    table = FakeTable()
+    table.seed(*_before_card_139())
+    db_table.install(table)
+    yield table
+    db_table.install(None)
+
+
+def test_report_only_writes_nothing(table: FakeTable, capsys: pytest.CaptureFixture[str]) -> None:
+    before = {key: dict(row) for key, row in table.rows.items()}
+
+    assert backfill.run(table, apply_writes=False) == 0
+
+    assert table.rows == before
+    out = capsys.readouterr().out
+    assert "Exercises: to write 53 | already translated 0" in out
+    assert "Pointers: to write 53 | in place 0" in out
+    assert "Units renamed: to write 1 | in place 0" in out
+    assert "Live exercises without en/fr/it after this run: 0" in out
+    assert "[REPORT ONLY]" in out
+
+
+def test_apply_writes_what_the_seed_writes_and_a_second_run_finds_nothing(table: FakeTable) -> None:
+    assert backfill.run(table, apply_writes=True) == 0
+
+    wanted = {(row["PK"], row["SK"]): row for row in seed_practice.seed_rows()}
+    for row in _live():
+        stored = table.rows[(row["PK"], row["SK"])]
+        for name in ("translations", "challenge_content_hash", "challenge_version", "prompt", "options"):
+            assert backfill._same(stored.get(name), row.get(name)), (row["challenge_id"], name)
+        found = practice_repo.get_challenge(row["challenge_id"])
+        assert found is not None and found["challenge_version"] == row["challenge_version"]
+    unit = table.rows[("PRACTICE", "UNIT#prozentrechnung-u2")]
+    for name in backfill.UNIT_FIELDS:
+        assert backfill._same(unit[name], wanted[("PRACTICE", "UNIT#prozentrechnung-u2")][name])
+
+    again = backfill.read_plan(table)
+    assert (again.challenges, again.pointers, again.units, again.refused) == ([], [], [], [])
+    assert again.settled == {"challenge": 53, "pointer": 53, "unit": 1}
+
+
+def test_an_exercise_whose_text_is_not_the_seeds_is_left_alone(table: FakeTable) -> None:
+    key = ("PRACTICE", next(row["SK"] for row in _live() if row["challenge_id"] == "brueche-l3-c1"))
+    table.rows[key]["prompt"] = "Berechne: 1/5 + 2/5 = ?"
+
+    planned = backfill.read_plan(table)
+
+    assert any(reason.startswith("brueche-l3-c1: stored text is not the seed's (prompt)") for reason in planned.refused)
+    assert "brueche-l3-c1" not in {row["challenge_id"] for row, _ in planned.challenges}
+    assert planned.untranslated == {"brueche-u2": 1}
+
+
+def test_a_row_changed_meanwhile_is_skipped_and_its_pointer_held_back(table: FakeTable) -> None:
+    planned = backfill.read_plan(table)
+    stored, _target = planned.challenges[0]
+    table.rows[(stored["PK"], stored["SK"])]["challenge_content_hash"] = "0" * 64
+
+    outcome = backfill.apply(table, planned)
+
+    assert outcome["exercises changed meanwhile, skipped"] == 1
+    assert outcome["pointers held back"] == 1
+    assert outcome["exercises written"] == outcome["pointers written"] == 52
+    assert "translations" not in table.rows[(stored["PK"], stored["SK"])]

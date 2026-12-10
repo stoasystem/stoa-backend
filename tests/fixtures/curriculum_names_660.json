@@ -1,7 +1,7 @@
 {
  "catalog": {
   "de": {
-   "digest": "a2f581758185e5b5ac7a31cbd29044657ec1c63d5575bf59a5446818c04d57ff",
+   "digest": "5e5827b377a31b1b26516386d7c36ca707725289c3e2259bbc5c6ef7b212bb8c",
    "names": [
     ".lessons[0].title=Brüche kürzen, addieren und subtrahieren 21",
     ".lessons[1].title=Brüche multiplizieren und dividieren 23",
@@ -91,7 +91,7 @@
     ".lessons[85].title=Prozentwert berechnen 12",
     ".lessons[86].title=Verhältnisse",
     ".lessons[87].title=ZAP-Aufgaben: Prozent & Verhältnis",
-    ".lessons[88].title=Verhältnisse und Proportionalität 13",
+    ".lessons[88].title=Verhältnisse und Dreisatz 13",
     ".lessons[89].title=Kombinierte Sachaufgaben 19",
     ".lessons[90].title=ZAP-Prüfungsaufgaben 20",
     ".lessons[91].title=Rechnen mit natürlichen Zahlen und Dezimalzahlen 0",
@@ -309,7 +309,7 @@
     ".units[166].title=Zeit: Uhrzeit, Zeiteinheiten und Zeitdauer",
     ".units[167].title=Längen und Flächen",
     ".units[168].title=Prozentwert berechnen",
-    ".units[169].title=Verhältnisse und Proportionalität",
+    ".units[169].title=Verhältnisse und Dreisatz",
     ".units[170].title=Prozente und Prozentrechnung",
     ".units[171].title=Verhältnisse und Proportionalität",
     ".units[172].title=Rechnen mit natürlichen Zahlen und Dezimalzahlen",
@@ -378,7 +378,7 @@
    ]
   },
   "en": {
-   "digest": "bee104af3bbe891cbf258e3a594b2fed301fd04e7ffac01f7c7db19ab3ca1fd7",
+   "digest": "5209d5c1225e1c29aaef2f53bbdda764102916fa537c705835b7721776928ddf",
    "names": [
     ".lessons[0].title=Brüche kürzen, addieren und subtrahieren 21",
     ".lessons[1].title=Brüche multiplizieren und dividieren 23",
@@ -468,7 +468,7 @@
     ".lessons[85].title=Prozentwert berechnen 12",
     ".lessons[86].title=Ratios",
     ".lessons[87].title=ZAP tasks: percentages & ratios",
-    ".lessons[88].title=Verhältnisse und Proportionalität 13",
+    ".lessons[88].title=Verhältnisse und Dreisatz 13",
     ".lessons[89].title=Kombinierte Sachaufgaben 19",
     ".lessons[90].title=ZAP-Prüfungsaufgaben 20",
     ".lessons[91].title=Rechnen mit natürlichen Zahlen und Dezimalzahlen 0",
@@ -686,7 +686,7 @@
     ".units[166].title=Time: clock, units of time and duration",
     ".units[167].title=Length and area",
     ".units[168].title=Calculating percentages",
-    ".units[169].title=Ratios and proportionality",
+    ".units[169].title=Ratios and the rule of three",
     ".units[170].title=Percentages and percentage calculation",
     ".units[171].title=Ratios and proportionality",
     ".units[172].title=Calculating with whole numbers and decimals",
@@ -755,7 +755,7 @@
    ]
   },
   "fr": {
-   "digest": "a2fb6bdf3846543eca7a532ee4c7b61b9c50f353e955f690d04986417569f539",
+   "digest": "f52cf6fc1542c4f4c0f20150d2b50e9a78b169d101569a6c35771f8fd33cb9cd",
    "names": [
     ".lessons[0].title=Brüche kürzen, addieren und subtrahieren 21",
     ".lessons[1].title=Brüche multiplizieren und dividieren 23",
@@ -845,7 +845,7 @@
     ".lessons[85].title=Prozentwert berechnen 12",
     ".lessons[86].title=Proportions",
     ".lessons[87].title=Exercices ZAP : pourcentages et proportions",
-    ".lessons[88].title=Verhältnisse und Proportionalität 13",
+    ".lessons[88].title=Verhältnisse und Dreisatz 13",
     ".lessons[89].title=Kombinierte Sachaufgaben 19",
     ".lessons[90].title=ZAP-Prüfungsaufgaben 20",
     ".lessons[91].title=Rechnen mit natürlichen Zahlen und Dezimalzahlen 0",
@@ -1063,7 +1063,7 @@
     ".units[166].title=Le temps : heure, unités de temps et durée",
     ".units[167].title=Longueurs et aires",
     ".units[168].title=Calculer des pourcentages",
-    ".units[169].title=Proportions et proportionnalité",
+    ".units[169].title=Rapports et règle de trois",
     ".units[170].title=Pourcentages et calcul de pourcentages",
     ".units[171].title=Rapports et proportionnalité",
     ".units[172].title=Calculer avec des nombres entiers et décimaux",
@@ -1132,7 +1132,7 @@
    ]
   },
   "it": {
-   "digest": "9b63c60a05db243dae0d54a2ac2f59f3000dec1e0c96e6c3dd9584e8e5bf9ed0",
+   "digest": "7936a5d4e2d84831999c24e880174c2c51c059c8eae97de846f8b15b39fdcc2a",
    "names": [
     ".lessons[0].title=Brüche kürzen, addieren und subtrahieren 21",
     ".lessons[1].title=Brüche multiplizieren und dividieren 23",
@@ -1222,7 +1222,7 @@
     ".lessons[85].title=Prozentwert berechnen 12",
     ".lessons[86].title=Rapporti",
     ".lessons[87].title=Esercizi ZAP: percentuali e rapporti",
-    ".lessons[88].title=Verhältnisse und Proportionalität 13",
+    ".lessons[88].title=Verhältnisse und Dreisatz 13",
     ".lessons[89].title=Kombinierte Sachaufgaben 19",
     ".lessons[90].title=ZAP-Prüfungsaufgaben 20",
     ".lessons[91].title=Rechnen mit natürlichen Zahlen und Dezimalzahlen 0",
@@ -1440,7 +1440,7 @@
     ".units[166].title=Il tempo: ora, unità di tempo e durata",
     ".units[167].title=Lunghezze e superfici",
     ".units[168].title=Calcolare le percentuali",
-    ".units[169].title=Rapporti e proporzionalità",
+    ".units[169].title=Rapporti e regola del tre",
     ".units[170].title=Percentuali e calcolo percentuale",
     ".units[171].title=Rapporti e proporzionalità",
     ".units[172].title=Calcolare con numeri interi e decimali",
@@ -1511,33 +1511,33 @@
  },
  "curriculum_lesson": {
   "de": {
-   "digest": "b9eba2a6208376da9eaf86f142e08247d2ab305ddc24f0196a9bfbe00b886f4c",
+   "digest": "d64302240aff97d45cf9bbc73cf40ca9678f2b3417ebae5757546502cb654657",
    "names": [
-    ".title=Verhältnisse und Proportionalität 13"
+    ".title=Verhältnisse und Dreisatz 13"
    ]
   },
   "en": {
-   "digest": "b9eba2a6208376da9eaf86f142e08247d2ab305ddc24f0196a9bfbe00b886f4c",
+   "digest": "d64302240aff97d45cf9bbc73cf40ca9678f2b3417ebae5757546502cb654657",
    "names": [
-    ".title=Verhältnisse und Proportionalität 13"
+    ".title=Verhältnisse und Dreisatz 13"
    ]
   },
   "fr": {
-   "digest": "b9eba2a6208376da9eaf86f142e08247d2ab305ddc24f0196a9bfbe00b886f4c",
+   "digest": "d64302240aff97d45cf9bbc73cf40ca9678f2b3417ebae5757546502cb654657",
    "names": [
-    ".title=Verhältnisse und Proportionalität 13"
+    ".title=Verhältnisse und Dreisatz 13"
    ]
   },
   "it": {
-   "digest": "b9eba2a6208376da9eaf86f142e08247d2ab305ddc24f0196a9bfbe00b886f4c",
+   "digest": "d64302240aff97d45cf9bbc73cf40ca9678f2b3417ebae5757546502cb654657",
    "names": [
-    ".title=Verhältnisse und Proportionalität 13"
+    ".title=Verhältnisse und Dreisatz 13"
    ]
   }
  },
  "learning_profile": {
   "de": {
-   "digest": "b42bf9426be1ea36202c0fa0bf4b71cbefe4e457e5952324b25a4839bfec2d05",
+   "digest": "58ff2e604d645435d2506ab0627a5463f3ec3d23178ac4f63f2004da52645b6b",
    "names": [
     ".subjectActivity[0].label=Mathematik",
     ".subjectActivity[0].subject=math",
@@ -1559,14 +1559,14 @@
     ".weakTopics[2].subject=math",
     ".weakTopics[3].label=Brüche verstehen und kürzen",
     ".weakTopics[3].subject=math",
-    ".weakTopics[4].label=Verhältnisse und Proportionalität",
+    ".weakTopics[4].label=Verhältnisse und Dreisatz",
     ".weakTopics[4].subject=math",
     ".weakTopics[5].label=Energie",
     ".weakTopics[5].subject=physics"
    ]
   },
   "en": {
-   "digest": "8e51b4e12902e83755f1e895a7b684ffa7fa9259f96f54a0e0b58512ac644f27",
+   "digest": "98b869b718548bd1d38aa655452a878bc42bf59f8d9edf4f53d8eff5d9d857c5",
    "names": [
     ".subjectActivity[0].label=Mathematics",
     ".subjectActivity[0].subject=math",
@@ -1588,14 +1588,14 @@
     ".weakTopics[2].subject=math",
     ".weakTopics[3].label=Understanding and reducing fractions",
     ".weakTopics[3].subject=math",
-    ".weakTopics[4].label=Ratios and proportionality",
+    ".weakTopics[4].label=Ratios and the rule of three",
     ".weakTopics[4].subject=math",
     ".weakTopics[5].label=Energie",
     ".weakTopics[5].subject=physics"
    ]
   },
   "fr": {
-   "digest": "748aaff09fda21436d8f1f004b068cce8d2d5ef9ab540565e19313639f8db0c9",
+   "digest": "2c78b9a12ef2a52a0213e531c034c726cfdec3661f3296a46514bef83bcb041d",
    "names": [
     ".subjectActivity[0].label=Mathématiques",
     ".subjectActivity[0].subject=math",
@@ -1617,14 +1617,14 @@
     ".weakTopics[2].subject=math",
     ".weakTopics[3].label=Comprendre et simplifier les fractions",
     ".weakTopics[3].subject=math",
-    ".weakTopics[4].label=Proportions et proportionnalité",
+    ".weakTopics[4].label=Rapports et règle de trois",
     ".weakTopics[4].subject=math",
     ".weakTopics[5].label=Energie",
     ".weakTopics[5].subject=physics"
    ]
   },
   "it": {
-   "digest": "c9b7d482fb8e250e0f11b2b0e4d36f0ab8444ec8711ab51ed3dd9d73804723d7",
+   "digest": "65fa9b63f3ad14b4a40e4b24bf39e851094e5eac618958fc503434b5aa70c55d",
    "names": [
     ".subjectActivity[0].label=Matematica",
     ".subjectActivity[0].subject=math",
@@ -1646,7 +1646,7 @@
     ".weakTopics[2].subject=math",
     ".weakTopics[3].label=Capire e semplificare le frazioni",
     ".weakTopics[3].subject=math",
-    ".weakTopics[4].label=Rapporti e proporzionalità",
+    ".weakTopics[4].label=Rapporti e regola del tre",
     ".weakTopics[4].subject=math",
     ".weakTopics[5].label=Energie",
     ".weakTopics[5].subject=physics"
@@ -1655,57 +1655,57 @@
  },
  "lesson": {
   "de": {
-   "digest": "e19e938dc8e7e3476749f43aa15a6850d737004943bfc95bc0ca5794e41c963e",
+   "digest": "8c6eb2eddc7c7f33e95d25b1ddca47efea50779dd52dc6f18ee8ce44be56488c",
    "names": [
     ".challenges[0].topic=Brüche",
     ".challenges[1].topic=Brüche",
     ".challenges[2].topic=Brüche",
     ".challenges[3].topic=Brüche",
     ".challenges[4].topic=Brüche",
-    ".title=Verhältnisse und Proportionalität 13",
+    ".title=Verhältnisse und Dreisatz 13",
     ".topic=Brüche"
    ]
   },
   "en": {
-   "digest": "e19e938dc8e7e3476749f43aa15a6850d737004943bfc95bc0ca5794e41c963e",
+   "digest": "8c6eb2eddc7c7f33e95d25b1ddca47efea50779dd52dc6f18ee8ce44be56488c",
    "names": [
     ".challenges[0].topic=Brüche",
     ".challenges[1].topic=Brüche",
     ".challenges[2].topic=Brüche",
     ".challenges[3].topic=Brüche",
     ".challenges[4].topic=Brüche",
-    ".title=Verhältnisse und Proportionalität 13",
+    ".title=Verhältnisse und Dreisatz 13",
     ".topic=Brüche"
    ]
   },
   "fr": {
-   "digest": "e19e938dc8e7e3476749f43aa15a6850d737004943bfc95bc0ca5794e41c963e",
+   "digest": "8c6eb2eddc7c7f33e95d25b1ddca47efea50779dd52dc6f18ee8ce44be56488c",
    "names": [
     ".challenges[0].topic=Brüche",
     ".challenges[1].topic=Brüche",
     ".challenges[2].topic=Brüche",
     ".challenges[3].topic=Brüche",
     ".challenges[4].topic=Brüche",
-    ".title=Verhältnisse und Proportionalität 13",
+    ".title=Verhältnisse und Dreisatz 13",
     ".topic=Brüche"
    ]
   },
   "it": {
-   "digest": "e19e938dc8e7e3476749f43aa15a6850d737004943bfc95bc0ca5794e41c963e",
+   "digest": "8c6eb2eddc7c7f33e95d25b1ddca47efea50779dd52dc6f18ee8ce44be56488c",
    "names": [
     ".challenges[0].topic=Brüche",
     ".challenges[1].topic=Brüche",
     ".challenges[2].topic=Brüche",
     ".challenges[3].topic=Brüche",
     ".challenges[4].topic=Brüche",
-    ".title=Verhältnisse und Proportionalität 13",
+    ".title=Verhältnisse und Dreisatz 13",
     ".topic=Brüche"
    ]
   }
  },
  "parent_history": {
   "de": {
-   "digest": "9a6e01b5c51d358dc6fe2fcfbbd540a7ba192c624c429c6dcf6f5275b9302b46",
+   "digest": "add451936fb252b6e1e3498dced99ccf59dbe6aed9ee6225a2d39aee4f607a95",
    "names": [
     ".items[0].subject=math",
     ".items[0].summary=Brüche lesen und kürzen",
@@ -1735,7 +1735,7 @@
     ".items[8].summary=Volumen und Oberfläche 9",
     ".items[8].title=Übungslektion abgeschlossen",
     ".items[9].subject=math",
-    ".items[9].summary=Verhältnisse und Proportionalität",
+    ".items[9].summary=Verhältnisse und Dreisatz",
     ".items[9].title=Fehler notiert",
     ".items[10].subject=math",
     ".items[10].summary=Fläche und Umfang 8",
@@ -1767,7 +1767,7 @@
    ]
   },
   "en": {
-   "digest": "9f134a623ab21cec2548319ef7e39491d07ecc801d8ead2df4410e1acee7e7ec",
+   "digest": "5d8a91f6c3339dde6968e1dd3cba804e19f07f1564354f7b7bde9031a747ee6e",
    "names": [
     ".items[0].subject=math",
     ".items[0].summary=Reading and reducing fractions",
@@ -1797,7 +1797,7 @@
     ".items[8].summary=Volumen und Oberfläche 9",
     ".items[8].title=Practice lesson completed",
     ".items[9].subject=math",
-    ".items[9].summary=Ratios and proportionality",
+    ".items[9].summary=Ratios and the rule of three",
     ".items[9].title=Practice mistake logged",
     ".items[10].subject=math",
     ".items[10].summary=Fläche und Umfang 8",
@@ -1829,7 +1829,7 @@
    ]
   },
   "fr": {
-   "digest": "772b6d53da49cf1e99f648cb17e049ac0f3ed78b00dedf68575243f4213914cd",
+   "digest": "6ff94916912f65800d6b8e1991d835b4494a2db9099e9651760fad6b8c486fdb",
    "names": [
     ".items[0].subject=math",
     ".items[0].summary=Lire et simplifier les fractions",
@@ -1859,7 +1859,7 @@
     ".items[8].summary=Volumen und Oberfläche 9",
     ".items[8].title=Leçon d'exercices terminée",
     ".items[9].subject=math",
-    ".items[9].summary=Proportions et proportionnalité",
+    ".items[9].summary=Rapports et règle de trois",
     ".items[9].title=Erreur notée",
     ".items[10].subject=math",
     ".items[10].summary=Fläche und Umfang 8",
@@ -1891,7 +1891,7 @@
    ]
   },
   "it": {
-   "digest": "1a95a28a45377b0cc2cb4aa537a24ce98f893c989c6d8344244ed6d341a72d15",
+   "digest": "20665b06ee1f5a84f0d02a40f3cfdf423e51e6daa3613c39e43f71988eb65cc2",
    "names": [
     ".items[0].subject=math",
     ".items[0].summary=Leggere e semplificare le frazioni",
@@ -1921,7 +1921,7 @@
     ".items[8].summary=Volumen und Oberfläche 9",
     ".items[8].title=Lezione di esercizi completata",
     ".items[9].subject=math",
-    ".items[9].summary=Rapporti e proporzionalità",
+    ".items[9].summary=Rapporti e regola del tre",
     ".items[9].title=Errore annotato",
     ".items[10].subject=math",
     ".items[10].summary=Fläche und Umfang 8",
@@ -1955,7 +1955,7 @@
  },
  "parent_learning_profile": {
   "de": {
-   "digest": "b42bf9426be1ea36202c0fa0bf4b71cbefe4e457e5952324b25a4839bfec2d05",
+   "digest": "58ff2e604d645435d2506ab0627a5463f3ec3d23178ac4f63f2004da52645b6b",
    "names": [
     ".subjectActivity[0].label=Mathematik",
     ".subjectActivity[0].subject=math",
@@ -1977,14 +1977,14 @@
     ".weakTopics[2].subject=math",
     ".weakTopics[3].label=Brüche verstehen und kürzen",
     ".weakTopics[3].subject=math",
-    ".weakTopics[4].label=Verhältnisse und Proportionalität",
+    ".weakTopics[4].label=Verhältnisse und Dreisatz",
     ".weakTopics[4].subject=math",
     ".weakTopics[5].label=Energie",
     ".weakTopics[5].subject=physics"
    ]
   },
   "en": {
-   "digest": "8e51b4e12902e83755f1e895a7b684ffa7fa9259f96f54a0e0b58512ac644f27",
+   "digest": "98b869b718548bd1d38aa655452a878bc42bf59f8d9edf4f53d8eff5d9d857c5",
    "names": [
     ".subjectActivity[0].label=Mathematics",
     ".subjectActivity[0].subject=math",
@@ -2006,14 +2006,14 @@
     ".weakTopics[2].subject=math",
     ".weakTopics[3].label=Understanding and reducing fractions",
     ".weakTopics[3].subject=math",
-    ".weakTopics[4].label=Ratios and proportionality",
+    ".weakTopics[4].label=Ratios and the rule of three",
     ".weakTopics[4].subject=math",
     ".weakTopics[5].label=Energie",
     ".weakTopics[5].subject=physics"
    ]
   },
   "fr": {
-   "digest": "748aaff09fda21436d8f1f004b068cce8d2d5ef9ab540565e19313639f8db0c9",
+   "digest": "2c78b9a12ef2a52a0213e531c034c726cfdec3661f3296a46514bef83bcb041d",
    "names": [
     ".subjectActivity[0].label=Mathématiques",
     ".subjectActivity[0].subject=math",
@@ -2035,14 +2035,14 @@
     ".weakTopics[2].subject=math",
     ".weakTopics[3].label=Comprendre et simplifier les fractions",
     ".weakTopics[3].subject=math",
-    ".weakTopics[4].label=Proportions et proportionnalité",
+    ".weakTopics[4].label=Rapports et règle de trois",
     ".weakTopics[4].subject=math",
     ".weakTopics[5].label=Energie",
     ".weakTopics[5].subject=physics"
    ]
   },
   "it": {
-   "digest": "c9b7d482fb8e250e0f11b2b0e4d36f0ab8444ec8711ab51ed3dd9d73804723d7",
+   "digest": "65fa9b63f3ad14b4a40e4b24bf39e851094e5eac618958fc503434b5aa70c55d",
    "names": [
     ".subjectActivity[0].label=Matematica",
     ".subjectActivity[0].subject=math",
@@ -2064,7 +2064,7 @@
     ".weakTopics[2].subject=math",
     ".weakTopics[3].label=Capire e semplificare le frazioni",
     ".weakTopics[3].subject=math",
-    ".weakTopics[4].label=Rapporti e proporzionalità",
+    ".weakTopics[4].label=Rapporti e regola del tre",
     ".weakTopics[4].subject=math",
     ".weakTopics[5].label=Energie",
     ".weakTopics[5].subject=physics"
@@ -2073,7 +2073,7 @@
  },
  "parent_summary": {
   "de": {
-   "digest": "cf9f80fee9071e9335e87107988fb42e79e0e809b85be17394097f199cb8b455",
+   "digest": "4b841bc615bbfc922a8a26794bfd725b240af90d5f65ec97addc1f747e94d0d4",
    "names": [
     ".recentActivity[0].subject=math",
     ".recentActivity[0].summary=Brüche lesen und kürzen",
@@ -2094,7 +2094,7 @@
    ]
   },
   "en": {
-   "digest": "aab7dbf194f9cc0ddc84a0d68e737a8322760a3bc32d832977d6cf9fbf2ade36",
+   "digest": "48aba0386c260cf77a05fedfaf12fb658deaa5381c766ee30e366ffe14c0135d",
    "names": [
     ".recentActivity[0].subject=math",
     ".recentActivity[0].summary=Reading and reducing fractions",
@@ -2115,7 +2115,7 @@
    ]
   },
   "fr": {
-   "digest": "d5ffe4867ff48bf7747d3a55330d2dba585357830fff277182ca87c7a1d840e1",
+   "digest": "a69107bafacaa599349c48861c3cac9cdeb04308aadeeca47964080b3d1bf848",
    "names": [
     ".recentActivity[0].subject=math",
     ".recentActivity[0].summary=Lire et simplifier les fractions",
@@ -2136,7 +2136,7 @@
    ]
   },
   "it": {
-   "digest": "a324ae926b0f1155ebcfc78bf1983c9b36d8e2c450cebee3d35273283d2bc651",
+   "digest": "362d81683fc5ffed47b2254681cac53ca28910a9d9aba08e5a0e41ad8e5b539f",
    "names": [
     ".recentActivity[0].subject=math",
     ".recentActivity[0].summary=Leggere e semplificare le frazioni",
@@ -2159,7 +2159,7 @@
  },
  "roadmap": {
   "de": {
-   "digest": "33402786209e47b60ab266296d16aecf8337eab5d67263194db0ab691fa7942c",
+   "digest": "e36e9e53113d8daa8e977d911ba0fa5dc0577c04002d858cc03d0fefe6f458e8",
    "names": [
     ".topic.title=Prozent- und Verhältnisrechnung",
     ".units[0].lessons[0].title=Prozent-Grundaufgaben",
@@ -2168,14 +2168,14 @@
     ".units[0].title=Prozentwert berechnen",
     ".units[1].lessons[0].title=Verhältnisse",
     ".units[1].lessons[1].title=ZAP-Aufgaben: Prozent & Verhältnis",
-    ".units[1].lessons[2].title=Verhältnisse und Proportionalität 13",
-    ".units[1].title=Verhältnisse und Proportionalität",
+    ".units[1].lessons[2].title=Verhältnisse und Dreisatz 13",
+    ".units[1].title=Verhältnisse und Dreisatz",
     ".units[2].title=Prozente und Prozentrechnung",
     ".units[3].title=Verhältnisse und Proportionalität"
    ]
   },
   "en": {
-   "digest": "1ca9b9c6d50248c9120c749d5dc9de06acd179bcb0c6abe0f83e73b1d3e84b87",
+   "digest": "96a6673d46f39741433227121ea03916e3dbeef2c295a212be70b79942676704",
    "names": [
     ".topic.title=Percentages and ratios",
     ".units[0].lessons[0].title=Basic percentage problems",
@@ -2184,14 +2184,14 @@
     ".units[0].title=Calculating percentages",
     ".units[1].lessons[0].title=Ratios",
     ".units[1].lessons[1].title=ZAP tasks: percentages & ratios",
-    ".units[1].lessons[2].title=Verhältnisse und Proportionalität 13",
-    ".units[1].title=Ratios and proportionality",
+    ".units[1].lessons[2].title=Verhältnisse und Dreisatz 13",
+    ".units[1].title=Ratios and the rule of three",
     ".units[2].title=Percentages and percentage calculation",
     ".units[3].title=Ratios and proportionality"
    ]
   },
   "fr": {
-   "digest": "dae9f5270b75bc9aa357a7641aa4c618e72e9ee02c90bac87e7c0a691412ae43",
+   "digest": "7d01c75bb4dc0b59a1612165bef6ed6900205fc373905ec5ed70e6e33cb287ab",
    "names": [
     ".topic.title=Pourcentages et proportions",
     ".units[0].lessons[0].title=Exercices de base sur les pourcentages",
@@ -2200,14 +2200,14 @@
     ".units[0].title=Calculer des pourcentages",
     ".units[1].lessons[0].title=Proportions",
     ".units[1].lessons[1].title=Exercices ZAP : pourcentages et proportions",
-    ".units[1].lessons[2].title=Verhältnisse und Proportionalität 13",
-    ".units[1].title=Proportions et proportionnalité",
+    ".units[1].lessons[2].title=Verhältnisse und Dreisatz 13",
+    ".units[1].title=Rapports et règle de trois",
     ".units[2].title=Pourcentages et calcul de pourcentages",
     ".units[3].title=Rapports et proportionnalité"
    ]
   },
   "it": {
-   "digest": "a942f92c06f414c20474a6c546bd5cc773b381ebf541e658d548478417f40fe2",
+   "digest": "fff621ab2aa50f56e5d0a7f4fe4c834891549ea00e75637f906e3e3ce31c93ac",
    "names": [
     ".topic.title=Percentuali e proporzioni",
     ".units[0].lessons[0].title=Esercizi di base sulle percentuali",
@@ -2216,8 +2216,8 @@
     ".units[0].title=Calcolare le percentuali",
     ".units[1].lessons[0].title=Rapporti",
     ".units[1].lessons[1].title=Esercizi ZAP: percentuali e rapporti",
-    ".units[1].lessons[2].title=Verhältnisse und Proportionalität 13",
-    ".units[1].title=Rapporti e proporzionalità",
+    ".units[1].lessons[2].title=Verhältnisse und Dreisatz 13",
+    ".units[1].title=Rapporti e regola del tre",
     ".units[2].title=Percentuali e calcolo percentuale",
     ".units[3].title=Rapporti e proporzionalità"
    ]
@@ -6607,7 +6607,7 @@
  },
  "star_map": {
   "de": {
-   "digest": "da4bc16133a29b0f549b5c573cfab7e45d719f430383cf9dbdc827a99eceee13",
+   "digest": "265c6160699393e7b1b836101254cd89d6258a0ffae5943644983ca44ca64f10",
    "names": [
     ".galaxies[0].name=Mathematik",
     ".galaxies[1].name=Englisch",
@@ -6744,7 +6744,7 @@
     ".stars[42].skills[3].name=Prozentwert berechnen",
     ".stars[42].skills[4].name=Rabatt und Preisänderung",
     ".stars[43].chapter.nextLesson.title=Verhältnisse",
-    ".stars[43].name=Verhältnisse und Proportionalität",
+    ".stars[43].name=Verhältnisse und Dreisatz",
     ".stars[43].skills[0].name=Prozente in Prüfungsaufgaben",
     ".stars[43].skills[1].name=Direkte Proportionalität",
     ".stars[43].skills[2].name=Indirekte Proportionalität",
@@ -6821,7 +6821,7 @@
    ]
   },
   "en": {
-   "digest": "0be44d9c14563f9ece073733ecdcf9cd674199cba10b7d6e5c8899a5ccbd796c",
+   "digest": "ae878353ab08476a69516f92fbbf1490a283020ceffd2fee532f68ddbaf622ca",
    "names": [
     ".galaxies[0].name=Mathematics",
     ".galaxies[1].name=English",
@@ -6958,7 +6958,7 @@
     ".stars[42].skills[3].name=Finding the percentage amount",
     ".stars[42].skills[4].name=Discount and price change",
     ".stars[43].chapter.nextLesson.title=Ratios",
-    ".stars[43].name=Ratios and proportionality",
+    ".stars[43].name=Ratios and the rule of three",
     ".stars[43].skills[0].name=Percentages in exam tasks",
     ".stars[43].skills[1].name=Direct proportionality",
     ".stars[43].skills[2].name=Inverse proportionality",
@@ -7035,7 +7035,7 @@
    ]
   },
   "fr": {
-   "digest": "5c9030c08a2a4a1275154bdbc874da6a657566975bd810f452539984b13bb79c",
+   "digest": "5030ef9897aaafc79481d3cb7e1e22377f25c9a84f0db1b7c4c18617282b1dbb",
    "names": [
     ".galaxies[0].name=Mathématiques",
     ".galaxies[1].name=Anglais",
@@ -7172,7 +7172,7 @@
     ".stars[42].skills[3].name=Calculer la valeur du pourcentage",
     ".stars[42].skills[4].name=Remise et variation de prix",
     ".stars[43].chapter.nextLesson.title=Proportions",
-    ".stars[43].name=Proportions et proportionnalité",
+    ".stars[43].name=Rapports et règle de trois",
     ".stars[43].skills[0].name=Pourcentages dans les exercices d'examen",
     ".stars[43].skills[1].name=Proportionnalité directe",
     ".stars[43].skills[2].name=Proportionnalité inverse",
@@ -7249,7 +7249,7 @@
    ]
   },
   "it": {
-   "digest": "d93e1869f8e758708f03b25cf5a999e49f3defda05672c597f8a02264307f272",
+   "digest": "6b034ab72275d2428f67799988f7ee23429382cb1abc1f4b58fc589d72bd1d66",
    "names": [
     ".galaxies[0].name=Matematica",
     ".galaxies[1].name=Inglese",
@@ -7386,7 +7386,7 @@
     ".stars[42].skills[3].name=Calcolare il valore percentuale",
     ".stars[42].skills[4].name=Sconto e variazione di prezzo",
     ".stars[43].chapter.nextLesson.title=Rapporti",
-    ".stars[43].name=Rapporti e proporzionalità",
+    ".stars[43].name=Rapporti e regola del tre",
     ".stars[43].skills[0].name=Percentuali negli esercizi d'esame",
     ".stars[43].skills[1].name=Proporzionalità diretta",
     ".stars[43].skills[2].name=Proporzionalità inversa",

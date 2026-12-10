@@ -22,6 +22,7 @@ was run from, in PRACTICE / CURRICULUM_SEED. `--dry-run` prints that hash and
 writes nothing; `--print-hash` prints only the hash, for a deploy to compare.
 """
 import argparse
+import copy
 import hashlib
 import json
 import os
@@ -30,6 +31,7 @@ from collections import Counter
 from collections.abc import Collection, Sequence
 from datetime import datetime, timezone
 from decimal import Decimal
+from functools import cache
 from pathlib import Path
 
 from stoa.db.repositories import practice_repo
@@ -661,8 +663,8 @@ def _prozent_data():
          "description": "Prozentzahl, Grundwert und Prozentwert berechnen.",
          "order": 1, "prerequisite_unit_ids": ["brueche-u2"]},
         {"unit_id": f"{tid}-u2", "topic_id": tid, "subject_id": sid, "grade_level": gl,
-         "title": "Verhältnisse und Proportionalität",
-         "description": "Verhältnisse, direkte und indirekte Proportionalität.",
+         "title": "Verhältnisse und Dreisatz",
+         "description": "Nach Verhältnissen aufteilen, Dreisatz mit direkter und indirekter Proportionalität.",
          "order": 2, "prerequisite_unit_ids": ["prozentrechnung-u1"]},
     ]
 
@@ -1223,6 +1225,7 @@ SEED_OWNED_FIELDS: dict[str, frozenset[str]] = {
         "grade_level", "topic_title", "order", "type", "prompt", "options",
         "correct_answer", "accepted_answers", "explanation", "correct_feedback",
         "incorrect_feedback", "directional_hint_template_id", "skills", "rollout_state",
+        "translations",
         "challenge_content_hash", "challenge_version", "hint_non_derivability_decision",
         "hint", "hint_approved", "directional_hint_parameters",
         *practice_repo.TOPIC_SHELF_FIELDS,
@@ -1397,9 +1400,9 @@ TRANSLATED_TITLES: dict[str, dict[str, str]] = {
         "it": "Calcolare le percentuali",
     },
     "prozentrechnung-u2": {
-        "en": "Ratios and proportionality",
-        "fr": "Proportions et proportionnalité",
-        "it": "Rapporti e proporzionalità",
+        "en": "Ratios and the rule of three",
+        "fr": "Rapports et règle de trois",
+        "it": "Rapporti e regola del tre",
     },
     "prozentrechnung-l1": {
         "en": "Basic percentage problems",
@@ -1474,6 +1477,37 @@ TRANSLATED_TITLES: dict[str, dict[str, str]] = {
 }
 
 
+#: The English, French and Italian text of each live seeded exercise (card 139).
+#: Options left out are the stored ones; a choice exercise's key is the option at
+#: the stored key's position, a typed one's the stored key unless given.
+TRANSLATIONS_FILE = Path(__file__).resolve().parent / "seed_practice_translations.json"
+TRANSLATED_LOCALES = ("en", "fr", "it")
+
+
+@cache
+def authored_translations() -> dict[str, dict[str, dict]]:
+    return json.loads(TRANSLATIONS_FILE.read_text(encoding="utf-8"))
+
+
+def challenge_translations(challenge: dict) -> dict[str, dict]:
+    """The `translations` the seed writes onto one live exercise."""
+    entry = authored_translations().get(challenge["challenge_id"])
+    if entry is None:
+        raise ValueError(f"no translations for {challenge['challenge_id']}")
+    options = challenge.get("options")
+    out: dict[str, dict] = {}
+    for locale in TRANSLATED_LOCALES:
+        text = copy.deepcopy(entry[locale])
+        text["topic_title"] = TRANSLATED_TITLES[challenge["topic_id"]][locale]
+        if options is not None:
+            text.setdefault("options", list(options))
+            text["correct_answer"] = text["options"][options.index(challenge["correct_answer"])]
+        else:
+            text.setdefault("correct_answer", challenge["correct_answer"])
+        out[locale] = text
+    return out
+
+
 def _named(row: dict, content_id: str) -> dict:
     """`row` with its names in the four languages (#661): its German `title` and
     its `TRANSLATED_TITLES`. A row that brings its own (the knowledge base's)
@@ -1503,6 +1537,8 @@ def seed_rows(*, knowledge_base: str | None = None) -> list[dict]:
     for challenge in all_challenges:
         if challenge["challenge_id"] in RETIRED_CHALLENGES:
             challenge["rollout_state"] = RETIRED
+        elif challenge.get("rollout_state") != RETIRED:
+            challenge["translations"] = challenge_translations(challenge)
     if knowledge_base:
         kb_subjects, kb_topics, kb_units = knowledge_base_rows(
             live=knowledge_base_live_subjects(knowledge_base)

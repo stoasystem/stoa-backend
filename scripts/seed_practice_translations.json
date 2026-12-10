@@ -1,0 +1,1272 @@
+{
+  "brueche-l1-c1": {
+    "en": {
+      "prompt": "Which fraction is 6/8 in its simplest form?",
+      "explanation": "6 : 2 = 3 and 8 : 2 = 4, so 6/8 = 3/4.",
+      "correct_feedback": "Exactly! 6/8 = 3/4, because the greatest common divisor of 6 and 8 is 2.",
+      "incorrect_feedback": "Not quite. Find the greatest common divisor of 6 and 8."
+    },
+    "fr": {
+      "prompt": "Quelle est la forme simplifiée de la fraction 6/8 ?",
+      "explanation": "6 : 2 = 3 et 8 : 2 = 4, donc 6/8 = 3/4.",
+      "correct_feedback": "Exact ! 6/8 = 3/4, car le PGDC de 6 et 8 est 2.",
+      "incorrect_feedback": "Pas tout à fait. Cherche le PGDC de 6 et 8."
+    },
+    "it": {
+      "prompt": "Qual è la frazione 6/8 ridotta ai minimi termini?",
+      "explanation": "6 : 2 = 3 e 8 : 2 = 4, quindi 6/8 = 3/4.",
+      "correct_feedback": "Esatto! 6/8 = 3/4, perché il MCD di 6 e 8 è 2.",
+      "incorrect_feedback": "Non proprio. Cerca il MCD di 6 e 8."
+    }
+  },
+  "brueche-l1-c2": {
+    "en": {
+      "prompt": "Simplify the fraction 12/18 as far as possible. Write the result as a/b.",
+      "explanation": "12 : 6 = 2 and 18 : 6 = 3, so 12/18 = 2/3.",
+      "correct_feedback": "Correct! 12/18 = 2/3.",
+      "incorrect_feedback": "Not quite. The greatest common divisor of 12 and 18 is 6."
+    },
+    "fr": {
+      "prompt": "Simplifie la fraction 12/18 autant que possible. Écris le résultat sous la forme a/b.",
+      "explanation": "12 : 6 = 2 et 18 : 6 = 3, donc 12/18 = 2/3.",
+      "correct_feedback": "Juste ! 12/18 = 2/3.",
+      "incorrect_feedback": "Pas tout à fait. Le PGDC de 12 et 18 est 6."
+    },
+    "it": {
+      "prompt": "Semplifica il più possibile la frazione 12/18. Scrivi il risultato nella forma a/b.",
+      "explanation": "12 : 6 = 2 e 18 : 6 = 3, quindi 12/18 = 2/3.",
+      "correct_feedback": "Giusto! 12/18 = 2/3.",
+      "incorrect_feedback": "Non proprio. Il MCD di 12 e 18 è 6."
+    }
+  },
+  "brueche-l1-c3": {
+    "en": {
+      "prompt": "Which fraction lies between 1/2 and 1 on the number line?",
+      "explanation": "3/4 lies exactly between 2/4 (= 1/2) and 4/4 (= 1).",
+      "correct_feedback": "Correct! 3/4 lies halfway between 1/2 and 1.",
+      "incorrect_feedback": "Not quite. Write 1/2 in quarters."
+    },
+    "fr": {
+      "prompt": "Quelle fraction se trouve entre 1/2 et 1 sur la droite numérique ?",
+      "explanation": "3/4 se trouve exactement entre 2/4 (= 1/2) et 4/4 (= 1).",
+      "correct_feedback": "Juste ! 3/4 se trouve à mi-chemin entre 1/2 et 1.",
+      "incorrect_feedback": "Pas tout à fait. Écris 1/2 en quarts."
+    },
+    "it": {
+      "prompt": "Quale frazione si trova tra 1/2 e 1 sulla retta numerica?",
+      "explanation": "3/4 si trova esattamente tra 2/4 (= 1/2) e 4/4 (= 1).",
+      "correct_feedback": "Giusto! 3/4 si trova a metà strada tra 1/2 e 1.",
+      "incorrect_feedback": "Non proprio. Scrivi 1/2 in quarti."
+    }
+  },
+  "brueche-l2-c1": {
+    "en": {
+      "prompt": "Fill in the gap: 3/4 = ?/12. What is ?",
+      "explanation": "3 × 3 = 9 and 4 × 3 = 12, so 3/4 = 9/12.",
+      "correct_feedback": "Great! 3/4 = 9/12.",
+      "incorrect_feedback": "Remember: 4 × 3 = 12. What do you have to multiply the numerator by as well?"
+    },
+    "fr": {
+      "prompt": "Complète : 3/4 = ?/12. Que vaut ?",
+      "explanation": "3 × 3 = 9 et 4 × 3 = 12, donc 3/4 = 9/12.",
+      "correct_feedback": "Super ! 3/4 = 9/12.",
+      "incorrect_feedback": "Pense que 4 × 3 = 12. Par quoi dois-tu aussi multiplier le numérateur ?"
+    },
+    "it": {
+      "prompt": "Completa: 3/4 = ?/12. Quanto vale ?",
+      "explanation": "3 × 3 = 9 e 4 × 3 = 12, quindi 3/4 = 9/12.",
+      "correct_feedback": "Ottimo! 3/4 = 9/12.",
+      "incorrect_feedback": "Ricorda: 4 × 3 = 12. Per quanto devi moltiplicare anche il numeratore?"
+    }
+  },
+  "brueche-l2-c2": {
+    "en": {
+      "prompt": "Which two fractions are equivalent?",
+      "options": [
+        "2/5 and 4/9",
+        "3/7 and 6/14",
+        "1/3 and 2/5",
+        "4/6 and 5/8"
+      ],
+      "explanation": "3/7 = 6/14, because both the numerator and the denominator were multiplied by 2.",
+      "correct_feedback": "Exactly! 3/7 and 6/14 are equivalent.",
+      "incorrect_feedback": "Not quite. Check each pair: can you get from the first fraction to the second by multiplying top and bottom by the same number?"
+    },
+    "fr": {
+      "prompt": "Quelles sont les deux fractions équivalentes ?",
+      "options": [
+        "2/5 et 4/9",
+        "3/7 et 6/14",
+        "1/3 et 2/5",
+        "4/6 et 5/8"
+      ],
+      "explanation": "3/7 = 6/14, car le numérateur et le dénominateur ont tous deux été multipliés par 2.",
+      "correct_feedback": "Exact ! 3/7 et 6/14 sont équivalentes.",
+      "incorrect_feedback": "Pas tout à fait. Vérifie chaque paire : peut-on passer de la première fraction à la seconde en l’amplifiant par le même nombre ?"
+    },
+    "it": {
+      "prompt": "Quali due frazioni sono equivalenti?",
+      "options": [
+        "2/5 e 4/9",
+        "3/7 e 6/14",
+        "1/3 e 2/5",
+        "4/6 e 5/8"
+      ],
+      "explanation": "3/7 = 6/14, perché numeratore e denominatore sono stati moltiplicati entrambi per 2.",
+      "correct_feedback": "Esatto! 3/7 e 6/14 sono equivalenti.",
+      "incorrect_feedback": "Non proprio. Controlla ogni coppia: si passa dalla prima alla seconda moltiplicando numeratore e denominatore per lo stesso numero?"
+    }
+  },
+  "brueche-l2-c3": {
+    "en": {
+      "prompt": "Anna says: 2/3 and 8/12 are equivalent. Is she right?",
+      "options": [
+        "Yes, because 2×4=8 and 3×4=12",
+        "No, 8/12 is bigger",
+        "No, you have to simplify first",
+        "Yes, because 2+6=8"
+      ],
+      "explanation": "2/3 = 8/12, because both the numerator and the denominator were multiplied by 4.",
+      "correct_feedback": "Correct!",
+      "incorrect_feedback": "Not quite. To expand a fraction, multiply top and bottom by the same number."
+    },
+    "fr": {
+      "prompt": "Anna dit : 2/3 et 8/12 sont équivalentes. A-t-elle raison ?",
+      "options": [
+        "Oui, car 2×4=8 et 3×4=12",
+        "Non, 8/12 est plus grand",
+        "Non, il faut d’abord simplifier",
+        "Oui, car 2+6=8"
+      ],
+      "explanation": "2/3 = 8/12, car le numérateur et le dénominateur ont tous deux été multipliés par 4.",
+      "correct_feedback": "Juste !",
+      "incorrect_feedback": "Pas tout à fait. Amplifier une fraction, c’est multiplier le numérateur et le dénominateur par le même nombre."
+    },
+    "it": {
+      "prompt": "Anna dice: 2/3 e 8/12 sono equivalenti. Ha ragione?",
+      "options": [
+        "Sì, perché 2×4=8 e 3×4=12",
+        "No, 8/12 è più grande",
+        "No, prima bisogna semplificare",
+        "Sì, perché 2+6=8"
+      ],
+      "explanation": "2/3 = 8/12, perché numeratore e denominatore sono stati moltiplicati entrambi per 4.",
+      "correct_feedback": "Giusto!",
+      "incorrect_feedback": "Non proprio. Amplificare significa moltiplicare numeratore e denominatore per lo stesso numero."
+    }
+  },
+  "brueche-l3-c1": {
+    "en": {
+      "prompt": "Calculate: 1/4 + 2/4 = ?",
+      "explanation": "1/4 + 2/4 = 3/4. When the denominators are the same, you only add the numerators.",
+      "correct_feedback": "Correct! 1/4 + 2/4 = 3/4.",
+      "incorrect_feedback": "Tip: add only the numerators; the denominator stays the same."
+    },
+    "fr": {
+      "prompt": "Calcule : 1/4 + 2/4 = ?",
+      "explanation": "1/4 + 2/4 = 3/4. Quand les dénominateurs sont égaux, on additionne seulement les numérateurs.",
+      "correct_feedback": "Juste ! 1/4 + 2/4 = 3/4.",
+      "incorrect_feedback": "Astuce : additionne seulement les numérateurs, le dénominateur reste le même."
+    },
+    "it": {
+      "prompt": "Calcola: 1/4 + 2/4 = ?",
+      "explanation": "1/4 + 2/4 = 3/4. Con denominatori uguali si sommano solo i numeratori.",
+      "correct_feedback": "Giusto! 1/4 + 2/4 = 3/4.",
+      "incorrect_feedback": "Suggerimento: somma solo i numeratori, il denominatore resta uguale."
+    }
+  },
+  "brueche-l3-c2": {
+    "en": {
+      "prompt": "Calculate: 5/6 − 1/3. Write the result as a fraction in its simplest form (a/b).",
+      "explanation": "5/6 − 1/3 = 5/6 − 2/6 = 3/6 = 1/2.",
+      "correct_feedback": "Great! 5/6 − 1/3 = 1/2.",
+      "incorrect_feedback": "First turn 1/3 into sixths: 1/3 = 2/6."
+    },
+    "fr": {
+      "prompt": "Calcule : 5/6 − 1/3. Écris le résultat sous forme de fraction simplifiée (a/b).",
+      "explanation": "5/6 − 1/3 = 5/6 − 2/6 = 3/6 = 1/2.",
+      "correct_feedback": "Super ! 5/6 − 1/3 = 1/2.",
+      "incorrect_feedback": "Transforme d’abord 1/3 en sixièmes : 1/3 = 2/6."
+    },
+    "it": {
+      "prompt": "Calcola: 5/6 − 1/3. Scrivi il risultato come frazione ridotta ai minimi termini (a/b).",
+      "explanation": "5/6 − 1/3 = 5/6 − 2/6 = 3/6 = 1/2.",
+      "correct_feedback": "Ottimo! 5/6 − 1/3 = 1/2.",
+      "incorrect_feedback": "Trasforma prima 1/3 in sesti: 1/3 = 2/6."
+    }
+  },
+  "brueche-l3-c3": {
+    "en": {
+      "prompt": "A pizza is cut into 8 equal slices. Luca eats 3/8 and Mia eats 2/8. How much have they eaten altogether?",
+      "explanation": "3/8 + 2/8 = 5/8. Together they have eaten 5 of the 8 slices.",
+      "correct_feedback": "Correct! 5/8 of the pizza.",
+      "incorrect_feedback": "Add only the numerators – the denominator stays 8."
+    },
+    "fr": {
+      "prompt": "Une pizza est coupée en 8 parts égales. Luca en mange 3/8 et Mia 2/8. Combien en ont-ils mangé ensemble ?",
+      "explanation": "3/8 + 2/8 = 5/8. Ensemble, ils ont mangé 5 parts sur 8.",
+      "correct_feedback": "Juste ! 5/8 de la pizza.",
+      "incorrect_feedback": "Additionne seulement les numérateurs – le dénominateur reste 8."
+    },
+    "it": {
+      "prompt": "Una pizza è tagliata in 8 fette uguali. Luca ne mangia 3/8 e Mia 2/8. Quanta pizza hanno mangiato in tutto?",
+      "explanation": "3/8 + 2/8 = 5/8. Insieme hanno mangiato 5 fette su 8.",
+      "correct_feedback": "Giusto! 5/8 della pizza.",
+      "incorrect_feedback": "Somma solo i numeratori – il denominatore resta 8."
+    }
+  },
+  "brueche-l4-c1": {
+    "en": {
+      "prompt": "Calculate: 2/3 × 3/4 = ? Simplify the result (a/b).",
+      "explanation": "2/3 × 3/4 = 6/12 = 1/2.",
+      "correct_feedback": "Correct! 2/3 × 3/4 = 1/2.",
+      "incorrect_feedback": "Multiply numerator by numerator and denominator by denominator, then simplify."
+    },
+    "fr": {
+      "prompt": "Calcule : 2/3 × 3/4 = ? Simplifie le résultat (a/b).",
+      "explanation": "2/3 × 3/4 = 6/12 = 1/2.",
+      "correct_feedback": "Juste ! 2/3 × 3/4 = 1/2.",
+      "incorrect_feedback": "Multiplie les numérateurs entre eux et les dénominateurs entre eux, puis simplifie."
+    },
+    "it": {
+      "prompt": "Calcola: 2/3 × 3/4 = ? Semplifica il risultato (a/b).",
+      "explanation": "2/3 × 3/4 = 6/12 = 1/2.",
+      "correct_feedback": "Giusto! 2/3 × 3/4 = 1/2.",
+      "incorrect_feedback": "Moltiplica numeratore per numeratore e denominatore per denominatore, poi semplifica."
+    }
+  },
+  "brueche-l4-c2": {
+    "en": {
+      "prompt": "Which result is correct for 3/5 × 5/9?",
+      "explanation": "3/5 × 5/9 = 15/45 = 1/3. You can also simplify first: (3×5)/(5×9) = 3/9 = 1/3.",
+      "correct_feedback": "Very good! 3/5 × 5/9 = 1/3.",
+      "incorrect_feedback": "Work it out: numerator × numerator and denominator × denominator, then simplify."
+    },
+    "fr": {
+      "prompt": "Quel est le bon résultat de 3/5 × 5/9 ?",
+      "explanation": "3/5 × 5/9 = 15/45 = 1/3. Tu peux aussi simplifier avant : (3×5)/(5×9) = 3/9 = 1/3.",
+      "correct_feedback": "Très bien ! 3/5 × 5/9 = 1/3.",
+      "incorrect_feedback": "Calcule : numérateur × numérateur et dénominateur × dénominateur, puis simplifie."
+    },
+    "it": {
+      "prompt": "Qual è il risultato giusto di 3/5 × 5/9?",
+      "explanation": "3/5 × 5/9 = 15/45 = 1/3. Puoi anche semplificare prima: (3×5)/(5×9) = 3/9 = 1/3.",
+      "correct_feedback": "Molto bene! 3/5 × 5/9 = 1/3.",
+      "incorrect_feedback": "Calcola: numeratore × numeratore e denominatore × denominatore, poi semplifica."
+    }
+  },
+  "brueche-l4-c3": {
+    "en": {
+      "prompt": "3/4 of the 24 students in a class come to school by bike. How many students come by bike?",
+      "accepted_answers": [
+        "18 students",
+        "18 pupils",
+        "18 children"
+      ],
+      "explanation": "3/4 × 24 = 18. You can also work it out like this: 24 : 4 × 3 = 6 × 3 = 18.",
+      "correct_feedback": "Great! 18 students come by bike.",
+      "incorrect_feedback": "Work it out: 24 : 4 = 6 (one quarter). Then × 3 = 18."
+    },
+    "fr": {
+      "prompt": "Sur 24 élèves, 3/4 viennent à vélo. Combien d’élèves viennent à vélo ?",
+      "accepted_answers": [
+        "18 élèves",
+        "18 enfants"
+      ],
+      "explanation": "3/4 × 24 = 18. Tu peux aussi calculer : 24 : 4 × 3 = 6 × 3 = 18.",
+      "correct_feedback": "Super ! 18 élèves viennent à vélo.",
+      "incorrect_feedback": "Calcule : 24 : 4 = 6 (un quart). Puis × 3 = 18."
+    },
+    "it": {
+      "prompt": "Su 24 allievi, 3/4 vengono in bicicletta. Quanti allievi vengono in bicicletta?",
+      "accepted_answers": [
+        "18 allievi",
+        "18 alunni",
+        "18 bambini"
+      ],
+      "explanation": "3/4 × 24 = 18. Puoi anche calcolare: 24 : 4 × 3 = 6 × 3 = 18.",
+      "correct_feedback": "Ottimo! 18 allievi vengono in bicicletta.",
+      "incorrect_feedback": "Calcola: 24 : 4 = 6 (un quarto). Poi × 3 = 18."
+    }
+  },
+  "gleichungen-l1-c1": {
+    "en": {
+      "prompt": "Solve: x + 15 = 42. What is x?",
+      "explanation": "x + 15 = 42 → x = 42 − 15 = 27.",
+      "correct_feedback": "Correct! x = 27.",
+      "incorrect_feedback": "Subtract 15 from both sides."
+    },
+    "fr": {
+      "prompt": "Résous : x + 15 = 42. Que vaut x ?",
+      "explanation": "x + 15 = 42 → x = 42 − 15 = 27.",
+      "correct_feedback": "Juste ! x = 27.",
+      "incorrect_feedback": "Soustrais 15 des deux côtés."
+    },
+    "it": {
+      "prompt": "Risolvi: x + 15 = 42. Quanto vale x?",
+      "explanation": "x + 15 = 42 → x = 42 − 15 = 27.",
+      "correct_feedback": "Giusto! x = 27.",
+      "incorrect_feedback": "Sottrai 15 da entrambi i membri."
+    }
+  },
+  "gleichungen-l1-c2": {
+    "en": {
+      "prompt": "Solve: 4 · x = 56. What is x?",
+      "explanation": "4 · x = 56 → x = 56 : 4 = 14.",
+      "correct_feedback": "Correct! x = 14.",
+      "incorrect_feedback": "Divide both sides by 4."
+    },
+    "fr": {
+      "prompt": "Résous : 4 · x = 56. Que vaut x ?",
+      "explanation": "4 · x = 56 → x = 56 : 4 = 14.",
+      "correct_feedback": "Juste ! x = 14.",
+      "incorrect_feedback": "Divise les deux côtés par 4."
+    },
+    "it": {
+      "prompt": "Risolvi: 4 · x = 56. Quanto vale x?",
+      "explanation": "4 · x = 56 → x = 56 : 4 = 14.",
+      "correct_feedback": "Giusto! x = 14.",
+      "incorrect_feedback": "Dividi entrambi i membri per 4."
+    }
+  },
+  "gleichungen-l1-c3": {
+    "en": {
+      "prompt": "Which equation has the solution x = 9?",
+      "explanation": "3 · 9 = 27 is true. None of the other equations gives 9.",
+      "correct_feedback": "Exactly! 3·x = 27 has the solution x = 9.",
+      "incorrect_feedback": "Put x = 9 into each equation and check."
+    },
+    "fr": {
+      "prompt": "Quelle équation a pour solution x = 9 ?",
+      "explanation": "3 · 9 = 27 est juste. Aucune des autres équations ne donne 9.",
+      "correct_feedback": "Exact ! 3·x = 27 a pour solution x = 9.",
+      "incorrect_feedback": "Remplace x par 9 dans chaque équation et vérifie."
+    },
+    "it": {
+      "prompt": "Quale equazione ha come soluzione x = 9?",
+      "explanation": "3 · 9 = 27 è vero. Nessuna delle altre equazioni dà 9.",
+      "correct_feedback": "Esatto! 3·x = 27 ha come soluzione x = 9.",
+      "incorrect_feedback": "Sostituisci x = 9 in ogni equazione e verifica."
+    }
+  },
+  "gleichungen-l2-c1": {
+    "en": {
+      "prompt": "Solve: 2·x + 7 = 21. What is x?",
+      "explanation": "2·x + 7 = 21 → 2·x = 14 → x = 7.",
+      "correct_feedback": "Great! x = 7.",
+      "incorrect_feedback": "Step 1: −7. Step 2: :2."
+    },
+    "fr": {
+      "prompt": "Résous : 2·x + 7 = 21. Que vaut x ?",
+      "explanation": "2·x + 7 = 21 → 2·x = 14 → x = 7.",
+      "correct_feedback": "Super ! x = 7.",
+      "incorrect_feedback": "Étape 1 : −7. Étape 2 : :2."
+    },
+    "it": {
+      "prompt": "Risolvi: 2·x + 7 = 21. Quanto vale x?",
+      "explanation": "2·x + 7 = 21 → 2·x = 14 → x = 7.",
+      "correct_feedback": "Ottimo! x = 7.",
+      "incorrect_feedback": "Passo 1: −7. Passo 2: :2."
+    }
+  },
+  "gleichungen-l2-c2": {
+    "en": {
+      "prompt": "Solve: 3·x − 5 = 16. What is x?",
+      "explanation": "3·x − 5 = 16 → 3·x = 21 → x = 7.",
+      "correct_feedback": "Correct! x = 7.",
+      "incorrect_feedback": "Step 1: +5. Step 2: :3."
+    },
+    "fr": {
+      "prompt": "Résous : 3·x − 5 = 16. Que vaut x ?",
+      "explanation": "3·x − 5 = 16 → 3·x = 21 → x = 7.",
+      "correct_feedback": "Juste ! x = 7.",
+      "incorrect_feedback": "Étape 1 : +5. Étape 2 : :3."
+    },
+    "it": {
+      "prompt": "Risolvi: 3·x − 5 = 16. Quanto vale x?",
+      "explanation": "3·x − 5 = 16 → 3·x = 21 → x = 7.",
+      "correct_feedback": "Giusto! x = 7.",
+      "incorrect_feedback": "Passo 1: +5. Passo 2: :3."
+    }
+  },
+  "gleichungen-l2-c3": {
+    "en": {
+      "prompt": "Which first step is right for solving 5·x + 12 = 47?",
+      "options": [
+        "Divide by 5",
+        "Subtract 12 from both sides",
+        "Add 47 to both sides",
+        "Multiply by 12"
+      ],
+      "explanation": "First step: 47 − 12 = 35, so 5·x = 35. Then :5 → x = 7.",
+      "correct_feedback": "Exactly! First −12, then :5.",
+      "incorrect_feedback": "First get rid of the term without x."
+    },
+    "fr": {
+      "prompt": "Quelle est la bonne première étape pour résoudre 5·x + 12 = 47 ?",
+      "options": [
+        "Diviser par 5",
+        "Soustraire 12 des deux côtés",
+        "Additionner 47 des deux côtés",
+        "Multiplier par 12"
+      ],
+      "explanation": "Première étape : 47 − 12 = 35, donc 5·x = 35. Puis :5 → x = 7.",
+      "correct_feedback": "Exact ! D’abord −12, puis :5.",
+      "incorrect_feedback": "Élimine d’abord le terme sans x."
+    },
+    "it": {
+      "prompt": "Qual è il primo passo giusto per risolvere 5·x + 12 = 47?",
+      "options": [
+        "Dividere per 5",
+        "Sottrarre 12 da entrambi i membri",
+        "Aggiungere 47 a entrambi i membri",
+        "Moltiplicare per 12"
+      ],
+      "explanation": "Primo passo: 47 − 12 = 35, quindi 5·x = 35. Poi :5 → x = 7.",
+      "correct_feedback": "Esatto! Prima −12, poi :5.",
+      "incorrect_feedback": "Elimina prima il termine senza x."
+    }
+  },
+  "gleichungen-l3-c1": {
+    "en": {
+      "prompt": "Tim has x francs. He spends 8 francs and has 17 francs left. Which equation describes this? Write only the equation with x, without solving it.",
+      "explanation": "x − 8 = 17 → x = 25. Tim had 25 francs.",
+      "correct_feedback": "Correct! x − 8 = 17.",
+      "incorrect_feedback": "Tim had x, spends 8 and has 17 left: x − 8 = 17."
+    },
+    "fr": {
+      "prompt": "Tim a x francs. Il dépense 8 francs et il lui en reste 17. Quelle équation décrit cette situation ? Écris seulement l’équation avec x, sans la résoudre.",
+      "explanation": "x − 8 = 17 → x = 25. Tim avait 25 francs.",
+      "correct_feedback": "Juste ! x − 8 = 17.",
+      "incorrect_feedback": "Tim avait x, il en dépense 8 et il lui en reste 17 : x − 8 = 17."
+    },
+    "it": {
+      "prompt": "Tim ha x franchi. Ne spende 8 e gliene restano 17. Quale equazione descrive la situazione? Scrivi solo l’equazione con x, senza risolverla.",
+      "explanation": "x − 8 = 17 → x = 25. Tim aveva 25 franchi.",
+      "correct_feedback": "Giusto! x − 8 = 17.",
+      "incorrect_feedback": "Tim aveva x, ne spende 8 e gliene restano 17: x − 8 = 17."
+    }
+  },
+  "gleichungen-l3-c2": {
+    "en": {
+      "prompt": "A number is tripled and then increased by 4. The result is 22. Set up an equation and solve it. What is the number x?",
+      "explanation": "3·x + 4 = 22 → 3·x = 18 → x = 6.",
+      "correct_feedback": "Great! x = 6.",
+      "incorrect_feedback": "Tripled = ×3, increased by 4 = +4, result 22 → 3x + 4 = 22."
+    },
+    "fr": {
+      "prompt": "On triple un nombre, puis on lui ajoute 4. Le résultat est 22. Pose une équation et résous-la. Quel est le nombre x ?",
+      "explanation": "3·x + 4 = 22 → 3·x = 18 → x = 6.",
+      "correct_feedback": "Super ! x = 6.",
+      "incorrect_feedback": "Tripler = ×3, ajouter 4 = +4, résultat 22 → 3x + 4 = 22."
+    },
+    "it": {
+      "prompt": "Un numero viene triplicato e poi aumentato di 4. Il risultato è 22. Imposta un’equazione e risolvila. Qual è il numero x?",
+      "explanation": "3·x + 4 = 22 → 3·x = 18 → x = 6.",
+      "correct_feedback": "Ottimo! x = 6.",
+      "incorrect_feedback": "Triplicato = ×3, aumentato di 4 = +4, risultato 22 → 3x + 4 = 22."
+    }
+  },
+  "gleichungen-l3-c3": {
+    "en": {
+      "prompt": "Which equation fits the problem “5 parcels of the same weight weigh 35 kg altogether”?",
+      "explanation": "5 · x = 35 → x = 7. Each parcel weighs 7 kg.",
+      "correct_feedback": "Correct! 5·x = 35.",
+      "incorrect_feedback": "5 parcels, each weighing x: 5 × x = 35."
+    },
+    "fr": {
+      "prompt": "Quelle équation correspond au problème « 5 colis de même poids pèsent 35 kg en tout » ?",
+      "explanation": "5 · x = 35 → x = 7. Chaque colis pèse 7 kg.",
+      "correct_feedback": "Juste ! 5·x = 35.",
+      "incorrect_feedback": "5 colis qui pèsent chacun x : 5 × x = 35."
+    },
+    "it": {
+      "prompt": "Quale equazione corrisponde al problema «5 pacchi dello stesso peso pesano in tutto 35 kg»?",
+      "explanation": "5 · x = 35 → x = 7. Ogni pacco pesa 7 kg.",
+      "correct_feedback": "Giusto! 5·x = 35.",
+      "incorrect_feedback": "5 pacchi, ognuno pesa x: 5 × x = 35."
+    }
+  },
+  "gleichungen-l4-c1": {
+    "en": {
+      "prompt": "(ZAP 2023) Solve: 6·(x − 3) = 30. What is x?",
+      "explanation": "6·(x − 3) = 30 → x − 3 = 5 → x = 8.",
+      "correct_feedback": "Correct! x = 8.",
+      "incorrect_feedback": "Step 1: :6 → x − 3 = 5. Step 2: +3 → x = 8."
+    },
+    "fr": {
+      "prompt": "(ZAP 2023) Résous : 6·(x − 3) = 30. Que vaut x ?",
+      "explanation": "6·(x − 3) = 30 → x − 3 = 5 → x = 8.",
+      "correct_feedback": "Juste ! x = 8.",
+      "incorrect_feedback": "Étape 1 : :6 → x − 3 = 5. Étape 2 : +3 → x = 8."
+    },
+    "it": {
+      "prompt": "(ZAP 2023) Risolvi: 6·(x − 3) = 30. Quanto vale x?",
+      "explanation": "6·(x − 3) = 30 → x − 3 = 5 → x = 8.",
+      "correct_feedback": "Giusto! x = 8.",
+      "incorrect_feedback": "Passo 1: :6 → x − 3 = 5. Passo 2: +3 → x = 8."
+    }
+  },
+  "gleichungen-l4-c2": {
+    "en": {
+      "prompt": "(ZAP) Lena is twice as old as her brother. Together their ages add up to 18. How old is Lena?",
+      "accepted_answers": [
+        "12 years",
+        "12 years old"
+      ],
+      "explanation": "Brother = x, Lena = 2x. x + 2x = 18 → 3x = 18 → x = 6 → Lena is 12 years old.",
+      "correct_feedback": "Great! Lena is 12 years old.",
+      "incorrect_feedback": "Brother = x, Lena = 2x. Together: x + 2x = 18."
+    },
+    "fr": {
+      "prompt": "(ZAP) Lena a deux fois l’âge de son frère. La somme de leurs âges est 18. Quel âge a Lena ?",
+      "accepted_answers": [
+        "12 ans"
+      ],
+      "explanation": "Frère = x, Lena = 2x. x + 2x = 18 → 3x = 18 → x = 6 → Lena a 12 ans.",
+      "correct_feedback": "Super ! Lena a 12 ans.",
+      "incorrect_feedback": "Frère = x, Lena = 2x. Ensemble : x + 2x = 18."
+    },
+    "it": {
+      "prompt": "(ZAP) Lena ha il doppio dell’età di suo fratello. La somma delle loro età è 18. Quanti anni ha Lena?",
+      "accepted_answers": [
+        "12 anni"
+      ],
+      "explanation": "Fratello = x, Lena = 2x. x + 2x = 18 → 3x = 18 → x = 6 → Lena ha 12 anni.",
+      "correct_feedback": "Ottimo! Lena ha 12 anni.",
+      "incorrect_feedback": "Fratello = x, Lena = 2x. Insieme: x + 2x = 18."
+    }
+  },
+  "gleichungen-l4-c3": {
+    "en": {
+      "prompt": "(ZAP) A rectangle has a perimeter of 36 cm. Its length is 4 cm more than its width. How wide is the rectangle?",
+      "explanation": "Width = w, length = w + 4. 2(w + w + 4) = 36 → 4w + 8 = 36 → 4w = 28 → w = 7 cm.",
+      "correct_feedback": "Correct! The width is 7 cm.",
+      "incorrect_feedback": "Equation: 2·(width + length) = 36. Replace length with width + 4."
+    },
+    "fr": {
+      "prompt": "(ZAP) Un rectangle a un périmètre de 36 cm. Sa longueur mesure 4 cm de plus que sa largeur. Quelle est la largeur du rectangle ?",
+      "explanation": "Largeur = l, longueur = l + 4. 2(l + l + 4) = 36 → 4l + 8 = 36 → 4l = 28 → l = 7 cm.",
+      "correct_feedback": "Juste ! La largeur est de 7 cm.",
+      "incorrect_feedback": "Équation : 2·(largeur + longueur) = 36. Remplace la longueur par largeur + 4."
+    },
+    "it": {
+      "prompt": "(ZAP) Un rettangolo ha un perimetro di 36 cm. La lunghezza supera la larghezza di 4 cm. Quanto è largo il rettangolo?",
+      "explanation": "Larghezza = l, lunghezza = l + 4. 2(l + l + 4) = 36 → 4l + 8 = 36 → 4l = 28 → l = 7 cm.",
+      "correct_feedback": "Giusto! La larghezza è di 7 cm.",
+      "incorrect_feedback": "Equazione: 2·(larghezza + lunghezza) = 36. Sostituisci la lunghezza con larghezza + 4."
+    }
+  },
+  "gleichungen-l4-c4": {
+    "en": {
+      "prompt": "A tank holds 200 litres. Every minute, 8 litres flow in and 3 litres flow out. After how many minutes are there 235 litres in the tank?",
+      "explanation": "Net inflow = 5 L/min. 35 L are missing. 35/5 = 7 minutes.",
+      "correct_feedback": "Correct! 7 minutes.",
+      "incorrect_feedback": "Net inflow = 8 − 3 = 5 L/min. Then: (235 − 200) : 5."
+    },
+    "fr": {
+      "prompt": "Une citerne contient 200 litres. Chaque minute, 8 litres y entrent et 3 litres en sortent. Après combien de minutes la citerne contient-elle 235 litres ?",
+      "explanation": "Apport net = 5 L/min. Il manque 35 L. 35/5 = 7 minutes.",
+      "correct_feedback": "Juste ! 7 minutes.",
+      "incorrect_feedback": "Apport net = 8 − 3 = 5 L/min. Puis : (235 − 200) : 5."
+    },
+    "it": {
+      "prompt": "Una cisterna contiene 200 litri. Ogni minuto entrano 8 litri ed escono 3 litri. Dopo quanti minuti ci sono 235 litri nella cisterna?",
+      "explanation": "Afflusso netto = 5 L/min. Mancano 35 L. 35/5 = 7 minuti.",
+      "correct_feedback": "Giusto! 7 minuti.",
+      "incorrect_feedback": "Afflusso netto = 8 − 3 = 5 L/min. Poi: (235 − 200) : 5."
+    }
+  },
+  "geometrie-l1-c1": {
+    "en": {
+      "prompt": "A rectangle has sides a = 8 cm and b = 5 cm. Calculate its perimeter in cm.",
+      "explanation": "P = 2·(8 + 5) = 26 cm.",
+      "correct_feedback": "Correct! P = 26 cm.",
+      "incorrect_feedback": "Perimeter of a rectangle = 2 × (length + width)."
+    },
+    "fr": {
+      "prompt": "Un rectangle a pour côtés a = 8 cm et b = 5 cm. Calcule son périmètre en cm.",
+      "explanation": "P = 2·(8 + 5) = 26 cm.",
+      "correct_feedback": "Juste ! P = 26 cm.",
+      "incorrect_feedback": "Périmètre du rectangle = 2 × (longueur + largeur)."
+    },
+    "it": {
+      "prompt": "Un rettangolo ha i lati a = 8 cm e b = 5 cm. Calcola il perimetro in cm.",
+      "explanation": "P = 2·(8 + 5) = 26 cm.",
+      "correct_feedback": "Giusto! P = 26 cm.",
+      "incorrect_feedback": "Perimetro del rettangolo = 2 × (lunghezza + larghezza)."
+    }
+  },
+  "geometrie-l1-c2": {
+    "en": {
+      "prompt": "A rectangle is 12 cm long and 7 cm wide. Calculate its area in cm².",
+      "explanation": "A = 12 × 7 = 84 cm².",
+      "correct_feedback": "Correct! A = 84 cm².",
+      "incorrect_feedback": "Area of a rectangle = length × width."
+    },
+    "fr": {
+      "prompt": "Un rectangle mesure 12 cm de long et 7 cm de large. Calcule son aire en cm².",
+      "explanation": "A = 12 × 7 = 84 cm².",
+      "correct_feedback": "Juste ! A = 84 cm².",
+      "incorrect_feedback": "Aire du rectangle = longueur × largeur."
+    },
+    "it": {
+      "prompt": "Un rettangolo è lungo 12 cm e largo 7 cm. Calcola l’area in cm².",
+      "explanation": "A = 12 × 7 = 84 cm².",
+      "correct_feedback": "Giusto! A = 84 cm².",
+      "incorrect_feedback": "Area del rettangolo = lunghezza × larghezza."
+    }
+  },
+  "geometrie-l1-c3": {
+    "en": {
+      "prompt": "A right-angled triangle has base b = 10 cm and height h = 6 cm. Calculate its area in cm².",
+      "explanation": "A = b·h/2 = 10·6/2 = 30 cm².",
+      "correct_feedback": "Great! A = 30 cm².",
+      "incorrect_feedback": "Area of a triangle = (base × height) : 2."
+    },
+    "fr": {
+      "prompt": "Un triangle rectangle a une base b = 10 cm et une hauteur h = 6 cm. Calcule son aire en cm².",
+      "explanation": "A = b·h/2 = 10·6/2 = 30 cm².",
+      "correct_feedback": "Super ! A = 30 cm².",
+      "incorrect_feedback": "Aire du triangle = (base × hauteur) : 2."
+    },
+    "it": {
+      "prompt": "Un triangolo rettangolo ha base b = 10 cm e altezza h = 6 cm. Calcola l’area in cm².",
+      "explanation": "A = b·h/2 = 10·6/2 = 30 cm².",
+      "correct_feedback": "Ottimo! A = 30 cm².",
+      "incorrect_feedback": "Area del triangolo = (base × altezza) : 2."
+    }
+  },
+  "geometrie-l3-c1": {
+    "en": {
+      "prompt": "A cuboid is 6 cm long, 4 cm wide and 3 cm high. Calculate its volume in cm³.",
+      "explanation": "V = 6 × 4 × 3 = 72 cm³.",
+      "correct_feedback": "Correct! V = 72 cm³.",
+      "incorrect_feedback": "Volume of a cuboid = length × width × height."
+    },
+    "fr": {
+      "prompt": "Un pavé mesure 6 cm de long, 4 cm de large et 3 cm de haut. Calcule son volume en cm³.",
+      "explanation": "V = 6 × 4 × 3 = 72 cm³.",
+      "correct_feedback": "Juste ! V = 72 cm³.",
+      "incorrect_feedback": "Volume du pavé = longueur × largeur × hauteur."
+    },
+    "it": {
+      "prompt": "Un parallelepipedo è lungo 6 cm, largo 4 cm e alto 3 cm. Calcola il volume in cm³.",
+      "explanation": "V = 6 × 4 × 3 = 72 cm³.",
+      "correct_feedback": "Giusto! V = 72 cm³.",
+      "incorrect_feedback": "Volume del parallelepipedo = lunghezza × larghezza × altezza."
+    }
+  },
+  "geometrie-l3-c2": {
+    "en": {
+      "prompt": "A cube has an edge length of a = 5 cm. Calculate its volume in cm³.",
+      "explanation": "V = a³ = 5 × 5 × 5 = 125 cm³.",
+      "correct_feedback": "Great! V = 125 cm³.",
+      "incorrect_feedback": "Volume of a cube = a³ = a × a × a."
+    },
+    "fr": {
+      "prompt": "Un cube a une arête a = 5 cm. Calcule son volume en cm³.",
+      "explanation": "V = a³ = 5 × 5 × 5 = 125 cm³.",
+      "correct_feedback": "Super ! V = 125 cm³.",
+      "incorrect_feedback": "Volume du cube = a³ = a × a × a."
+    },
+    "it": {
+      "prompt": "Un cubo ha lo spigolo a = 5 cm. Calcola il volume in cm³.",
+      "explanation": "V = a³ = 5 × 5 × 5 = 125 cm³.",
+      "correct_feedback": "Ottimo! V = 125 cm³.",
+      "incorrect_feedback": "Volume del cubo = a³ = a × a × a."
+    }
+  },
+  "geometrie-l3-c3": {
+    "en": {
+      "prompt": "An aquarium is 60 cm long, 30 cm wide and 40 cm high. It is filled 3/4 full with water. How many litres of water are in it? (1 dm³ = 1 litre)",
+      "options": [
+        "54 litres",
+        "72 litres",
+        "36 litres",
+        "48 litres"
+      ],
+      "explanation": "V = 0.6·0.3·0.4 m³ or 6·3·4 dm³ = 72 dm³. 3/4 × 72 = 54 litres.",
+      "correct_feedback": "Correct! 54 litres.",
+      "incorrect_feedback": "Work out the volume in dm³ (1 dm = 10 cm), then take 3/4 of it."
+    },
+    "fr": {
+      "prompt": "Un aquarium mesure 60 cm de long, 30 cm de large et 40 cm de haut. Il est rempli d’eau aux 3/4. Combien de litres d’eau contient-il ? (1 dm³ = 1 litre)",
+      "options": [
+        "54 litres",
+        "72 litres",
+        "36 litres",
+        "48 litres"
+      ],
+      "explanation": "V = 0,6·0,3·0,4 m³ ou 6·3·4 dm³ = 72 dm³. 3/4 × 72 = 54 litres.",
+      "correct_feedback": "Juste ! 54 litres.",
+      "incorrect_feedback": "Calcule le volume en dm³ (1 dm = 10 cm), puis prends-en les 3/4."
+    },
+    "it": {
+      "prompt": "Un acquario è lungo 60 cm, largo 30 cm e alto 40 cm. È riempito d’acqua per 3/4. Quanti litri d’acqua contiene? (1 dm³ = 1 litro)",
+      "options": [
+        "54 litri",
+        "72 litri",
+        "36 litri",
+        "48 litri"
+      ],
+      "explanation": "V = 0,6·0,3·0,4 m³ oppure 6·3·4 dm³ = 72 dm³. 3/4 × 72 = 54 litri.",
+      "correct_feedback": "Giusto! 54 litri.",
+      "incorrect_feedback": "Calcola il volume in dm³ (1 dm = 10 cm), poi prendine i 3/4."
+    }
+  },
+  "geometrie-l5-c1": {
+    "en": {
+      "prompt": "A rectangular room is 4.5 m long and 3.6 m wide. How many square metres of carpet do you need to cover the whole floor?",
+      "explanation": "A = 4.5 × 3.6 = 16.2 m².",
+      "correct_feedback": "Correct! 16.2 m².",
+      "incorrect_feedback": "Area of a rectangle = length × width."
+    },
+    "fr": {
+      "prompt": "Une pièce rectangulaire mesure 4,5 m de long et 3,6 m de large. Combien de mètres carrés de moquette faut-il pour couvrir tout le sol ?",
+      "correct_answer": "16,2",
+      "explanation": "A = 4,5 × 3,6 = 16,2 m².",
+      "correct_feedback": "Juste ! 16,2 m².",
+      "incorrect_feedback": "Aire du rectangle = longueur × largeur."
+    },
+    "it": {
+      "prompt": "Una stanza rettangolare è lunga 4,5 m e larga 3,6 m. Quanti metri quadrati di moquette servono per coprire tutto il pavimento?",
+      "correct_answer": "16,2",
+      "explanation": "A = 4,5 × 3,6 = 16,2 m².",
+      "correct_feedback": "Giusto! 16,2 m².",
+      "incorrect_feedback": "Area del rettangolo = lunghezza × larghezza."
+    }
+  },
+  "geometrie-l5-c2": {
+    "en": {
+      "prompt": "A square has a perimeter of 48 cm. Calculate the area of the square in cm².",
+      "explanation": "P = 4a → a = 48/4 = 12 cm. A = 12² = 144 cm².",
+      "correct_feedback": "Correct! 144 cm².",
+      "incorrect_feedback": "First find the side from the perimeter: a = P/4 = 12. Then area = a²."
+    },
+    "fr": {
+      "prompt": "Un carré a un périmètre de 48 cm. Calcule l’aire du carré en cm².",
+      "explanation": "P = 4a → a = 48/4 = 12 cm. A = 12² = 144 cm².",
+      "correct_feedback": "Juste ! 144 cm².",
+      "incorrect_feedback": "Trouve d’abord le côté à partir du périmètre : a = P/4 = 12. Puis aire = a²."
+    },
+    "it": {
+      "prompt": "Un quadrato ha un perimetro di 48 cm. Calcola l’area del quadrato in cm².",
+      "explanation": "P = 4a → a = 48/4 = 12 cm. A = 12² = 144 cm².",
+      "correct_feedback": "Giusto! 144 cm².",
+      "incorrect_feedback": "Trova prima il lato dal perimetro: a = P/4 = 12. Poi area = a²."
+    }
+  },
+  "prozentrechnung-l1-c1": {
+    "en": {
+      "prompt": "Calculate 25% of 80.",
+      "explanation": "25% of 80 = 0.25 × 80 = 20.",
+      "correct_feedback": "Correct! 25% of 80 = 20.",
+      "incorrect_feedback": "25% = 1/4. Divide 80 by 4."
+    },
+    "fr": {
+      "prompt": "Calcule 25 % de 80.",
+      "explanation": "25 % de 80 = 0,25 × 80 = 20.",
+      "correct_feedback": "Juste ! 25 % de 80 = 20.",
+      "incorrect_feedback": "25 % = 1/4. Divise 80 par 4."
+    },
+    "it": {
+      "prompt": "Calcola il 25 % di 80.",
+      "explanation": "Il 25 % di 80 = 0,25 × 80 = 20.",
+      "correct_feedback": "Giusto! Il 25 % di 80 = 20.",
+      "incorrect_feedback": "25 % = 1/4. Dividi 80 per 4."
+    }
+  },
+  "prozentrechnung-l1-c2": {
+    "en": {
+      "prompt": "36 of 90 students take the bus. What percentage is that?",
+      "accepted_answers": [
+        "40 percent",
+        "40 per cent"
+      ],
+      "explanation": "36/90 × 100 = 40%.",
+      "correct_feedback": "Correct! 40%.",
+      "incorrect_feedback": "(36 : 90) × 100 = percentage."
+    },
+    "fr": {
+      "prompt": "36 élèves sur 90 prennent le bus. Quel pourcentage cela représente-t-il ?",
+      "accepted_answers": [
+        "40 %",
+        "40 pour cent"
+      ],
+      "explanation": "36/90 × 100 = 40 %.",
+      "correct_feedback": "Juste ! 40 %.",
+      "incorrect_feedback": "(36 : 90) × 100 = pourcentage."
+    },
+    "it": {
+      "prompt": "36 allievi su 90 prendono il bus. A quale percentuale corrisponde?",
+      "accepted_answers": [
+        "40 %",
+        "40 per cento"
+      ],
+      "explanation": "36/90 × 100 = 40 %.",
+      "correct_feedback": "Giusto! 40 %.",
+      "incorrect_feedback": "(36 : 90) × 100 = percentuale."
+    }
+  },
+  "prozentrechnung-l1-c3": {
+    "en": {
+      "prompt": "30% of a number is 45. What is the whole number (the base value)?",
+      "explanation": "45 / 0.3 = 150.",
+      "correct_feedback": "Great! The number is 150.",
+      "incorrect_feedback": "Base value = percentage value : percentage × 100 = 45 : 30 × 100."
+    },
+    "fr": {
+      "prompt": "30 % d’un nombre valent 45. Quel est ce nombre entier (la valeur de base) ?",
+      "explanation": "45 / 0,3 = 150.",
+      "correct_feedback": "Super ! Le nombre est 150.",
+      "incorrect_feedback": "Valeur de base = valeur du pourcentage : taux × 100 = 45 : 30 × 100."
+    },
+    "it": {
+      "prompt": "Il 30 % di un numero è 45. Qual è il numero intero (il valore di base)?",
+      "explanation": "45 / 0,3 = 150.",
+      "correct_feedback": "Ottimo! Il numero è 150.",
+      "incorrect_feedback": "Valore di base = valore percentuale : percentuale × 100 = 45 : 30 × 100."
+    }
+  },
+  "prozentrechnung-l2-c1": {
+    "en": {
+      "prompt": "A book costs CHF 40. There is a 15% discount. How much does the book cost after the discount?",
+      "accepted_answers": [
+        "34 francs"
+      ],
+      "explanation": "15% of 40 = 6. 40 − 6 = CHF 34.",
+      "correct_feedback": "Correct! CHF 34.",
+      "incorrect_feedback": "Discount = 15% × 40 = 6. New price = 40 − 6."
+    },
+    "fr": {
+      "prompt": "Un livre coûte CHF 40.–. Il y a un rabais de 15 %. Combien coûte le livre après le rabais ?",
+      "accepted_answers": [
+        "34 francs",
+        "34 fr."
+      ],
+      "explanation": "15 % de 40 = 6. 40 − 6 = CHF 34.–.",
+      "correct_feedback": "Juste ! CHF 34.–.",
+      "incorrect_feedback": "Rabais = 15 % × 40 = 6. Nouveau prix = 40 − 6."
+    },
+    "it": {
+      "prompt": "Un libro costa CHF 40.–. C’è uno sconto del 15 %. Quanto costa il libro dopo lo sconto?",
+      "accepted_answers": [
+        "34 franchi",
+        "34 fr."
+      ],
+      "explanation": "Il 15 % di 40 = 6. 40 − 6 = CHF 34.–.",
+      "correct_feedback": "Giusto! CHF 34.–.",
+      "incorrect_feedback": "Sconto = 15 % × 40 = 6. Nuovo prezzo = 40 − 6."
+    }
+  },
+  "prozentrechnung-l2-c2": {
+    "en": {
+      "prompt": "After a 20% discount, a T-shirt still costs CHF 32. What was the original price?",
+      "options": [
+        "CHF 40",
+        "CHF 38.40",
+        "CHF 42",
+        "CHF 38"
+      ],
+      "explanation": "80% of the original price = 32 → original price = 32 : 0.8 = CHF 40.",
+      "correct_feedback": "Exactly! Original price: CHF 40.",
+      "incorrect_feedback": "80% of the original price = 32. So the original price = 32 : 0.8."
+    },
+    "fr": {
+      "prompt": "Après un rabais de 20 %, un t-shirt coûte encore CHF 32.–. Quel était son prix de départ ?",
+      "explanation": "80 % du prix de départ = 32 → prix de départ = 32 : 0,8 = CHF 40.–.",
+      "correct_feedback": "Exact ! Prix de départ : CHF 40.–.",
+      "incorrect_feedback": "80 % du prix de départ = 32. Donc prix de départ = 32 : 0,8."
+    },
+    "it": {
+      "prompt": "Dopo uno sconto del 20 %, una maglietta costa ancora CHF 32.–. Qual era il prezzo iniziale?",
+      "explanation": "L’80 % del prezzo iniziale = 32 → prezzo iniziale = 32 : 0,8 = CHF 40.–.",
+      "correct_feedback": "Esatto! Prezzo iniziale: CHF 40.–.",
+      "incorrect_feedback": "L’80 % del prezzo iniziale = 32. Quindi prezzo iniziale = 32 : 0,8."
+    }
+  },
+  "prozentrechnung-l2-c3": {
+    "en": {
+      "prompt": "A jacket costs CHF 120. VAT is 8%. How much does the jacket cost including VAT?",
+      "accepted_answers": [
+        "129.60 francs"
+      ],
+      "explanation": "8% of 120 = 9.60. 120 + 9.60 = CHF 129.60.",
+      "correct_feedback": "Correct! CHF 129.60.",
+      "incorrect_feedback": "VAT = 8% × 120 = 9.60. Add it to the price."
+    },
+    "fr": {
+      "prompt": "Une veste coûte CHF 120.–. La TVA est de 8 %. Combien coûte la veste TVA comprise ?",
+      "accepted_answers": [
+        "129.60 francs",
+        "129.60 fr."
+      ],
+      "explanation": "8 % de 120 = 9.60. 120 + 9.60 = CHF 129.60.",
+      "correct_feedback": "Juste ! CHF 129.60.",
+      "incorrect_feedback": "TVA = 8 % × 120 = 9.60. Ajoute-la au prix."
+    },
+    "it": {
+      "prompt": "Una giacca costa CHF 120.–. L’IVA è dell’8 %. Quanto costa la giacca IVA inclusa?",
+      "accepted_answers": [
+        "129.60 franchi",
+        "129.60 fr."
+      ],
+      "explanation": "L’8 % di 120 = 9.60. 120 + 9.60 = CHF 129.60.",
+      "correct_feedback": "Giusto! CHF 129.60.",
+      "incorrect_feedback": "IVA = 8 % × 120 = 9.60. Aggiungila al prezzo."
+    }
+  },
+  "prozentrechnung-l3-c1": {
+    "en": {
+      "prompt": "You mix paint in the ratio blue : yellow = 3 : 2. You use 15 ml of blue. How much yellow do you need?",
+      "explanation": "15/3 × 2 = 10 ml of yellow.",
+      "correct_feedback": "Correct! 10 ml of yellow.",
+      "incorrect_feedback": "15 ml is 3 parts. One part = 15 : 3 = 5. Yellow = 2 parts = 10 ml."
+    },
+    "fr": {
+      "prompt": "Tu mélanges de la peinture dans le rapport bleu : jaune = 3 : 2. Tu utilises 15 ml de bleu. Combien de jaune te faut-il ?",
+      "explanation": "15/3 × 2 = 10 ml de jaune.",
+      "correct_feedback": "Juste ! 10 ml de jaune.",
+      "incorrect_feedback": "15 ml, ce sont 3 parts. Une part = 15 : 3 = 5. Jaune = 2 parts = 10 ml."
+    },
+    "it": {
+      "prompt": "Mescoli dei colori nel rapporto blu : giallo = 3 : 2. Usi 15 ml di blu. Quanto giallo ti serve?",
+      "explanation": "15/3 × 2 = 10 ml di giallo.",
+      "correct_feedback": "Giusto! 10 ml di giallo.",
+      "incorrect_feedback": "15 ml sono 3 parti. Una parte = 15 : 3 = 5. Giallo = 2 parti = 10 ml."
+    }
+  },
+  "prozentrechnung-l3-c2": {
+    "en": {
+      "prompt": "4 workers need 6 days for a job. How many days do 8 workers need? (Inverse proportion)",
+      "accepted_answers": [
+        "3 days"
+      ],
+      "explanation": "4 × 6 = 24 worker-days. 8 workers need 24 : 8 = 3 days.",
+      "correct_feedback": "Great! 3 days.",
+      "incorrect_feedback": "Total worker-days = 4 × 6 = 24. 8 workers: 24 : 8 = 3 days."
+    },
+    "fr": {
+      "prompt": "4 ouvriers mettent 6 jours pour faire un travail. Combien de jours faut-il à 8 ouvriers ? (Proportionnalité inverse)",
+      "accepted_answers": [
+        "3 jours"
+      ],
+      "explanation": "4 × 6 = 24 jours de travail. 8 ouvriers ont besoin de 24 : 8 = 3 jours.",
+      "correct_feedback": "Super ! 3 jours.",
+      "incorrect_feedback": "Total des jours de travail = 4 × 6 = 24. 8 ouvriers : 24 : 8 = 3 jours."
+    },
+    "it": {
+      "prompt": "4 operai impiegano 6 giorni per un lavoro. Quanti giorni impiegano 8 operai? (Proporzionalità inversa)",
+      "accepted_answers": [
+        "3 giorni"
+      ],
+      "explanation": "4 × 6 = 24 giornate di lavoro. 8 operai impiegano 24 : 8 = 3 giorni.",
+      "correct_feedback": "Ottimo! 3 giorni.",
+      "incorrect_feedback": "Giornate di lavoro in tutto = 4 × 6 = 24. 8 operai: 24 : 8 = 3 giorni."
+    }
+  },
+  "prozentrechnung-l3-c3": {
+    "en": {
+      "prompt": "Jonas cycles 12 km in 30 minutes. How far does he cycle in 45 minutes at the same speed?",
+      "explanation": "Speed = 12/30 km/min. In 45 min: 12/30 × 45 = 18 km.",
+      "correct_feedback": "Correct! 18 km.",
+      "incorrect_feedback": "Direct proportion: more time → more distance. Factor: 45/30."
+    },
+    "fr": {
+      "prompt": "Jonas parcourt 12 km à vélo en 30 minutes. Quelle distance parcourt-il en 45 minutes à la même vitesse ?",
+      "explanation": "Vitesse = 12/30 km/min. En 45 min : 12/30 × 45 = 18 km.",
+      "correct_feedback": "Juste ! 18 km.",
+      "incorrect_feedback": "Proportionnalité : plus de temps → plus de distance. Facteur : 45/30."
+    },
+    "it": {
+      "prompt": "Jonas percorre in bicicletta 12 km in 30 minuti. Quanta strada fa in 45 minuti alla stessa velocità?",
+      "explanation": "Velocità = 12/30 km/min. In 45 min: 12/30 × 45 = 18 km.",
+      "correct_feedback": "Giusto! 18 km.",
+      "incorrect_feedback": "Proporzionalità diretta: più tempo → più strada. Fattore: 45/30."
+    }
+  },
+  "prozentrechnung-l4-c1": {
+    "en": {
+      "prompt": "(ZAP 2024) 60% of a class are girls. There are 15 girls. How many students are in the class?",
+      "accepted_answers": [
+        "25 students",
+        "25 pupils",
+        "25 children"
+      ],
+      "explanation": "60% corresponds to 15. 100% = 15 : 60 × 100 = 25.",
+      "correct_feedback": "Correct! 25 students.",
+      "incorrect_feedback": "Base value = percentage value : percentage × 100 = 15 : 60 × 100."
+    },
+    "fr": {
+      "prompt": "(ZAP 2024) Dans une classe, 60 % des élèves sont des filles. Il y a 15 filles. Combien d’élèves compte la classe ?",
+      "accepted_answers": [
+        "25 élèves",
+        "25 enfants"
+      ],
+      "explanation": "60 % correspondent à 15. 100 % = 15 : 60 × 100 = 25.",
+      "correct_feedback": "Juste ! 25 élèves.",
+      "incorrect_feedback": "Valeur de base = valeur du pourcentage : taux × 100 = 15 : 60 × 100."
+    },
+    "it": {
+      "prompt": "(ZAP 2024) In una classe il 60 % sono ragazze. Le ragazze sono 15. Quanti allievi ha la classe?",
+      "accepted_answers": [
+        "25 allievi",
+        "25 alunni",
+        "25 bambini"
+      ],
+      "explanation": "Il 60 % corrisponde a 15. 100 % = 15 : 60 × 100 = 25.",
+      "correct_feedback": "Giusto! 25 allievi.",
+      "incorrect_feedback": "Valore di base = valore percentuale : percentuale × 100 = 15 : 60 × 100."
+    }
+  },
+  "prozentrechnung-l4-c2": {
+    "en": {
+      "prompt": "(ZAP) A bike costs CHF 450. The price is raised by 10% and then lowered by 10%. How much does the bike cost now?",
+      "options": [
+        "CHF 445.50",
+        "CHF 450",
+        "CHF 440",
+        "CHF 455"
+      ],
+      "explanation": "450 × 1.1 = 495. 495 × 0.9 = 445.50. The increase and the decrease do not cancel each other out.",
+      "correct_feedback": "Exactly! CHF 445.50.",
+      "incorrect_feedback": "+10% of 450 = 495. Then −10% of 495 (not of 450)!"
+    },
+    "fr": {
+      "prompt": "(ZAP) Un vélo coûte CHF 450.–. Son prix augmente de 10 %, puis baisse de 10 %. Combien coûte le vélo maintenant ?",
+      "explanation": "450 × 1,1 = 495. 495 × 0,9 = 445.50. La hausse et la baisse ne s’annulent pas.",
+      "correct_feedback": "Exact ! CHF 445.50.",
+      "incorrect_feedback": "+10 % de 450 = 495. Puis −10 % de 495 (et non de 450) !"
+    },
+    "it": {
+      "prompt": "(ZAP) Una bicicletta costa CHF 450.–. Il prezzo aumenta del 10 % e poi diminuisce del 10 %. Quanto costa ora la bicicletta?",
+      "explanation": "450 × 1,1 = 495. 495 × 0,9 = 445.50. L’aumento e la riduzione non si compensano.",
+      "correct_feedback": "Esatto! CHF 445.50.",
+      "incorrect_feedback": "+10 % di 450 = 495. Poi −10 % di 495 (non di 450)!"
+    }
+  },
+  "prozentrechnung-l4-c3": {
+    "en": {
+      "prompt": "(ZAP) Cement and sand are mixed in the ratio 1 : 4. A total of 30 kg of mix is needed. How many kg of cement are needed?",
+      "explanation": "Ratio 1 : 4 → 5 parts in total. Cement = 30/5 × 1 = 6 kg.",
+      "correct_feedback": "Correct! 6 kg of cement.",
+      "incorrect_feedback": "Total parts = 1 + 4 = 5. Cement = 30 : 5 × 1."
+    },
+    "fr": {
+      "prompt": "(ZAP) On mélange du ciment et du sable dans le rapport 1 : 4. Il faut 30 kg de mélange en tout. Combien de kg de ciment faut-il ?",
+      "explanation": "Rapport 1 : 4 → 5 parts en tout. Ciment = 30/5 × 1 = 6 kg.",
+      "correct_feedback": "Juste ! 6 kg de ciment.",
+      "incorrect_feedback": "Nombre de parts = 1 + 4 = 5. Ciment = 30 : 5 × 1."
+    },
+    "it": {
+      "prompt": "(ZAP) Cemento e sabbia vengono mescolati nel rapporto 1 : 4. Servono in tutto 30 kg di miscela. Quanti kg di cemento servono?",
+      "explanation": "Rapporto 1 : 4 → 5 parti in tutto. Cemento = 30/5 × 1 = 6 kg.",
+      "correct_feedback": "Giusto! 6 kg di cemento.",
+      "incorrect_feedback": "Parti in tutto = 1 + 4 = 5. Cemento = 30 : 5 × 1."
+    }
+  },
+  "prozentrechnung-l4-c4": {
+    "en": {
+      "prompt": "A box holds red and blue marbles in the ratio 2 : 3. There are 30 marbles in total. How many red marbles are there?",
+      "accepted_answers": [
+        "12 marbles",
+        "12 red marbles"
+      ],
+      "explanation": "30 : 5 × 2 = 12 red marbles.",
+      "correct_feedback": "Correct! 12 red marbles.",
+      "incorrect_feedback": "2 + 3 = 5 parts. One part = 30/5 = 6. Red = 2 × 6 = 12."
+    },
+    "fr": {
+      "prompt": "Une boîte contient des billes rouges et bleues dans le rapport 2 : 3. Il y a 30 billes en tout. Combien y a-t-il de billes rouges ?",
+      "accepted_answers": [
+        "12 billes",
+        "12 billes rouges"
+      ],
+      "explanation": "30 : 5 × 2 = 12 billes rouges.",
+      "correct_feedback": "Juste ! 12 billes rouges.",
+      "incorrect_feedback": "2 + 3 = 5 parts. Une part = 30/5 = 6. Rouges = 2 × 6 = 12."
+    },
+    "it": {
+      "prompt": "In una scatola ci sono biglie rosse e blu nel rapporto 2 : 3. In tutto le biglie sono 30. Quante sono le biglie rosse?",
+      "accepted_answers": [
+        "12 biglie",
+        "12 biglie rosse"
+      ],
+      "explanation": "30 : 5 × 2 = 12 biglie rosse.",
+      "correct_feedback": "Giusto! 12 biglie rosse.",
+      "incorrect_feedback": "2 + 3 = 5 parti. Una parte = 30/5 = 6. Rosse = 2 × 6 = 12."
+    }
+  },
+  "textaufgaben-l1-c1": {
+    "en": {
+      "prompt": "Nina buys 3 exercise books at CHF 2.40 each and 2 pens at CHF 1.80 each. How much does she pay altogether?",
+      "accepted_answers": [
+        "10.80 francs"
+      ],
+      "explanation": "3 × 2.40 + 2 × 1.80 = 7.20 + 3.60 = CHF 10.80.",
+      "correct_feedback": "Correct! CHF 10.80.",
+      "incorrect_feedback": "Work out each item first, then add them up."
+    },
+    "fr": {
+      "prompt": "Nina achète 3 cahiers à CHF 2.40 pièce et 2 stylos à CHF 1.80 pièce. Combien paie-t-elle en tout ?",
+      "accepted_answers": [
+        "10.80 francs",
+        "10.80 fr."
+      ],
+      "explanation": "3 × 2.40 + 2 × 1.80 = 7.20 + 3.60 = CHF 10.80.",
+      "correct_feedback": "Juste ! CHF 10.80.",
+      "incorrect_feedback": "Calcule d’abord chaque article, puis additionne."
+    },
+    "it": {
+      "prompt": "Nina compra 3 quaderni a CHF 2.40 l’uno e 2 penne a CHF 1.80 l’una. Quanto paga in tutto?",
+      "accepted_answers": [
+        "10.80 franchi",
+        "10.80 fr."
+      ],
+      "explanation": "3 × 2.40 + 2 × 1.80 = 7.20 + 3.60 = CHF 10.80.",
+      "correct_feedback": "Giusto! CHF 10.80.",
+      "incorrect_feedback": "Calcola prima ogni articolo, poi somma."
+    }
+  },
+  "textaufgaben-l1-c2": {
+    "en": {
+      "prompt": "Tobias has CHF 50. He spends 3/5 of it. How many francs does he have left?",
+      "accepted_answers": [
+        "20 francs"
+      ],
+      "explanation": "3/5 × 50 = 30 spent. 50 − 30 = CHF 20.",
+      "correct_feedback": "Correct! CHF 20.",
+      "incorrect_feedback": "3/5 of 50 = 30. 50 − 30 = 20."
+    },
+    "fr": {
+      "prompt": "Tobias a CHF 50.–. Il en dépense les 3/5. Combien de francs lui reste-t-il ?",
+      "accepted_answers": [
+        "20 francs",
+        "20 fr."
+      ],
+      "explanation": "3/5 × 50 = 30 dépensés. 50 − 30 = CHF 20.–.",
+      "correct_feedback": "Juste ! CHF 20.–.",
+      "incorrect_feedback": "3/5 de 50 = 30. 50 − 30 = 20."
+    },
+    "it": {
+      "prompt": "Tobias ha CHF 50.–. Ne spende i 3/5. Quanti franchi gli restano?",
+      "accepted_answers": [
+        "20 franchi",
+        "20 fr."
+      ],
+      "explanation": "3/5 × 50 = 30 spesi. 50 − 30 = CHF 20.–.",
+      "correct_feedback": "Giusto! CHF 20.–.",
+      "incorrect_feedback": "I 3/5 di 50 = 30. 50 − 30 = 20."
+    }
+  },
+  "textaufgaben-l1-c3": {
+    "en": {
+      "prompt": "6 bread rolls cost CHF 3.60. How much do 10 bread rolls cost?",
+      "explanation": "Price per roll = 3.60/6 = 0.60. 10 × 0.60 = CHF 6.00.",
+      "correct_feedback": "Correct! CHF 6.00.",
+      "incorrect_feedback": "First find the price of one roll, then multiply by 10."
+    },
+    "fr": {
+      "prompt": "6 petits pains coûtent CHF 3.60. Combien coûtent 10 petits pains ?",
+      "explanation": "Prix d’un petit pain = 3.60/6 = 0.60. 10 × 0.60 = CHF 6.00.",
+      "correct_feedback": "Juste ! CHF 6.00.",
+      "incorrect_feedback": "Cherche d’abord le prix d’un petit pain, puis multiplie par 10."
+    },
+    "it": {
+      "prompt": "6 panini costano CHF 3.60. Quanto costano 10 panini?",
+      "explanation": "Prezzo di un panino = 3.60/6 = 0.60. 10 × 0.60 = CHF 6.00.",
+      "correct_feedback": "Giusto! CHF 6.00.",
+      "incorrect_feedback": "Trova prima il prezzo di un panino, poi moltiplica per 10."
+    }
+  },
+  "textaufgaben-l1-c4": {
+    "en": {
+      "prompt": "5 oranges cost the same as 3 apples. 1 apple costs CHF 0.90. How much do 10 oranges cost?",
+      "explanation": "5 oranges = 3 × 0.90 = 2.70. 1 orange = 0.54. 10 oranges = CHF 5.40.",
+      "correct_feedback": "Correct! CHF 5.40.",
+      "incorrect_feedback": "3 apples at 0.90 = CHF 2.70 for 5 oranges. 1 orange = 0.54."
+    },
+    "fr": {
+      "prompt": "5 oranges coûtent autant que 3 pommes. 1 pomme coûte CHF 0.90. Combien coûtent 10 oranges ?",
+      "explanation": "5 oranges = 3 × 0.90 = 2.70. 1 orange = 0.54. 10 oranges = CHF 5.40.",
+      "correct_feedback": "Juste ! CHF 5.40.",
+      "incorrect_feedback": "3 pommes à 0.90 = CHF 2.70 pour 5 oranges. 1 orange = 0.54."
+    },
+    "it": {
+      "prompt": "5 arance costano quanto 3 mele. 1 mela costa CHF 0.90. Quanto costano 10 arance?",
+      "explanation": "5 arance = 3 × 0.90 = 2.70. 1 arancia = 0.54. 10 arance = CHF 5.40.",
+      "correct_feedback": "Giusto! CHF 5.40.",
+      "incorrect_feedback": "3 mele a 0.90 = CHF 2.70 per 5 arance. 1 arancia = 0.54."
+    }
+  },
+  "textaufgaben-l2-c1": {
+    "en": {
+      "prompt": "A train travels 180 km in 2 hours. What is its speed in km/h?",
+      "explanation": "v = d/t = 180/2 = 90 km/h.",
+      "correct_feedback": "Correct! 90 km/h.",
+      "incorrect_feedback": "Speed = distance : time."
+    },
+    "fr": {
+      "prompt": "Un train parcourt 180 km en 2 heures. Quelle est sa vitesse en km/h ?",
+      "explanation": "v = d/t = 180/2 = 90 km/h.",
+      "correct_feedback": "Juste ! 90 km/h.",
+      "incorrect_feedback": "Vitesse = distance : temps."
+    },
+    "it": {
+      "prompt": "Un treno percorre 180 km in 2 ore. Qual è la sua velocità in km/h?",
+      "explanation": "v = s/t = 180/2 = 90 km/h.",
+      "correct_feedback": "Giusto! 90 km/h.",
+      "incorrect_feedback": "Velocità = distanza : tempo."
+    }
+  },
+  "textaufgaben-l2-c2": {
+    "en": {
+      "prompt": "A car travels at 75 km/h. How long does it take to cover 225 km? (Answer in hours)",
+      "accepted_answers": [
+        "3 hours"
+      ],
+      "explanation": "t = d/v = 225/75 = 3 h.",
+      "correct_feedback": "Correct! 3 hours.",
+      "incorrect_feedback": "Time = distance : speed."
+    },
+    "fr": {
+      "prompt": "Une voiture roule à 75 km/h. Combien de temps lui faut-il pour parcourir 225 km ? (Réponse en heures)",
+      "accepted_answers": [
+        "3 heures"
+      ],
+      "explanation": "t = d/v = 225/75 = 3 h.",
+      "correct_feedback": "Juste ! 3 heures.",
+      "incorrect_feedback": "Temps = distance : vitesse."
+    },
+    "it": {
+      "prompt": "Un’auto viaggia a 75 km/h. Quanto tempo impiega per percorrere 225 km? (Risposta in ore)",
+      "accepted_answers": [
+        "3 ore"
+      ],
+      "explanation": "t = s/v = 225/75 = 3 h.",
+      "correct_feedback": "Giusto! 3 ore.",
+      "incorrect_feedback": "Tempo = distanza : velocità."
+    }
+  },
+  "textaufgaben-l2-c3": {
+    "en": {
+      "prompt": "Julia sets off at 8:30 and arrives at 11:15. How long was she on the way?",
+      "explanation": "11:15 − 8:30 = 2 h 45 min.",
+      "correct_feedback": "Correct! 2 hours 45 minutes.",
+      "incorrect_feedback": "Count on from 8:30 to 11:15: 8:30 → 9:30 → 10:30 → 11:15 = 2 h 45 min."
+    },
+    "fr": {
+      "prompt": "Julia part à 8 h 30 et arrive à 11 h 15. Combien de temps a duré son trajet ?",
+      "explanation": "11 h 15 − 8 h 30 = 2 h 45 min.",
+      "correct_feedback": "Juste ! 2 heures 45 minutes.",
+      "incorrect_feedback": "Compte de 8 h 30 à 11 h 15 : 8 h 30 → 9 h 30 → 10 h 30 → 11 h 15 = 2 h 45 min."
+    },
+    "it": {
+      "prompt": "Julia parte alle 8:30 e arriva alle 11:15. Quanto è durato il viaggio?",
+      "explanation": "11:15 − 8:30 = 2 h 45 min.",
+      "correct_feedback": "Giusto! 2 ore e 45 minuti.",
+      "incorrect_feedback": "Conta da 8:30 a 11:15: 8:30 → 9:30 → 10:30 → 11:15 = 2 h 45 min."
+    }
+  }
+}
