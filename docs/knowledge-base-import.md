@@ -149,7 +149,8 @@ All data files live outside the repository, e.g. in `.scratch/knowledge-base/`.
     (`scripts/stoa_admin_mcp.py`) on the operator's SSO session instead, with no admin
     token: `dry_run_curriculum_migration` → `apply_curriculum_migration` →
     `publish_curriculum_drafts` (dry run, then the real run), reading back with
-    `get_migration` and `get_lesson_state`, and `rollback_lesson` to undo one lesson.
+    `get_migration` and `get_lesson_state`, `rollback_lesson` to undo one lesson, and
+    `archive_lesson_version` to retire a draft a superseded import left behind (#727).
     It passes a manifest as `manifestPath`. Two confirmations go further than the
     script: an import naming a lesson that is live now (an `update` row) is refused
     unless `confirmUpdates` names exactly those lessons, and a publish replacing a live

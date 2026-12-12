@@ -1,4 +1,5 @@
-"""The curriculum operations an agent may run: read, import, publish, roll back (#426).
+"""The curriculum operations an agent may run: read, import, publish, roll back (#426),
+archive a version that is not live (#727).
 
 Each mirrors the console's curriculum desk by calling the same services -
 `curriculum_migration_service` for manifests and `curriculum_ops_service` for a
@@ -37,6 +38,7 @@ from stoa.db.repositories import curriculum_ops_repo
 from stoa.operator_calls import catalog
 from stoa.operator_calls.catalog import (
     ApplyCurriculumMigrationArguments,
+    ArchiveLessonVersionArguments,
     DryRunCurriculumMigrationArguments,
     GetLessonStateArguments,
     GetMigrationArguments,
@@ -787,4 +789,64 @@ def rollback_lesson(arguments: RollbackLessonArguments) -> Outcome:
     answer["status"] = outcome.get("status")
     answer["publishedVersionId"] = pointer_after.get("publishedVersionId")
     answer["manifestId"] = pointer_after.get("manifestId")
+    return Outcome(answer, "curriculum_lesson", public_id, evidence)
+
+
+# -- archive ----------------------------------------------------------------------------
+
+
+def archive_lesson_version(arguments: ArchiveLessonVersionArguments) -> Outcome:
+    public_id = arguments.publicLessonId.strip()
+    version_id = arguments.versionId.strip()
+    reason = arguments.reason.strip()
+    version = curriculum_ops_repo.get_version(public_id, version_id)
+    if not version:
+        raise OperatorCallRefused(
+            "version_not_found",
+            f"{public_id} has no version {version_id}.",
+            target_type="curriculum_lesson",
+            target_id=public_id,
+        )
+    live = _published_version_id(public_id)
+    if version_id == live:
+        raise OperatorCallRefused(
+            "live_version",
+            f"{version_id} is the live version of {public_id}; students see it. "
+            "Only a version that is not live can be archived here.",
+            target_type="curriculum_lesson",
+            target_id=public_id,
+        )
+    if version.get("state") == "archived":
+        raise OperatorCallRefused(
+            "already_archived",
+            f"{version_id} of {public_id} is already archived.",
+            target_type="curriculum_lesson",
+            target_id=public_id,
+        )
+    evidence = _evidence(f"{public_id} {version_id} -> archived; reason: {reason}")
+    answer: dict[str, Any] = {
+        "publicLessonId": public_id,
+        "versionId": version_id,
+        "state": curriculum_ops_service._effective_state(version, live),  # noqa: SLF001
+        "title": _title(version.get("lesson")),
+        "migrationId": version.get("migration_id"),
+        "createdAt": version.get("created_at"),
+        "liveVersionId": live,
+    }
+    if arguments.dryRun:
+        # The service refuses per lesson, not per version (#727).
+        blocking = curriculum_ops_repo.list_active_assignment_refs(public_id)
+        answer["wouldBeRefused"] = (
+            {
+                "code": "active_assignments_block_archive",
+                "message": f"{public_id} has {len(blocking)} active assignment(s).",
+            }
+            if blocking
+            else None
+        )
+        return Outcome(answer, "curriculum_lesson", public_id, evidence)
+    outcome = curriculum_ops_service.archive(
+        public_id, version_id, OPERATOR_USER, reason=f"{reason} (agent)"
+    )
+    answer["status"] = outcome.get("state")
     return Outcome(answer, "curriculum_lesson", public_id, evidence)
