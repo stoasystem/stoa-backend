@@ -818,3 +818,37 @@ def test_a_root_typed_without_a_root_key_counts(submitted: str, key: str) -> Non
 )
 def test_a_root_of_another_form_or_value_stays_wrong(submitted: str, key: str) -> None:
     assert not answer_judging.judge(submitted, key)
+
+
+# Round 21: kb-p-h160-q3 keys 400 and rejected "+400" ("Zunahme positiv").
+@pytest.mark.parametrize(
+    ("submitted", "key"),
+    [
+        ("+400", "400"),
+        ("+ 400", "400"),
+        ("+400 J", "400 J"),
+        ("+0.5", "0.5"),
+        ("+.5", "0.5"),
+        ("x = +4", "x=4"),
+        ("(+2, +3)", "(2, 3)"),
+        ("+2; -3", "2; -3"),
+        ("+3", "+3"),
+    ],
+)
+def test_a_plus_sign_before_a_positive_number_counts(submitted: str, key: str) -> None:
+    assert answer_judging.judge(submitted, key)
+
+
+@pytest.mark.parametrize(
+    ("submitted", "key"),
+    [
+        ("3", "+3"),
+        ("+400", "-400"),
+        ("-400", "400"),
+        ("2+3", "23"),
+        ("x+4", "x4"),
+        ("+x", "x"),
+    ],
+)
+def test_the_plus_sign_changes_nothing_else(submitted: str, key: str) -> None:
+    assert not answer_judging.judge(submitted, key)

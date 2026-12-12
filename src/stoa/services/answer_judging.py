@@ -13,6 +13,8 @@ differences in how a value is *written*, never in what it is:
   digits and no other number or fraction bar sits next to it, so `1 2`, `10 00`
   and the mixed number `4 125/1000` stay several numbers;
 - the Unicode minus and a trailing full stop;
+- (one way) a plus sign written before a positive number: `+400` counts for the
+  key `400`, but a key written `+3` still wants its sign;
 - how a square root is typed: `3*sqrt(3)`, `3 sqrt 3` and `3√(3)` are `3√3`
   (`√27` stays a different writing of the value, the author's call);
 - `ß`, which Swiss German writes `ss` (`Fußball` is `Fussball`), so an exercise
@@ -323,6 +325,11 @@ def _without_article(answer: str) -> str | None:
     return None if match is None else match.group(1)
 
 
+# A plus sign that is a number's sign, not an addition: at the start, or after an
+# opening bracket, `=`, `;`, `,` or `|` (`+400`, `(+2,+3)`, `x=+4`).
+_UNARY_PLUS = re.compile(r"(?:^|(?<=[(=;,|]))\+(?=\d|\.\d)")
+
+
 def judge(submitted: Any, correct_answer: Any, accepted_answers: Iterable[Any] = ()) -> bool:
     """Compare a submission with the key and every listed alternative.
 
@@ -343,6 +350,9 @@ def judge(submitted: Any, correct_answer: Any, accepted_answers: Iterable[Any] =
         return True
     if not isinstance(submitted, str):
         return False
+    unsigned = _UNARY_PLUS.sub("", answer)
+    if unsigned != answer and _comma_list(unsigned) in {_comma_list(key) for key in keys}:
+        return True
     word = _number_word(answer)
     if any(form in keys for form in ([word] if word else []) + _in_degrees(answer)):
         return True
