@@ -786,3 +786,35 @@ def test_round_eight_writings_count(submitted: str, key: str) -> None:
 def test_s_is_still_not_ss() -> None:
     assert not answer_judging.judge("Fusball", "Fussball")
     assert not answer_judging.judge("Fusball", "Fußball")
+
+
+# Round 20: kb-m-266-q5 keys "3√(3)" and rejected "3*sqrt(3)" and "3sqrt3".
+@pytest.mark.parametrize(
+    ("submitted", "key"),
+    [
+        ("3*sqrt(3)", "3√(3)"),
+        ("3sqrt3", "3√(3)"),
+        ("3 sqrt 3", "3√(3)"),
+        ("3 √ 3", "3√(3)"),
+        ("3·√3", "3√(3)"),
+        ("√(27)", "√27"),
+        ("sqrt(27)", "√27"),
+        ("SQRT(x+1)", "√(x+1)"),
+        ("cos θ = sqrt(3)/2", "cosθ=√3/2"),
+    ],
+)
+def test_a_root_typed_without_a_root_key_counts(submitted: str, key: str) -> None:
+    assert answer_judging.judge(submitted, key)
+
+
+@pytest.mark.parametrize(
+    ("submitted", "key"),
+    [
+        ("sqrt(27)", "3√(3)"),
+        ("√3", "3√3"),
+        ("√(x+1)", "√x+1"),
+        ("3√2", "3√3"),
+    ],
+)
+def test_a_root_of_another_form_or_value_stays_wrong(submitted: str, key: str) -> None:
+    assert not answer_judging.judge(submitted, key)

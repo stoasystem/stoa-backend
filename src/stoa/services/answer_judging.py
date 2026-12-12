@@ -13,6 +13,8 @@ differences in how a value is *written*, never in what it is:
   digits and no other number or fraction bar sits next to it, so `1 2`, `10 00`
   and the mixed number `4 125/1000` stay several numbers;
 - the Unicode minus and a trailing full stop;
+- how a square root is typed: `3*sqrt(3)`, `3 sqrt 3` and `3√(3)` are `3√3`
+  (`√27` stays a different writing of the value, the author's call);
 - `ß`, which Swiss German writes `ss` (`Fußball` is `Fussball`), so an exercise
   can no longer tell the two apart;
 - the times signs `×`, `*` and `·`, and how a power is written: `3×10⁻²⁹`,
@@ -106,6 +108,13 @@ _SUPERSCRIPT_DIGITS = str.maketrans("⁰¹²³⁴⁵⁶⁷⁸⁹⁻⁺", "012345
 _UNIT = r"(?<![^\W\d_])(?:[kcdmµμ]?m|s)"
 _SUPERSCRIPT_ON_UNIT = re.compile(rf"({_UNIT})\s*([²³])")
 _SUPERSCRIPT_POWER = re.compile(r"(?<=[\w)])\s*([⁰¹²³⁴⁵⁶⁷⁸⁹⁻⁺]+)")
+# A root typed without a √ key (`sqrt(3)`, `sqrt 3`), a root sign with spaces, a
+# bracket around a single number or letter under it (`√(3)` is `√3`), and a times
+# sign before it (`3*√3` is `3√3`).
+_SQRT_WORD = re.compile(r"sqrt ?(?=[(\d\w])")
+_ROOT_SPACING = re.compile(r"\s*√\s*")
+_ROOT_OF_ONE = re.compile(r"√\((\d+(?:\.\d+)?|[^\W\d_])\)")
+_TIMES_ROOT = re.compile(r"(?<=[\w)])·(?=√)")
 _POWER_OF_UNIT = re.compile(rf"({_UNIT})\^([23])(?!\d)")
 _BRACKETED_EXPONENT = re.compile(r"\^\((-?\d+)\)")
 # `3 x 10^-29`: an x between a number and a power of ten is the times sign.
@@ -164,6 +173,8 @@ def normalize_answer(value: object) -> str:
     text = _BRACKETED_EXPONENT.sub(r"^\1", text)
     text = _TIMES_X.sub(r"\1·", text)
     text = _POWER_OF_UNIT.sub(r"\1\2", text)
+    text = _ROOT_SPACING.sub("√", _SQRT_WORD.sub("√", text))
+    text = _TIMES_ROOT.sub("", _ROOT_OF_ONE.sub(r"√\1", text))
     text = _DIGIT_THEN_LETTER.sub(r"\1 \2", text)
     return text.rstrip(".").strip()
 
