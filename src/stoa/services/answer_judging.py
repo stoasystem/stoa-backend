@@ -43,8 +43,15 @@ A key that is a bare number (`35.5`, `50`) also takes that number with a
 trailing degree sign or degree word (`35.5°`, `50 Grad`, `50 degrees`, `50
 degrés`, `50 gradi`): angles are keyed as the bare number, and several exercises
 listed the degree forms by hand (stoa-backend#741). A key with anything else
-around its number (`x = 50`, `50°c`) takes nothing more. Superscripts already
+around its number (`x = 50`, `50°c`) takes nothing more beyond this: a key
+written in degrees (`90°`) takes the degree words too (`90 Grad`). Superscripts already
 fold by NFKC, so `27 cm3` is `27 cm³` both ways.
+
+In an answer of the form `name = value` (one `=`, no list, a name of letters,
+digits and `_`), spaces in the name next to a letter and the `_` of an index are
+only how it is typed: `tan A = 3/4` is `tanA=3/4`, `S5=11` is `S_5=11`, both
+ways. The value is compared as before. A list of solutions (`x1=-1/2; x2=3`)
+still has to come in the key's order and number form.
 
 It does not make different values equal. `4/6` is not `2/3`: several exercises ask
 for the reduced fraction, so which equivalent forms count is the author's call,
@@ -189,18 +196,34 @@ def _number_word(answer: str) -> str | None:
 _DEGREES = re.compile(r"(-?\d+(?:\.\d+)?) ?(?:°|grad|grado|gradi|degrees?|degrés?)")
 
 
-def _without_degrees(answer: str) -> str | None:
-    """The number of a normalized answer that is a number in degrees, else `None`."""
+def _in_degrees(answer: str) -> list[str]:
+    """A normalized answer that is a number in degrees, written bare and with `°`."""
     match = _DEGREES.fullmatch(answer)
-    return None if match is None else match.group(1)
+    return [] if match is None else [match.group(1), f"{match.group(1)}°"]
+
+
+# `name = value`: one `=`, no list, and a name that starts with a letter and holds
+# only letters, digits, `_` and spaces (`tan a`, `s_5`), not an expression (`2x+3`).
+_LABELLED = re.compile(r"([^\W\d_][\w ]*)=([^=;]*)")
+# In a name, a space touching a letter and every `_` are only how it is typed.
+_NAME_SPELLING = re.compile(r" (?=[^\W\d_])|(?<=[^\W\d_]) |_")
+
+
+def _labelled(answer: str) -> str | None:
+    """A `name=value` answer with its name written one way (`tana=3/4`), else `None`."""
+    match = _LABELLED.fullmatch(answer)
+    if match is None:
+        return None
+    return f"{_NAME_SPELLING.sub('', match.group(1))}={match.group(2)}"
 
 
 def judge(submitted: Any, correct_answer: Any, accepted_answers: Iterable[Any] = ()) -> bool:
     """Compare a submission with the key and every listed alternative.
 
     A submission that is one number word is also compared as its digits, and
-    one that is a number in degrees as the bare number, so each matches a key
-    that is that bare number (see the module docstring).
+    one that is a number in degrees as the bare number and with `°`, so each
+    matches a key written that way. A `name=value` answer is compared with
+    the name's spaces and `_` left out on both sides (see the module docstring).
     """
     answer = _normalized(submitted)
     if not answer:
@@ -210,10 +233,11 @@ def judge(submitted: Any, correct_answer: Any, accepted_answers: Iterable[Any] =
         return True
     if not isinstance(submitted, str):
         return False
-    return any(
-        bare is not None and bare in keys
-        for bare in (_number_word(answer), _without_degrees(answer))
-    )
+    word = _number_word(answer)
+    if any(form in keys for form in ([word] if word else []) + _in_degrees(answer)):
+        return True
+    labelled = _labelled(answer)
+    return labelled is not None and labelled in {_labelled(key) for key in keys}
 
 
 def accepted_answers(challenge: Mapping[str, Any]) -> list[str]:

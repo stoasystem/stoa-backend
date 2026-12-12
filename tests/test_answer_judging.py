@@ -530,3 +530,45 @@ def test_a_degree_key_still_takes_the_same_degrees_written_differently() -> None
 )
 def test_a_superscript_and_the_plain_digit_are_the_same_answer(submitted: str, key: str) -> None:
     assert answer_judging.judge(submitted, key)
+
+
+# Round 3 of the spot check (#741): kb-m-254-q1 lists "90°" and rejected "90 Grad".
+@pytest.mark.parametrize("submitted", ["90 Grad", "90 degrees", "90 degrés", "90 gradi", "90 °"])
+def test_a_key_in_degrees_takes_the_degree_words(submitted: str) -> None:
+    assert answer_judging.judge(submitted, "45", ["90°"])
+    assert not answer_judging.judge(submitted, "90°c")
+
+
+# kb-m-276-q2 keys "tanA=3/4"; kb-m-h210-q3 lists "S_5=11", kb-m-h199-q3 both
+# "a3=7" and "a_3=7" by hand.
+@pytest.mark.parametrize(
+    ("submitted", "key"),
+    [
+        ("tan A = 3/4", "tanA=3/4"),
+        ("tanA=3/4", "tan A = 3/4"),
+        ("S5=11", "S_5=11"),
+        ("S_5 = 11", "S5=11"),
+        ("a 3=7", "a_3=7"),
+        ("sin alpha = 0.5", "sinalpha=0,5"),
+    ],
+)
+def test_the_name_of_a_labelled_answer_is_written_either_way(submitted: str, key: str) -> None:
+    assert answer_judging.judge(submitted, key)
+
+
+@pytest.mark.parametrize(
+    ("submitted", "key"),
+    [
+        ("tan A = 4/3", "tanA=3/4"),
+        ("S6=11", "S_5=11"),
+        ("tan B = 3/4", "tanA=3/4"),
+        ("x = 4 11/12", "x=411/12"),
+        ("1 2x=5", "12x=5"),
+        ("2x + 3 = 7", "2x+37=7"),
+        ("x1=-1/2; x2=3", "x2=3; x1=-1/2"),
+        ("x=-0.5; x=3", "x=-1/2; x=3"),
+        ("tanA=3/4", "tan a = 3/4 = 0.75"),
+    ],
+)
+def test_labelled_answers_keep_their_values_and_lists_their_order(submitted: str, key: str) -> None:
+    assert not answer_judging.judge(submitted, key)
