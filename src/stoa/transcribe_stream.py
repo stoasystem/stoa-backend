@@ -12,11 +12,14 @@ developer preview. What one recording needs is small, so it is spoken here:
 3. The service's messages back: `TranscriptEvent`s, partial and final, until it
    closes the stream, or one exception message (`BadRequestException`, ...).
 
-`Client.start_stream_transcription` does all three and gives back each
-result's last version, in the shape of the service's `TranscriptEvent` JSON:
-the final one where the service sent it, else the last partial one. A stream
-that ends without a pause after the last words closes with that segment still
-partial (measured 2026-12-12), and it is the whole of what was said. A provider error
+`Client.start_stream_transcription` does all three and gives back the results
+that stand at the end, in time order, in the shape of the service's
+`TranscriptEvent` JSON (`settle`). A result is replaced by any later one whose
+time span overlaps it, partial or final: while it tells the language apart the
+service sends the same words again under a new `ResultId`, so keeping results
+by id repeated the opening of short clips (measured 2026-12-12, #478's probe).
+A stream that ends without a pause after the last words closes with that
+segment still partial, and it is the whole of what was said, so it is kept. A provider error
 is raised as botocore's `ClientError`, with the service's exception type as its
 code, so callers handle it the way they handle any other AWS error. A
 connection that fails or a stream that runs past `read_timeout` is a
@@ -231,8 +234,7 @@ class Client:
         self, connection: Any, deadline: float, endpoint: str, request_id: str
     ) -> list[dict[str, Any]]:
         buffer = EventStreamBuffer()
-        # Each result's latest version, by `ResultId`, in the order they began.
-        results: dict[str, dict[str, Any]] = {}
+        results: list[dict[str, Any]] = []
         while True:
             remaining = deadline - self._clock()
             if remaining <= 0:
@@ -243,7 +245,7 @@ class Client:
                 raise ReadTimeoutError(endpoint_url=endpoint) from None
             except ConnectionClosedOK:
                 # The service closes the stream once the last result is sent.
-                return list(results.values())
+                return results
             except ConnectionClosed:
                 raise EndpointConnectionError(endpoint_url=endpoint) from None
             if isinstance(frame, str):
@@ -258,9 +260,33 @@ class Client:
                     continue
                 payload = json.loads(message.payload or b"{}")
                 for result in payload.get("Transcript", {}).get("Results", []) or []:
-                    if not isinstance(result, dict):
-                        continue
-                    key = str(result.get("ResultId") or len(results))
-                    if not results.get(key, {}).get("IsPartial", True):
-                        continue  # a final result is not revised
-                    results[key] = result
+                    if isinstance(result, dict):
+                        results = settle(results, result)
+
+
+def _span(result: dict[str, Any]) -> tuple[float, float] | None:
+    try:
+        return float(result["StartTime"]), float(result["EndTime"])
+    except (KeyError, TypeError, ValueError):
+        return None
+
+
+def settle(results: list[dict[str, Any]], new: dict[str, Any]) -> list[dict[str, Any]]:
+    """`results` with `new` in its place: every earlier result it overlaps in time goes.
+
+    Without times, a result with the same `ResultId` is the one replaced.
+    """
+    span = _span(new)
+
+    def replaced(old: dict[str, Any]) -> bool:
+        if old.get("ResultId") is not None and old.get("ResultId") == new.get("ResultId"):
+            return True
+        other = _span(old)
+        if span is None or other is None:
+            return False
+        return other[0] < span[1] and span[0] < other[1] or other[0] >= span[0]
+
+    kept = [old for old in results if not replaced(old)]
+    kept.append(new)
+    kept.sort(key=lambda result: (_span(result) or (float("inf"), 0.0))[0])
+    return kept

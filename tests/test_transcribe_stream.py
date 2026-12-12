@@ -82,8 +82,12 @@ def exception_event(kind: str) -> bytes:
     )
 
 
-def _result(text: str, *, partial: bool, result_id: str = "r") -> dict[str, Any]:
+def _result(
+    text: str, *, partial: bool, result_id: str = "r", span: tuple[float, float] | None = None
+) -> dict[str, Any]:
+    timed = {"StartTime": span[0], "EndTime": span[1]} if span else {}
     return {
+        **timed,
         "ResultId": result_id,
         "IsPartial": partial,
         "LanguageCode": "fr-FR",
@@ -228,14 +232,45 @@ def test_a_stream_that_ends_on_a_partial_result_keeps_its_last_version() -> None
     ]
 
 
-def test_a_final_result_is_not_revised() -> None:
+def test_words_sent_again_under_a_new_id_replace_what_they_overlap() -> None:
+    """#478's probe, 2026-12-12: the opening came back three times on a 4-second clip."""
     connection = FakeConnection(
-        transcript_event(_result("drei mal vier", partial=False, result_id="a")),
-        transcript_event(_result("drei mal", partial=True, result_id="a")),
+        transcript_event(
+            _result("Ich verstehe die Bruchrechnung nicht.", partial=False, result_id="a", span=(0.1, 2.0))
+        ),
+        transcript_event(
+            _result("Ich verstehe die Bruchrechnung nicht. Wie kür", partial=True, result_id="b", span=(0.1, 2.9))
+        ),
+        transcript_event(
+            _result(
+                "Ich verstehe die Bruchrechnung nicht. Wie kürze ich einen Bruch?",
+                partial=False,
+                result_id="c",
+                span=(0.1, 4.0),
+            )
+        ),
     )
     response = _client(connection).start_stream_transcription(**REQUEST)
 
-    assert [r["Alternatives"][0]["Transcript"] for r in response["Results"]] == ["drei mal vier"]
+    assert [r["Alternatives"][0]["Transcript"] for r in response["Results"]] == [
+        "Ich verstehe die Bruchrechnung nicht. Wie kürze ich einen Bruch?"
+    ]
+
+
+def test_results_that_follow_each_other_in_time_are_all_kept_in_order() -> None:
+    connection = FakeConnection(
+        transcript_event(_result("Erster Satz.", partial=False, result_id="a", span=(0.0, 2.0))),
+        transcript_event(_result("Zweiter", partial=True, result_id="b", span=(2.5, 3.0))),
+        transcript_event(_result("Zweiter Satz.", partial=False, result_id="b", span=(2.5, 4.0))),
+        transcript_event(_result("Dritter", partial=True, result_id="c", span=(4.5, 5.0))),
+    )
+    response = _client(connection).start_stream_transcription(**REQUEST)
+
+    assert [r["Alternatives"][0]["Transcript"] for r in response["Results"]] == [
+        "Erster Satz.",
+        "Zweiter Satz.",
+        "Dritter",
+    ]
 
 
 def test_two_messages_in_one_frame_and_one_message_over_two_are_both_read() -> None:
