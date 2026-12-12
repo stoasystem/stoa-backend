@@ -696,3 +696,46 @@ def test_the_old_folded_reading_of_a_superscript_still_counts() -> None:
 )
 def test_round_six_leaves_other_values_wrong(submitted: str, key: str) -> None:
     assert not answer_judging.judge(submitted, key)
+
+
+# Round 7 (#741): kb-m-026-q1 keys "3ab"; kb-d-woerter-wortbausteine-3-q5 lists
+# "die Erklärung" and "Erklärung" and rejected "eine Erklärung".
+@pytest.mark.parametrize(
+    ("submitted", "key", "listed"),
+    [
+        ("3 a b", "3ab", []),
+        ("3a b", "3ab", []),
+        ("-2 x y", "-2xy", []),
+        ("0.5 a b", "0.5ab", []),
+        ("eine Erklärung", "die Erklärung", ["Erklärung"]),
+        ("die Erklärung", "Erklärung", []),
+        ("ein Minimalpaar", "Minimalpaar", []),
+        ("the answer", "answer", []),
+        ("an apple", "apple", []),
+        ("l'eau", "eau", []),
+        ("la maison", "maison", []),
+        ("una casa", "casa", []),
+        ("gli amici", "amici", []),
+    ],
+)
+def test_round_seven_writings_count(submitted: str, key: str, listed: list[str]) -> None:
+    assert answer_judging.judge(submitted, key, listed)
+
+
+@pytest.mark.parametrize(
+    ("submitted", "key"),
+    [
+        ("3 a c", "3ab"),
+        ("3 b a", "3ab"),
+        ("3(a·b)", "3ab"),
+        ("3 ab", "3a+b"),
+        ("der Erklärung", "die Erklärung"),
+        ("die", "Erklärung"),
+        ("die Erklärung", "Erklärungen"),
+        ("a x", "x"),
+        ("ein 4", "4"),
+        ("Erklärung", "die Erklärung"),
+    ],
+)
+def test_round_seven_leaves_other_answers_wrong(submitted: str, key: str) -> None:
+    assert not answer_judging.judge(submitted, key)

@@ -64,6 +64,13 @@ Against a key that separates values with commas (`(4, 3)`, `-1, 2, 12`) a comma
 between two digits of the answer separates values too: `(4,3)` is that point
 and `-1,2,12` that list. Anywhere else `2,5` is still the decimal 2.5.
 
+An answer that starts with an article (`eine Erklärung`, `the answer`, `l'eau`)
+also counts when the same words without the article are listed: the author who
+lists the bare noun does not ask for its article. A key that keeps the article
+(`die Erklärung` alone) still wants that article: `der Erklärung` stays wrong. A
+term of a number and letters is compared without spaces (`3 a b` is `3ab`);
+`3(a*b)` and `3·a·b` are other writings the author lists.
+
 It does not make different values equal. `4/6` is not `2/3`: several exercises ask
 for the reduced fraction, so which equivalent forms count is the author's call,
 written down as `accepted_answers` (a mixed number, a decimal, a value with its
@@ -279,6 +286,28 @@ def _as_comma_list(submitted: str, *, powers: bool) -> str:
     )
 
 
+# One algebraic term: a number and its letters, however spaced (`3 a b`, `3ab`).
+_TERM = re.compile(r"-?\d+(?:\.\d+)?(?: ?[^\W\d_])+")
+
+
+def _term(answer: str) -> str | None:
+    """A normalized answer that is one term, written without spaces, else `None`."""
+    return answer.replace(" ", "") if _TERM.fullmatch(answer) else None
+
+
+# A leading article in German, English, French or Italian, and what follows it:
+# at least two characters, starting with a letter (`eine erklärung`, `l'eau`).
+_ARTICLE = re.compile(
+    r"(?:(?:der|die|das|den|dem|des|ein|eine|einen|einem|einer|eines|the|a|an|le|la|les"
+    r"|un|une|il|lo|i|gli|uno|una) |l'|un')([^\W\d_].+)"
+)
+
+
+def _without_article(answer: str) -> str | None:
+    match = _ARTICLE.fullmatch(answer)
+    return None if match is None else match.group(1)
+
+
 def judge(submitted: Any, correct_answer: Any, accepted_answers: Iterable[Any] = ()) -> bool:
     """Compare a submission with the key and every listed alternative.
 
@@ -287,7 +316,9 @@ def judge(submitted: Any, correct_answer: Any, accepted_answers: Iterable[Any] =
     matches a key written that way. An answer whose values are each named by a
     variable (`x=20; y=30`) also matches the key of the bare values, and a
     `name=value` answer is compared with the name's spaces and `_` left out on
-    both sides (see the module docstring).
+    both sides. An answer with a leading article also matches a writing
+    without one, and a term (`3 a b`) is compared without its spaces (see the
+    module docstring).
 
     Superscripts are read both as powers and folded into plain digits, so the
     power reading adds answers and takes none away.
@@ -315,6 +346,12 @@ def _judge(submitted: Any, writings: Iterable[Any], *, powers: bool) -> bool:
         return True
     unnamed = _unnamed(answer)
     if unnamed is not None and unnamed in keys:
+        return True
+    noun = _without_article(answer)
+    if noun is not None and noun in keys:
+        return True
+    term = _term(answer)
+    if term is not None and term in {_term(key) for key in keys}:
         return True
     labelled = _labelled(answer)
     return labelled is not None and labelled in {_labelled(key) for key in keys}
