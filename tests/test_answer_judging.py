@@ -648,3 +648,51 @@ def test_a_decimal_below_one_may_leave_out_its_zero(submitted: str, key: str) ->
 )
 def test_the_leading_zero_changes_no_other_number(submitted: str, key: str) -> None:
     assert not answer_judging.judge(submitted, key)
+
+
+# Round 6 (#741): kb-m-246-q3 lists "(4, 3)" and rejected "(4,3)"; kb-m-084-q4
+# rejected "-1,2,12"; kb-p-h144-q4 lists "3×10⁻²⁹" and "3·10^-29".
+@pytest.mark.parametrize(
+    ("submitted", "key"),
+    [
+        ("(4,3)", "(4, 3)"),
+        ("(4 , 3)", "(4, 3)"),
+        ("B(-3,4)", "B(-3, 4)"),
+        ("-1,2,12", "-1, 2, 12"),
+        ("(2,5)", "(2.5)"),
+        ("2,5", "2.5"),
+        ("2,5", "2, 5"),
+        ("3·10⁻²⁹", "3×10⁻²⁹"),
+        ("3*10⁻²⁹", "3×10⁻²⁹"),
+        ("3 x 10^-29", "3×10⁻²⁹"),
+        ("3*10^(-29)", "3·10^-29"),
+        ("3 × 10 ^ -29", "3·10^-29"),
+        ("10^2", "10²"),
+        ("(a+b)^2", "(a+b)²"),
+        ("2*3", "2·3"),
+        ("27 cm3", "27 cm³"),
+    ],
+)
+def test_round_six_writings_count(submitted: str, key: str) -> None:
+    assert answer_judging.judge(submitted, key)
+
+
+def test_the_old_folded_reading_of_a_superscript_still_counts() -> None:
+    assert answer_judging.judge("(1/2)3", "(1/2)³")
+    assert answer_judging.judge("1×10-3", "1×10⁻³")
+
+
+@pytest.mark.parametrize(
+    ("submitted", "key"),
+    [
+        ("(4,3)", "(3, 4)"),
+        ("(4,3)", "(4.3, 1)"),
+        ("4,3", "4.3; 1"),
+        ("3·10^-28", "3×10⁻²⁹"),
+        ("3·10^29", "3×10⁻²⁹"),
+        ("3x10^-29", "3x"),
+        ("2x", "2·x"),
+    ],
+)
+def test_round_six_leaves_other_values_wrong(submitted: str, key: str) -> None:
+    assert not answer_judging.judge(submitted, key)

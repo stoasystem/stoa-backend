@@ -13,6 +13,9 @@ differences in how a value is *written*, never in what it is:
   digits and no other number or fraction bar sits next to it, so `1 2`, `10 00`
   and the mixed number `4 125/1000` stay several numbers;
 - the Unicode minus and a trailing full stop;
+- the times signs `×`, `*` and `·`, and how a power is written: `3×10⁻²⁹`,
+  `3*10^(-29)` and `3 x 10^-29` are `3·10^-29`. A superscript is also still read
+  folded into plain digits, as before (`10-29`, `(1/2)3`), so this only adds;
 - a missing zero before the decimal point (`.6` is `0.6`, `-.5` is `-0.5`, `,25`
   is `0.25`);
 - spaces next to the separators of a list (`7 ; -7` is `7;-7`) and of a point's
@@ -57,6 +60,10 @@ also takes them each named by a variable, a letter with an optional index
 (`x=-11`, `x=20; y=30`, `x1=3; x2=-1/2`); which letter is not checked. A list of
 solutions still has to come in the key's order and number form.
 
+Against a key that separates values with commas (`(4, 3)`, `-1, 2, 12`) a comma
+between two digits of the answer separates values too: `(4,3)` is that point
+and `-1,2,12` that list. Anywhere else `2,5` is still the decimal 2.5.
+
 It does not make different values equal. `4/6` is not `2/3`: several exercises ask
 for the reduced fraction, so which equivalent forms count is the author's call,
 written down as `accepted_answers` (a mixed number, a decimal, a value with its
@@ -78,8 +85,15 @@ MAX_ACCEPTED_ANSWERS = 20
 MAX_ACCEPTED_ANSWER_LENGTH = 200
 
 _SAME_SIGNS = str.maketrans(
-    {"−": "-", "⁄": "/", "∕": "/", "’": "'", "‘": "'", "ʼ": "'", "′": "'"}
+    {"−": "-", "⁄": "/", "∕": "/", "’": "'", "‘": "'", "ʼ": "'", "′": "'", "×": "·", "*": "·"}
 )
+# A superscript after a digit or a bracket is a power (`10⁻²⁹` is `10^-29`); after a
+# letter it is folded by NFKC like the rest (`cm³` is `cm3`).
+_SUPERSCRIPT_DIGITS = str.maketrans("⁰¹²³⁴⁵⁶⁷⁸⁹⁻⁺", "0123456789-+")
+_SUPERSCRIPT_POWER = re.compile(r"(?<=[\d)])\s*([⁰¹²³⁴⁵⁶⁷⁸⁹⁻⁺]+)")
+_BRACKETED_EXPONENT = re.compile(r"\^\((-?\d+)\)")
+# `3 x 10^-29`: an x between a number and a power of ten is the times sign.
+_TIMES_X = re.compile(r"(\d) ?x ?(?=10\^)")
 # 34.– / 34.- / 34.— : Swiss prices with no centimes.
 _WHOLE_PRICE = re.compile(r"(\d)\.[-–—]+(?!\d)")
 # A number as a pupil writes it: optional thousands, optional , or . decimals.
@@ -99,7 +113,7 @@ _NUMBER = re.compile(
 )
 # .6 / -.5 / ,25: a decimal below 1 typed without its leading zero.
 _NO_LEADING_ZERO = re.compile(r"(?<![\w.,'])([.,])(?=\d)")
-_OPERATOR_SPACING = re.compile(r"\s*([=+\-*/:·×()<>;|°'≈≤≥≠±])\s*")
+_OPERATOR_SPACING = re.compile(r"\s*([=+\-*/:·×()<>;|°'≈≤≥≠±^])\s*")
 _DIGIT_THEN_LETTER = re.compile(r"(\d)([^\W\d_])")
 _WHITESPACE = re.compile(r"\s+")
 
@@ -117,14 +131,26 @@ def _canonical_number(match: re.Match[str]) -> str:
     return format(value.normalize(), "f")
 
 
-def normalize_answer(value: object) -> str:
-    """One answer in the form two writings of the same value share."""
-    text = unicodedata.normalize("NFKC", str(value)).translate(_SAME_SIGNS).lower()
+def normalize_answer(value: object, *, powers: bool = True) -> str:
+    """One answer in the form two writings of the same value share.
+
+    With `powers`, a superscript after a digit or bracket is read as a power
+    (`10⁻³` is `10^-3`); without, it is folded into plain digits as NFKC folds
+    it (`10-3`), the reading judging had before and still accepts.
+    """
+    text = str(value)
+    if powers:
+        text = _SUPERSCRIPT_POWER.sub(
+            lambda match: "^" + match.group(1).translate(_SUPERSCRIPT_DIGITS), text
+        )
+    text = unicodedata.normalize("NFKC", text).translate(_SAME_SIGNS).lower()
     text = _WHITESPACE.sub(" ", text).strip()
     text = _WHOLE_PRICE.sub(r"\1", text)
     text = _NO_LEADING_ZERO.sub(r"0\1", text)
     text = _NUMBER.sub(_canonical_number, text)
     text = _OPERATOR_SPACING.sub(r"\1", text)
+    text = _BRACKETED_EXPONENT.sub(r"^\1", text)
+    text = _TIMES_X.sub(r"\1·", text)
     text = _DIGIT_THEN_LETTER.sub(r"\1 \2", text)
     return text.rstrip(".").strip()
 
@@ -153,10 +179,10 @@ def single_number(value: object) -> tuple[str, Decimal] | None:
     return around, Decimal(match.group(0))
 
 
-def _normalized(value: object) -> str:
+def _normalized(value: object, *, powers: bool = True) -> str:
     if isinstance(value, list):
-        return "|".join(normalize_answer(item) for item in value)
-    return normalize_answer(value)
+        return "|".join(normalize_answer(item, powers=powers) for item in value)
+    return normalize_answer(value, powers=powers)
 
 
 # The number words a whole-number key from 0 to 20 also takes, in the four
@@ -237,6 +263,22 @@ def _unnamed(answer: str) -> str | None:
     return ";".join(match.group(1) for match in values if match)
 
 
+# A comma between two digits, read as a separator rather than a decimal comma.
+_COMMA_BETWEEN_DIGITS = re.compile(r"(?<=\d),(?=-?\d)")
+_COMMA_SPACING = re.compile(r" ?, ?")
+
+
+def _comma_list(text: str) -> str:
+    return _COMMA_SPACING.sub(", ", text)
+
+
+def _as_comma_list(submitted: str, *, powers: bool) -> str:
+    """The submission with every comma between digits read as a separator."""
+    return _comma_list(
+        normalize_answer(_COMMA_BETWEEN_DIGITS.sub(", ", submitted), powers=powers)
+    )
+
+
 def judge(submitted: Any, correct_answer: Any, accepted_answers: Iterable[Any] = ()) -> bool:
     """Compare a submission with the key and every listed alternative.
 
@@ -246,17 +288,30 @@ def judge(submitted: Any, correct_answer: Any, accepted_answers: Iterable[Any] =
     variable (`x=20; y=30`) also matches the key of the bare values, and a
     `name=value` answer is compared with the name's spaces and `_` left out on
     both sides (see the module docstring).
+
+    Superscripts are read both as powers and folded into plain digits, so the
+    power reading adds answers and takes none away.
     """
-    answer = _normalized(submitted)
+    writings = (correct_answer, *accepted_answers)
+    return any(_judge(submitted, writings, powers=powers) for powers in (True, False))
+
+
+def _judge(submitted: Any, writings: Iterable[Any], *, powers: bool) -> bool:
+    answer = _normalized(submitted, powers=powers)
     if not answer:
         return False
-    keys = [_normalized(key) for key in (correct_answer, *accepted_answers)]
+    keys = [_normalized(key, powers=powers) for key in writings]
     if answer in keys:
         return True
     if not isinstance(submitted, str):
         return False
     word = _number_word(answer)
     if any(form in keys for form in ([word] if word else []) + _in_degrees(answer)):
+        return True
+    # Normalized, a key keeps a comma only as a separator (a decimal comma is a
+    # point by then), so against such a key `(4,3)` is the point `(4, 3)`.
+    comma_keys = {_comma_list(key) for key in keys if "," in key}
+    if comma_keys and _as_comma_list(submitted, powers=powers) in comma_keys:
         return True
     unnamed = _unnamed(answer)
     if unnamed is not None and unnamed in keys:
