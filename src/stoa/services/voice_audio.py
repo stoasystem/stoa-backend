@@ -2,7 +2,9 @@
 
 Voxtral takes only mp3 and wav (measured on the account 2026-11-20, #542): the
 WebM, Ogg and MP4 a browser's `MediaRecorder` writes are refused. So the client
-records PCM itself and sends one format, handed to the model as it came:
+records PCM itself and sends one format. Voxtral is handed it as it came;
+Transcribe streaming takes the bare samples, without the WAV around them
+(`pcm`, #732):
 
 - WAV: a RIFF/WAVE file, plain PCM (format tag 1), 16 kHz, one channel, 16-bit
   samples. Bedrock format `wav`. 32,000 bytes a second, so a minute is 1.92 MB.
@@ -92,8 +94,19 @@ def read(audio: bytes, content_type: str | None) -> Recording:
     return Recording(sniffed, seconds)
 
 
+def pcm(audio: bytes) -> bytes:
+    """The samples of a WAV `read` has taken: its `data` chunk, without the header around it."""
+    start, size = _data_chunk(audio)
+    return audio[start : start + size]
+
+
 def _wav_seconds(data: bytes) -> float:
     """The `data` chunk's length in seconds, once `fmt ` says it is the one PCM layout taken."""
+    return _data_chunk(data)[1] / BYTES_PER_SECOND
+
+
+def _data_chunk(data: bytes) -> tuple[int, int]:
+    """Where the `data` chunk's samples start, and how many bytes they are."""
     offset = 12
     format_seen = False
     while offset + 8 <= len(data):
@@ -109,7 +122,7 @@ def _wav_seconds(data: bytes) -> float:
                 raise Unreadable("data before its format")
             if size % (CHANNELS * BITS_PER_SAMPLE // 8):
                 raise Unreadable("data is not whole samples")
-            return size / BYTES_PER_SECOND
+            return body_start, size
         offset = body_start + size + (size & 1)  # chunks are padded to an even length
     raise Unreadable("no data chunk")
 

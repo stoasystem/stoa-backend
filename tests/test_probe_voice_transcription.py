@@ -16,9 +16,10 @@ import pytest
 
 from fakes import recordings
 from fakes.converse import FakeConverse, client_error
+from fakes.transcribe_stream import FakeTranscribeStream
 from scripts import probe_voice_transcription as probe
 from stoa import aws
-from stoa.services import voice_audio
+from stoa.services import transcription, voice_audio
 
 
 @pytest.fixture(autouse=True)
@@ -134,6 +135,27 @@ def test_the_report_is_one_markdown_table_row_per_recording(tmp_path: Path) -> N
     assert row.startswith("| a.wav |  | wav | 3.0 | wav |")
     # A pipe or line break in what was heard cannot break the table.
     assert "x \\| y zwei" in row
+
+
+def test_the_same_folder_runs_through_transcribe_for_the_comparison(tmp_path: Path) -> None:
+    """#732: `--transcriber transcribe` sends the recordings to Transcribe in Zurich instead."""
+    stream = FakeTranscribeStream("Wie viel isch drü mal vier?")
+    aws.install({aws.Kind.TRANSCRIBE_STREAMING: stream})
+    folder = tmp_path / "one"
+    folder.mkdir()
+    (folder / "01-gsw.wav").write_bytes(recordings.wav(3))
+    (folder / "01-gsw.txt").write_text("Wie viel isch drü mal vier?\n", encoding="utf-8")
+
+    transcriber = transcription.build("transcribe")
+    rows = probe.run(folder, transcriber=transcriber)
+
+    assert [(row.outcome, row.word_error) for row in rows] == [("transcribed", 0)]
+    assert len(stream.requests) == 1
+    assert {request.kind for request in aws.requests()} == {aws.Kind.TRANSCRIBE_STREAMING}
+    table = probe.markdown(rows, model_id=transcriber.model_id)
+    assert table.splitlines()[0].startswith(
+        f"Model `{transcription.TRANSCRIBE_MODEL_ID}` in `eu-central-2`"
+    )
 
 
 @pytest.mark.parametrize(

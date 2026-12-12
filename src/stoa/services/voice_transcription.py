@@ -26,8 +26,8 @@ from typing import Any, Final
 from stoa import config, log_facts
 from stoa.db.repositories import voice_transcription_usage_repo as usage_repo
 from stoa.rule_violation import RuleContract, RuleViolation, register_codes
-from stoa.services import voice_audio, voice_questions
-from stoa.services.transcription import Transcriber, TranscriptionFailed, VoxtralTranscriber
+from stoa.services import transcription, voice_audio, voice_questions
+from stoa.services.transcription import Transcriber, TranscriptionFailed
 
 logger = log_facts.get_logger(__name__)
 
@@ -113,15 +113,15 @@ _transcriber: Transcriber | None = None
 
 
 def transcriber() -> Transcriber:
-    """The transcriber in use: Voxtral unless a test put its own (`use_transcriber`)."""
+    """The transcriber the settings name, unless a test put its own (`use_transcriber`)."""
     global _transcriber
     if _transcriber is None:
-        _transcriber = VoxtralTranscriber()
+        _transcriber = transcription.build()
     return _transcriber
 
 
 def use_transcriber(replacement: Transcriber | None) -> None:
-    """Swap the transcriber; `None` goes back to Voxtral."""
+    """Swap the transcriber; `None` goes back to the one the settings name."""
     global _transcriber
     _transcriber = replacement
 

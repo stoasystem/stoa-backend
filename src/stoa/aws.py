@@ -40,6 +40,7 @@ import boto3
 from botocore.config import Config
 
 from stoa import config as configuration
+from stoa import transcribe_stream
 from stoa.config import Settings
 
 
@@ -53,8 +54,12 @@ class Kind(StrEnum):
     SES_DISPATCH_REMINDER = "ses-dispatch-reminder"
     COGNITO = "cognito-idp"
     BEDROCK_RUNTIME = "bedrock-runtime"
-    # Voxtral, in the one region it is called in (#477, ADR-010).
+    # Voxtral, in the one region it is called in (#477, ADR-010). End of life
+    # 2027-03-30; kept to compare against Transcribe until then (#732).
     VOICE_TRANSCRIPTION = "bedrock-runtime-voice-transcription"
+    # Transcribe streaming in Zurich, which replaces Voxtral (#732). Not a boto3
+    # client: `stoa.transcribe_stream.Client`, built from the same session.
+    TRANSCRIBE_STREAMING = "transcribe-streaming"
     LAMBDA = "lambda"
     LAMBDA_GENERATION = "lambda-generation"
     REKOGNITION_MODERATION = "rekognition-moderation"
@@ -68,6 +73,9 @@ class Spec:
     region: Callable[[Settings], str]
     config: Config | None = None
     needs_endpoint: bool = False
+    # Builds a client boto3 does not have, from the shared session, the region
+    # and the kind's `Config`. None: `session.client(service, ...)`.
+    build: Callable[[boto3.Session, str, Config | None], Any] | None = None
 
 
 def _api_region(settings: Settings) -> str:
@@ -80,6 +88,10 @@ def _moderation_region(settings: Settings) -> str:
 
 def _voice_transcription_region(settings: Settings) -> str:
     return settings.voice_transcription_region
+
+
+def _transcribe_streaming_region(settings: Settings) -> str:
+    return settings.transcribe_streaming_region
 
 
 # Left to its defaults botocore signs for the global `s3.amazonaws.com` host, which
@@ -125,6 +137,12 @@ VOICE_TRANSCRIPTION_CONFIG = Config(
     retries={"mode": "standard", "total_max_attempts": 2},
 )
 
+# One recording is at most a minute. Connecting gets 2 s and the whole stream,
+# from the first audio sent to the last result, 20 s, so a stuck stream ends as
+# our 503 inside the request's 29 seconds, not the gateway's 504. Nothing is
+# retried: a second stream of the same recording would not fit (#732).
+TRANSCRIBE_STREAMING_CONFIG = Config(connect_timeout=2, read_timeout=20)
+
 KINDS: Mapping[Kind, Spec] = {
     Kind.S3: Spec("s3", _api_region),
     Kind.S3_PRESIGN: Spec("s3", _api_region, PRESIGN_CONFIG),
@@ -136,6 +154,12 @@ KINDS: Mapping[Kind, Spec] = {
     Kind.BEDROCK_RUNTIME: Spec("bedrock-runtime", _api_region),
     Kind.VOICE_TRANSCRIPTION: Spec(
         "bedrock-runtime", _voice_transcription_region, VOICE_TRANSCRIPTION_CONFIG
+    ),
+    Kind.TRANSCRIBE_STREAMING: Spec(
+        "transcribe",
+        _transcribe_streaming_region,
+        TRANSCRIBE_STREAMING_CONFIG,
+        build=transcribe_stream.Client,
     ),
     Kind.LAMBDA: Spec("lambda", _api_region),
     Kind.LAMBDA_GENERATION: Spec("lambda", _api_region, GENERATION_INVOKE_CONFIG),
@@ -212,12 +236,12 @@ def client(
         except KeyError:
             raise NotInstalled(kind) from None
     if config is not None:
-        return _build(spec.service, resolved_region, endpoint_url, resolved_config)
+        return _build(spec, resolved_region, endpoint_url, resolved_config)
     key = (kind, resolved_region, endpoint_url)
     cached = _clients.get(key)
     if cached is not None:
         return cached
-    built = _build(spec.service, resolved_region, endpoint_url, resolved_config)
+    built = _build(spec, resolved_region, endpoint_url, resolved_config)
     with _lock:
         return _clients.setdefault(key, built)
 
@@ -231,9 +255,12 @@ def _merged(base: Config | None, extra: Config | None) -> Config | None:
 
 
 def _build(
-    service: str, region: str, endpoint_url: str | None, config: Config | None
+    spec: Spec, region: str, endpoint_url: str | None, config: Config | None
 ) -> Any:
     shared = session()
+    if spec.build is not None:
+        return spec.build(shared, region, config)
+    service = spec.service
     kwargs: dict[str, Any] = {"region_name": region}
     if endpoint_url is not None:
         kwargs["endpoint_url"] = endpoint_url

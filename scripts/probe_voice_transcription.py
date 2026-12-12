@@ -5,7 +5,7 @@ Before voice questions go live, Voxtral is retested on real voices: a child's,
 Swiss German, background noise (#469 measured only Polly's synthetic speech).
 This takes every file in a folder, checks it with the endpoint's own
 `check_recording` (format, size, length), sends the ones it takes to the same
-`VoxtralTranscriber` the endpoint uses, in the same region, and prints one
+transcriber the endpoint uses, in the same region, and prints one
 Markdown table row per file: language, the file's own type, length, the format
 sent, milliseconds the model took, outcome, how far what was heard is from what
 was said, what was heard and what was said.
@@ -16,6 +16,10 @@ was said, what was heard and what was said.
   `x hoch zwei plus drei x`, whichever is wanted).
 - The language is the first part of the file name that is a language code
   (`gsw-kind-laerm.m4a` is Swiss German): de, gsw, fr, it, en, rm.
+- `--transcriber voxtral|transcribe` picks Voxtral Small on Bedrock (Ireland)
+  or Amazon Transcribe streaming (Zurich), which replaces it (#732); without
+  it, the one the endpoint uses (`voice_transcriber`). Run the same folder
+  through both to compare them.
 - "Word error" is the share of the words said that would have to change to turn
   what was heard into them, ignoring case and punctuation: 0% is verbatim. A
   translation shows as a word error of 100% or more.
@@ -27,11 +31,11 @@ exactly that WAV, the way the client's recording would arrive. Without it each
 file is checked and sent as it is, and anything but that WAV is reported with
 the endpoint's error code and never sent.
 
-It calls Bedrock for real (and is billed for it) on whatever AWS session it is
+It calls Bedrock or Transcribe for real (and is billed for it) on whatever AWS session it is
 given; it is for an operator on SSO, never for CI. No student is involved, no
 table is touched and nothing is written but `--out`, if given.
 
-    python scripts/probe_voice_transcription.py RECORDINGS_DIR --profile PROFILE [--send-as wav] [--out FILE]
+    python scripts/probe_voice_transcription.py RECORDINGS_DIR --profile PROFILE [--transcriber transcribe] [--send-as wav] [--out FILE]
 """
 
 from __future__ import annotations
@@ -52,8 +56,8 @@ from pathlib import Path
 sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "src"))
 
 from stoa import config  # noqa: E402
-from stoa.services import voice_audio  # noqa: E402
-from stoa.services.transcription import TranscriptionFailed, VoxtralTranscriber  # noqa: E402
+from stoa.services import transcription, voice_audio  # noqa: E402
+from stoa.services.transcription import Transcriber, TranscriptionFailed  # noqa: E402
 from stoa.services.voice_transcription import VoiceQuestionViolation, check_recording  # noqa: E402
 
 # Beside a recording, not one: what was said, and notes.
@@ -139,7 +143,7 @@ def ffmpeg(path: Path, send_as: SendAs) -> bytes:
 
 
 def _probe(
-    path: Path, transcriber: VoxtralTranscriber, send_as: SendAs | None, convert: Convert
+    path: Path, transcriber: Transcriber, send_as: SendAs | None, convert: Convert
 ) -> Row:
     said = _said(path)
     spoken = language(path)
@@ -182,12 +186,12 @@ def _probe(
 def run(
     folder: Path,
     *,
-    transcriber: VoxtralTranscriber | None = None,
+    transcriber: Transcriber | None = None,
     send_as: SendAs | None = None,
     convert: Convert = ffmpeg,
 ) -> list[Row]:
     """One row per recording in `folder`, in name order."""
-    transcriber = transcriber or VoxtralTranscriber()
+    transcriber = transcriber or transcription.build()
     files = sorted(
         path for path in folder.iterdir() if path.is_file() and path.suffix.lower() not in _NOT_RECORDINGS
     )
@@ -198,9 +202,16 @@ def _cell(text: str) -> str:
     return " ".join(text.replace("|", "\\|").split())
 
 
+def _region(model_id: str) -> str:
+    settings = config.settings()
+    if model_id == transcription.TRANSCRIBE_MODEL_ID:
+        return settings.transcribe_streaming_region
+    return settings.voice_transcription_region
+
+
 def markdown(rows: list[Row], *, model_id: str) -> str:
     lines = [
-        f"Model `{model_id}` in `{config.settings().voice_transcription_region}`, "
+        f"Model `{model_id}` in `{_region(model_id)}`, "
         f"{len(rows)} recording(s).",
         "",
         "| File | Language | Recorded as | Seconds | Sent as | Model ms | Outcome | Word error | Heard | Said |",
@@ -229,7 +240,12 @@ def markdown(rows: list[Row], *, model_id: str) -> str:
 def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     parser.add_argument("folder", type=Path, help="folder of recordings, with an optional <name>.txt each")
-    parser.add_argument("--profile", help="AWS profile to call Bedrock with (an SSO profile)")
+    parser.add_argument("--profile", help="AWS profile to call the transcriber with (an SSO profile)")
+    parser.add_argument(
+        "--transcriber",
+        choices=["voxtral", "transcribe"],
+        help="Voxtral (Bedrock, Ireland) or Transcribe streaming (Zurich); default: the endpoint's",
+    )
     parser.add_argument(
         "--send-as",
         type=SendAs,
@@ -243,9 +259,9 @@ def main(argv: list[str] | None = None) -> int:
     if args.profile:
         os.environ["AWS_PROFILE"] = args.profile
 
-    transcriber = VoxtralTranscriber()
+    transcriber = transcription.build(args.transcriber)
     rows = run(args.folder, transcriber=transcriber, send_as=args.send_as)
-    table = markdown(rows, model_id=transcriber.model_id)
+    table = markdown(rows, model_id=getattr(transcriber, "model_id", "?"))
     print(table)
     if args.out:
         args.out.write_text(table + "\n", encoding="utf-8", newline="\n")
