@@ -13,6 +13,8 @@ differences in how a value is *written*, never in what it is:
   digits and no other number or fraction bar sits next to it, so `1 2`, `10 00`
   and the mixed number `4 125/1000` stay several numbers;
 - the Unicode minus and a trailing full stop;
+- a missing zero before the decimal point (`.6` is `0.6`, `-.5` is `-0.5`, `,25`
+  is `0.25`);
 - spaces next to the separators of a list (`7 ; -7` is `7;-7`) and of a point's
   coordinates (`P(2 | 3)`), and next to the degree sign;
 - the typographic apostrophe an iPad types and the prime of minutes (`63°12’`
@@ -95,6 +97,8 @@ _NUMBER = re.compile(
     r")"
     r"(?:[.,]\d+)?(?![\d'’])"
 )
+# .6 / -.5 / ,25: a decimal below 1 typed without its leading zero.
+_NO_LEADING_ZERO = re.compile(r"(?<![\w.,'])([.,])(?=\d)")
 _OPERATOR_SPACING = re.compile(r"\s*([=+\-*/:·×()<>;|°'≈≤≥≠±])\s*")
 _DIGIT_THEN_LETTER = re.compile(r"(\d)([^\W\d_])")
 _WHITESPACE = re.compile(r"\s+")
@@ -118,6 +122,7 @@ def normalize_answer(value: object) -> str:
     text = unicodedata.normalize("NFKC", str(value)).translate(_SAME_SIGNS).lower()
     text = _WHITESPACE.sub(" ", text).strip()
     text = _WHOLE_PRICE.sub(r"\1", text)
+    text = _NO_LEADING_ZERO.sub(r"0\1", text)
     text = _NUMBER.sub(_canonical_number, text)
     text = _OPERATOR_SPACING.sub(r"\1", text)
     text = _DIGIT_THEN_LETTER.sub(r"\1 \2", text)

@@ -615,3 +615,36 @@ def test_round_four_writings_count(submitted: str, key: str) -> None:
 )
 def test_round_four_leaves_other_values_wrong(submitted: str, key: str) -> None:
     assert not answer_judging.judge(submitted, key)
+
+
+# Round 5 (#741): kb-m-p133-q2 keys 0.6 and rejected ".6".
+@pytest.mark.parametrize(
+    ("submitted", "key"),
+    [
+        (".6", "0.6"),
+        (",6", "0.6"),
+        (".25", "0.25"),
+        ("-.5", "-0.5"),
+        ("−.5", "-0.5"),
+        ("x = .5", "x=0.5"),
+        (".50", "0.5"),
+        ("0.6", ".6"),
+        (".5; .25", "0.5; 0.25"),
+    ],
+)
+def test_a_decimal_below_one_may_leave_out_its_zero(submitted: str, key: str) -> None:
+    assert answer_judging.judge(submitted, key)
+
+
+@pytest.mark.parametrize(
+    ("submitted", "key"),
+    [
+        (".6", "6"),
+        (".6", "0.06"),
+        ("15.15", "15.015"),
+        ("a.5", "a0.5"),
+        ("2/.5", "2/5"),
+    ],
+)
+def test_the_leading_zero_changes_no_other_number(submitted: str, key: str) -> None:
+    assert not answer_judging.judge(submitted, key)
