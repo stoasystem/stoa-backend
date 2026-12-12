@@ -541,6 +541,59 @@ def test_a_teacher_is_scrubbed_from_a_notification_whose_metadata_holds_numbers(
     _nothing_left(table, TEACHER)
 
 
+def test_a_parent_takes_the_weekly_reports_written_for_them(table):
+    """Decided in #726: a report, its events and its resend targets are the parent's too."""
+    _account(table, PARENT, "parent")
+    _account(table, STUDENT, "student")
+    report = "report-p1-a6"
+    _seed(
+        table,
+        {
+            "PK": f"REPORT#{report}", "SK": "SUMMARY", "report_id": report,
+            "parent_id": PARENT, "student_id": STUDENT, "parent_email": "parent@stoa.test",
+            "student_name": "Mia", "week_start": "2026-11-30", "status": "sent",
+            "account_fence_generation": 1, "listing": "weekly_report",
+            "listed_at": "2026-12-07T06:00:00+00:00", "created_at": "2026-12-07T06:00:00+00:00",
+        },
+        {
+            "PK": f"REPORT#{report}", "SK": "AUDIT#2026-12-07T06:00:01+00:00#e1",
+            "entity_type": "REPORT_AUDIT_EVENT", "event_id": "e1", "report_id": report,
+            "parent_id": PARENT, "student_id": STUDENT, "actor": "system",
+            "action": "email_sent", "event_at": "2026-12-07T06:00:01+00:00",
+        },
+        {
+            "PK": "REPORT_RECOVERY_JOB#job-1", "SK": f"TARGET#00000#{report}",
+            "entity_type": "REPORT_RECOVERY_JOB_TARGET", "job_id": "job-1",
+            "target_id": report, "report_id": report, "parent_id": PARENT,
+            "student_id": STUDENT, "status": "pending",
+        },
+        # Another parent's report on the same child stays.
+        {
+            "PK": "REPORT#report-other", "SK": "SUMMARY", "report_id": "report-other",
+            "parent_id": "parent-other", "student_id": STUDENT, "status": "sent",
+            "parent_email": "other@stoa.test",
+        },
+    )
+
+    command_id = _accept(PARENT)
+    _drive(table, PARENT, command_id)
+
+    for key in (
+        (f"REPORT#{report}", "SUMMARY"),
+        (f"REPORT#{report}", "AUDIT#2026-12-07T06:00:01+00:00#e1"),
+        ("REPORT_RECOVERY_JOB#job-1", f"TARGET#00000#{report}"),
+    ):
+        row = table.rows[key]
+        assert row["privacy_deleted"] is True
+        assert "parent_id" not in row and "student_id" not in row
+        assert "parent_email" not in row and "student_name" not in row
+    summary = table.rows[(f"REPORT#{report}", "SUMMARY")]
+    assert set(summary) <= _keeps("report_summary")
+    assert "listing" not in summary and "week_start" not in summary  # off both indexes
+    assert table.rows[("REPORT#report-other", "SUMMARY")]["parent_email"] == "other@stoa.test"
+    _nothing_left(table, PARENT)
+
+
 # -- interrupted, and written to, while it runs ---------------------------------------------------
 
 
