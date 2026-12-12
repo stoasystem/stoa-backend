@@ -354,3 +354,410 @@ def test_only_well_formed_comma_groups_count_as_thousands(key: str, submitted: s
 def test_the_quiz_entry_point_reads_english_comma_thousands() -> None:
     assert answer_recording.judge({"correct_answer": "4000"}, "4,000", locale="en").correct
     assert not answer_recording.judge({"correct_answer": "4000"}, "4,000", locale="de").correct
+
+
+# Number words (#741): a whole-number key from 0 to 20 also takes
+# the number written as a word in German, English, French or Italian, in every
+# reading language. kb-d-saetze-satzglieder-proben-2-q6 (4),
+# kb-d-saetze-haupt-nebensatz-3-q8 (1), kb-e-p143-q4 (2) marked these wrong.
+@pytest.mark.parametrize(
+    ("submitted", "key"),
+    [
+        ("vier", "4"),
+        ("four", "4"),
+        ("quatre", "4"),
+        ("quattro", "4"),
+        ("Vier", "4"),
+        (" VIER. ", "4"),
+        ("eins", "1"),
+        ("ein", "1"),
+        ("eine", "1"),
+        ("einer", "1"),
+        ("one", "1"),
+        ("un", "1"),
+        ("une", "1"),
+        ("uno", "1"),
+        ("una", "1"),
+        ("zwei", "2"),
+        ("zwo", "2"),
+        ("two", "2"),
+        ("null", "0"),
+        ("zero", "0"),
+        ("zéro", "0"),
+        ("zwölf", "12"),
+        ("Zwölf", "12"),
+        ("douze", "12"),
+        ("dodici", "12"),
+        ("twelve", "12"),
+        ("elf", "11"),
+        ("dreizehn", "13"),
+        ("sechzehn", "16"),
+        ("siebzehn", "17"),
+        ("dix-sept", "17"),
+        ("dix sept", "17"),
+        ("dix - neuf", "19"),
+        ("diciassette", "17"),
+        ("nineteen", "19"),
+        ("zwanzig", "20"),
+        ("vingt", "20"),
+        ("venti", "20"),
+        ("twenty", "20"),
+        ("sechs", "6.0"),
+        ("drei", "3.–"),
+    ],
+)
+def test_a_whole_number_key_takes_the_number_as_a_word(submitted: str, key: str) -> None:
+    assert answer_judging.judge(submitted, key)
+    for locale in ("de", "en", "fr", "it", None):
+        assert answer_judging.judge_challenge(submitted, {"correct_answer": key}, locale=locale)
+
+
+def test_a_listed_whole_number_alternative_takes_the_word_too() -> None:
+    assert answer_judging.judge("drei", "x = 3", ["3"])
+
+
+@pytest.mark.parametrize(
+    ("submitted", "key"),
+    [
+        ("fünf", "4"),
+        ("vier", "14"),
+        ("vier", "-4"),
+        ("einundzwanzig", "21"),
+        ("twenty-one", "21"),
+        ("vier", "x=4"),
+        ("vier", "4 cm"),
+        ("zwei Wochen", "2"),
+        ("zwei Wochen", "2 Wochen"),
+        ("vier", "1:4"),
+        ("fünfzehn", "15.15"),
+        ("eins", "1/2"),
+        ("vier", "4.5"),
+        ("vier", "4; 5"),
+        # One way only: the key written as a word does not take the digit.
+        ("4", "vier"),
+        ("1", "one"),
+        # The grader folds no umlauts, so neither do the number words.
+        ("zwoelf", "12"),
+        ("vierer", "4"),
+        ("ein paar", "2"),
+        ("", "0"),
+    ],
+)
+def test_number_words_leave_everything_else_as_it_was(submitted: str, key: str) -> None:
+    assert not answer_judging.judge(submitted, key)
+
+
+def test_a_list_answer_is_not_read_as_number_words() -> None:
+    assert not answer_judging.judge(["zwei", "drei"], ["2", "3"])
+    assert answer_judging.judge(["2", "3"], ["2", "3"])
+
+
+def test_the_quiz_entry_point_takes_number_words_with_the_german_key_merged() -> None:
+    challenge = {
+        "correct_answer": "4",
+        "translations": {"en": {"correct_answer": "4"}, "fr": {"correct_answer": "4"}},
+    }
+    for locale, word in (("de", "vier"), ("en", "four"), ("fr", "quatre"), ("en", "vier")):
+        judgement = answer_recording.judge(challenge, word, locale=locale)
+        assert judgement.correct, (locale, word)
+
+
+# Degrees (#741): kb-m-057-q1 is keyed 35.5 and rejected "35.5°"; its siblings
+# kb-m-063-q1 and kb-m-265-q5 listed "50°" and "50 Grad" by hand.
+@pytest.mark.parametrize(
+    ("submitted", "key"),
+    [
+        ("35.5°", "35.5"),
+        ("35.5 °", "35.5"),
+        ("35,5°", "35.5"),
+        ("35.5 Grad", "35.5"),
+        ("50 grad", "50"),
+        ("50 degrees", "50"),
+        ("1 degree", "1"),
+        ("50 degrés", "50"),
+        ("50 gradi", "50"),
+        ("50 grado", "50"),
+        ("-12°", "-12"),
+        ("90°", "90.0"),
+    ],
+)
+def test_a_bare_number_key_takes_the_number_in_degrees(submitted: str, key: str) -> None:
+    assert answer_judging.judge(submitted, key)
+    for locale in ("de", "en", "fr", "it", None):
+        assert answer_judging.judge_challenge(submitted, {"correct_answer": key}, locale=locale)
+
+
+@pytest.mark.parametrize(
+    ("submitted", "key"),
+    [
+        ("35°", "35.5"),
+        ("50°", "x=50"),
+        ("50°", "50°c"),
+        ("50°c", "50"),
+        ("63°12'", "63"),
+        ("50° 30", "50"),
+        ("50 grad 30", "50"),
+        ("°", "0"),
+        ("50 gradient", "50"),
+        ("1/2°", "1/2"),
+        ("15.15°", "15"),
+        ("vier°", "4"),
+        # One way only: a key in degrees takes the degree forms it lists, not the bare number.
+        ("50", "50°"),
+    ],
+)
+def test_degrees_leave_everything_else_as_it_was(submitted: str, key: str) -> None:
+    assert not answer_judging.judge(submitted, key)
+
+
+def test_a_degree_key_still_takes_the_same_degrees_written_differently() -> None:
+    assert answer_judging.judge("50 °", "50°")
+    assert answer_judging.judge("35,5°", "35.5°")
+
+
+# Superscripts (#741, kb-m-p163-q2): NFKC folds them, so the keyboard form and
+# the superscript are the same answer both ways.
+@pytest.mark.parametrize(
+    ("submitted", "key"),
+    [
+        ("27 cm3", "27 cm³"),
+        ("27cm3", "27 cm³"),
+        ("27 cm³", "27 cm3"),
+        ("12 m2", "12 m²"),
+        ("12 m²", "12 m2"),
+        ("x2", "x²"),
+    ],
+)
+def test_a_superscript_and_the_plain_digit_are_the_same_answer(submitted: str, key: str) -> None:
+    assert answer_judging.judge(submitted, key)
+
+
+# Round 3 of the spot check (#741): kb-m-254-q1 lists "90°" and rejected "90 Grad".
+@pytest.mark.parametrize("submitted", ["90 Grad", "90 degrees", "90 degrés", "90 gradi", "90 °"])
+def test_a_key_in_degrees_takes_the_degree_words(submitted: str) -> None:
+    assert answer_judging.judge(submitted, "45", ["90°"])
+    assert not answer_judging.judge(submitted, "90°c")
+
+
+# kb-m-276-q2 keys "tanA=3/4"; kb-m-h210-q3 lists "S_5=11", kb-m-h199-q3 both
+# "a3=7" and "a_3=7" by hand.
+@pytest.mark.parametrize(
+    ("submitted", "key"),
+    [
+        ("tan A = 3/4", "tanA=3/4"),
+        ("tanA=3/4", "tan A = 3/4"),
+        ("S5=11", "S_5=11"),
+        ("S_5 = 11", "S5=11"),
+        ("a 3=7", "a_3=7"),
+        ("sin alpha = 0.5", "sinalpha=0,5"),
+    ],
+)
+def test_the_name_of_a_labelled_answer_is_written_either_way(submitted: str, key: str) -> None:
+    assert answer_judging.judge(submitted, key)
+
+
+@pytest.mark.parametrize(
+    ("submitted", "key"),
+    [
+        ("tan A = 4/3", "tanA=3/4"),
+        ("S6=11", "S_5=11"),
+        ("tan B = 3/4", "tanA=3/4"),
+        ("x = 4 11/12", "x=411/12"),
+        ("1 2x=5", "12x=5"),
+        ("2x + 3 = 7", "2x+37=7"),
+        ("x1=-1/2; x2=3", "x2=3; x1=-1/2"),
+        ("x=-0.5; x=3", "x=-1/2; x=3"),
+        ("tanA=3/4", "tan a = 3/4 = 0.75"),
+    ],
+)
+def test_labelled_answers_keep_their_values_and_lists_their_order(submitted: str, key: str) -> None:
+    assert not answer_judging.judge(submitted, key)
+
+
+# Round 4 of the spot check (#741): kb-m-044-q4 keys "-11" and rejected "x=-11";
+# kb-m-092-q1/q4 rejected "x=20; y=30"; kb-m-p233-q1 rejected "≈ 1000" next to
+# "≈1000"; kb-m-h063-q1 rejected "cos θ = √3/2" next to "cosθ=√3/2".
+@pytest.mark.parametrize(
+    ("submitted", "key"),
+    [
+        ("x=-11", "-11"),
+        ("x = -11", "-11"),
+        ("y=4", "4"),
+        ("x = 2/3", "2/3"),
+        ("x=20; y=30", "20; 30"),
+        ("x = 20 ; y = 30", "20;30"),
+        ("x1=3; x2=-1/2", "3; -1/2"),
+        ("x_1 = 3; x_2 = -1/2", "3; -1/2"),
+        ("≈ 1000", "≈1000"),
+        ("≈1000", "≈ 1000"),
+        ("x ≤ 4", "x≤4"),
+        ("cos θ = √3/2", "cosθ=√3/2"),
+    ],
+)
+def test_round_four_writings_count(submitted: str, key: str) -> None:
+    assert answer_judging.judge(submitted, key)
+
+
+@pytest.mark.parametrize(
+    ("submitted", "key"),
+    [
+        ("x=-12", "-11"),
+        ("x=-11", "y=-11"),
+        ("xy=-11", "-11"),
+        ("2x=-11", "-11"),
+        ("x=30; y=20", "20; 30"),
+        ("x=20", "20; 30"),
+        ("x=20; 30", "20; 30"),
+        ("x=-0.5; x=3", "-1/2; 3"),
+        ("x=-11", "x=-11; y=2"),
+        ("x=y=4", "4"),
+    ],
+)
+def test_round_four_leaves_other_values_wrong(submitted: str, key: str) -> None:
+    assert not answer_judging.judge(submitted, key)
+
+
+# Round 5 (#741): kb-m-p133-q2 keys 0.6 and rejected ".6".
+@pytest.mark.parametrize(
+    ("submitted", "key"),
+    [
+        (".6", "0.6"),
+        (",6", "0.6"),
+        (".25", "0.25"),
+        ("-.5", "-0.5"),
+        ("−.5", "-0.5"),
+        ("x = .5", "x=0.5"),
+        (".50", "0.5"),
+        ("0.6", ".6"),
+        (".5; .25", "0.5; 0.25"),
+    ],
+)
+def test_a_decimal_below_one_may_leave_out_its_zero(submitted: str, key: str) -> None:
+    assert answer_judging.judge(submitted, key)
+
+
+@pytest.mark.parametrize(
+    ("submitted", "key"),
+    [
+        (".6", "6"),
+        (".6", "0.06"),
+        ("15.15", "15.015"),
+        ("a.5", "a0.5"),
+        ("2/.5", "2/5"),
+    ],
+)
+def test_the_leading_zero_changes_no_other_number(submitted: str, key: str) -> None:
+    assert not answer_judging.judge(submitted, key)
+
+
+# Round 6 (#741): kb-m-246-q3 lists "(4, 3)" and rejected "(4,3)"; kb-m-084-q4
+# rejected "-1,2,12"; kb-p-h144-q4 lists "3×10⁻²⁹" and "3·10^-29".
+@pytest.mark.parametrize(
+    ("submitted", "key"),
+    [
+        ("(4,3)", "(4, 3)"),
+        ("(4 , 3)", "(4, 3)"),
+        ("B(-3,4)", "B(-3, 4)"),
+        ("-1,2,12", "-1, 2, 12"),
+        ("(2,5)", "(2.5)"),
+        ("2,5", "2.5"),
+        ("2,5", "2, 5"),
+        ("3·10⁻²⁹", "3×10⁻²⁹"),
+        ("3*10⁻²⁹", "3×10⁻²⁹"),
+        ("3 x 10^-29", "3×10⁻²⁹"),
+        ("3*10^(-29)", "3·10^-29"),
+        ("3 × 10 ^ -29", "3·10^-29"),
+        ("10^2", "10²"),
+        ("(a+b)^2", "(a+b)²"),
+        ("2*3", "2·3"),
+        ("27 cm3", "27 cm³"),
+    ],
+)
+def test_round_six_writings_count(submitted: str, key: str) -> None:
+    assert answer_judging.judge(submitted, key)
+
+
+def test_the_old_folded_reading_of_a_superscript_still_counts() -> None:
+    assert answer_judging.judge("(1/2)3", "(1/2)³")
+    assert answer_judging.judge("1×10-3", "1×10⁻³")
+
+
+@pytest.mark.parametrize(
+    ("submitted", "key"),
+    [
+        ("(4,3)", "(3, 4)"),
+        ("(4,3)", "(4.3, 1)"),
+        ("4,3", "4.3; 1"),
+        ("3·10^-28", "3×10⁻²⁹"),
+        ("3·10^29", "3×10⁻²⁹"),
+        ("3x10^-29", "3x"),
+        ("2x", "2·x"),
+    ],
+)
+def test_round_six_leaves_other_values_wrong(submitted: str, key: str) -> None:
+    assert not answer_judging.judge(submitted, key)
+
+
+# Round 7 (#741): kb-m-026-q1 keys "3ab"; kb-d-woerter-wortbausteine-3-q5 lists
+# "die Erklärung" and "Erklärung" and rejected "eine Erklärung".
+@pytest.mark.parametrize(
+    ("submitted", "key", "listed"),
+    [
+        ("3 a b", "3ab", []),
+        ("3a b", "3ab", []),
+        ("-2 x y", "-2xy", []),
+        ("0.5 a b", "0.5ab", []),
+        ("eine Erklärung", "die Erklärung", ["Erklärung"]),
+        ("die Erklärung", "Erklärung", []),
+        ("ein Minimalpaar", "Minimalpaar", []),
+        ("the answer", "answer", []),
+        ("an apple", "apple", []),
+        ("l'eau", "eau", []),
+        ("la maison", "maison", []),
+        ("una casa", "casa", []),
+        ("gli amici", "amici", []),
+    ],
+)
+def test_round_seven_writings_count(submitted: str, key: str, listed: list[str]) -> None:
+    assert answer_judging.judge(submitted, key, listed)
+
+
+@pytest.mark.parametrize(
+    ("submitted", "key"),
+    [
+        ("3 a c", "3ab"),
+        ("3 b a", "3ab"),
+        ("3(a·b)", "3ab"),
+        ("3 ab", "3a+b"),
+        ("der Erklärung", "die Erklärung"),
+        ("die", "Erklärung"),
+        ("die Erklärung", "Erklärungen"),
+        ("a x", "x"),
+        ("ein 4", "4"),
+        ("Erklärung", "die Erklärung"),
+    ],
+)
+def test_round_seven_leaves_other_answers_wrong(submitted: str, key: str) -> None:
+    assert not answer_judging.judge(submitted, key)
+
+
+# Round 8 (#741): kb-d-rechtschreibung-s-ss-2-q2 keys "Fussball" and rejected
+# "Fußball"; kb-m-219-q1 lists "1, -5, 6".
+@pytest.mark.parametrize(
+    ("submitted", "key"),
+    [
+        ("Fußball", "Fussball"),
+        ("Fussball", "Fußball"),
+        ("STRASSE", "Straße"),
+        ("ß", "ss"),
+        ("1,-5,6", "1, -5, 6"),
+        ("1 ,-5 , 6", "1, -5, 6"),
+    ],
+)
+def test_round_eight_writings_count(submitted: str, key: str) -> None:
+    assert answer_judging.judge(submitted, key)
+
+
+def test_s_is_still_not_ss() -> None:
+    assert not answer_judging.judge("Fusball", "Fussball")
+    assert not answer_judging.judge("Fusball", "Fußball")
