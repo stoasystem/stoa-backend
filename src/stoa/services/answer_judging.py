@@ -13,11 +13,19 @@ differences in how a value is *written*, never in what it is:
   digits and no other number or fraction bar sits next to it, so `1 2`, `10 00`
   and the mixed number `4 125/1000` stay several numbers;
 - the Unicode minus and a trailing full stop;
+- (one way) a plus sign written before a positive number: `+400` counts for the
+  key `400`, but a key written `+3` still wants its sign;
+- the triangle sign: `△`, `∆` and the Greek `Δ` a phone keyboard types are one
+  sign, with no space after it (`ΔEDF` and `△ EDF` are `△EDF`);
+- how a square root is typed: `3*sqrt(3)`, `3 sqrt 3` and `3√(3)` are `3√3`
+  (`√27` stays a different writing of the value, the author's call);
 - `ß`, which Swiss German writes `ss` (`Fußball` is `Fussball`), so an exercise
   can no longer tell the two apart;
 - the times signs `×`, `*` and `·`, and how a power is written: `3×10⁻²⁹`,
-  `3*10^(-29)` and `3 x 10^-29` are `3·10^-29`. A superscript is also still read
-  folded into plain digits, as before (`10-29`, `(1/2)3`), so this only adds;
+  `3*10^(-29)` and `3 x 10^-29` are `3·10^-29`. A superscript is a power, the
+  same as `^`: `2x²` is `2x^2`, never `2x2`, and `(1/2)³` is not `(1/2)3`. Only
+  on a length or time unit is it also the plain digit: `cm²`, `cm^2` and `cm2`
+  are one unit (stoa-backend#746);
 - a missing zero before the decimal point (`.6` is `0.6`, `-.5` is `-0.5`, `,25`
   is `0.25`);
 - spaces next to the separators of a list (`7 ; -7` is `7;-7`) and of a point's
@@ -51,8 +59,8 @@ trailing degree sign or degree word (`35.5°`, `50 Grad`, `50 degrees`, `50
 degrés`, `50 gradi`): angles are keyed as the bare number, and several exercises
 listed the degree forms by hand (stoa-backend#741). A key with anything else
 around its number (`x = 50`, `50°c`) takes nothing more beyond this: a key
-written in degrees (`90°`) takes the degree words too (`90 Grad`). Superscripts already
-fold by NFKC, so `27 cm3` is `27 cm³` both ways.
+written in degrees (`90°`) takes the degree words too (`90 Grad`). On a unit a
+superscript is also the plain digit, so `27 cm3` is `27 cm³` both ways.
 
 In an answer of the form `name = value` (one `=`, no list, a name of letters,
 digits and `_`), spaces in the name next to a letter and the `_` of an index are
@@ -94,12 +102,24 @@ MAX_ACCEPTED_ANSWERS = 20
 MAX_ACCEPTED_ANSWER_LENGTH = 200
 
 _SAME_SIGNS = str.maketrans(
-    {"−": "-", "⁄": "/", "∕": "/", "’": "'", "‘": "'", "ʼ": "'", "′": "'", "×": "·", "*": "·", "ß": "ss"}
+    {"−": "-", "⁄": "/", "∕": "/", "’": "'", "‘": "'", "ʼ": "'", "′": "'", "×": "·", "*": "·", "ß": "ss", "Δ": "△", "∆": "△"}
 )
-# A superscript after a digit or a bracket is a power (`10⁻²⁹` is `10^-29`); after a
-# letter it is folded by NFKC like the rest (`cm³` is `cm3`).
+# A superscript is a power (`10⁻²⁹` is `10^-29`, `x²` is `x^2`), except on a unit
+# of length or time, where the plain digit is how a keyboard writes it (`cm³` is
+# `cm3`, and so is `cm^3`). NFKC alone would fold every superscript to a plain
+# digit and make `2x2` the answer `2x²` (stoa-backend#746).
 _SUPERSCRIPT_DIGITS = str.maketrans("⁰¹²³⁴⁵⁶⁷⁸⁹⁻⁺", "0123456789-+")
-_SUPERSCRIPT_POWER = re.compile(r"(?<=[\d)])\s*([⁰¹²³⁴⁵⁶⁷⁸⁹⁻⁺]+)")
+_UNIT = r"(?<![^\W\d_])(?:[kcdmµμ]?m|s)"
+_SUPERSCRIPT_ON_UNIT = re.compile(rf"({_UNIT})\s*([²³])")
+_SUPERSCRIPT_POWER = re.compile(r"(?<=[\w)])\s*([⁰¹²³⁴⁵⁶⁷⁸⁹⁻⁺]+)")
+# A root typed without a √ key (`sqrt(3)`, `sqrt 3`), a root sign with spaces, a
+# bracket around a single number or letter under it (`√(3)` is `√3`), and a times
+# sign before it (`3*√3` is `3√3`).
+_SQRT_WORD = re.compile(r"sqrt ?(?=[(\d\w])")
+_ROOT_SPACING = re.compile(r"\s*√\s*")
+_ROOT_OF_ONE = re.compile(r"√\((\d+(?:\.\d+)?|[^\W\d_])\)")
+_TIMES_ROOT = re.compile(r"(?<=[\w)])·(?=√)")
+_POWER_OF_UNIT = re.compile(rf"({_UNIT})\^([23])(?!\d)")
 _BRACKETED_EXPONENT = re.compile(r"\^\((-?\d+)\)")
 # `3 x 10^-29`: an x between a number and a power of ten is the times sign.
 _TIMES_X = re.compile(r"(\d) ?x ?(?=10\^)")
@@ -140,18 +160,14 @@ def _canonical_number(match: re.Match[str]) -> str:
     return format(value.normalize(), "f")
 
 
-def normalize_answer(value: object, *, powers: bool = True) -> str:
-    """One answer in the form two writings of the same value share.
-
-    With `powers`, a superscript after a digit or bracket is read as a power
-    (`10⁻³` is `10^-3`); without, it is folded into plain digits as NFKC folds
-    it (`10-3`), the reading judging had before and still accepts.
-    """
-    text = str(value)
-    if powers:
-        text = _SUPERSCRIPT_POWER.sub(
-            lambda match: "^" + match.group(1).translate(_SUPERSCRIPT_DIGITS), text
-        )
+def normalize_answer(value: object) -> str:
+    """One answer in the form two writings of the same value share."""
+    text = _SUPERSCRIPT_ON_UNIT.sub(
+        lambda match: match.group(1) + match.group(2).translate(_SUPERSCRIPT_DIGITS), str(value)
+    )
+    text = _SUPERSCRIPT_POWER.sub(
+        lambda match: "^" + match.group(1).translate(_SUPERSCRIPT_DIGITS), text
+    )
     text = unicodedata.normalize("NFKC", text).translate(_SAME_SIGNS).lower()
     text = _WHITESPACE.sub(" ", text).strip()
     text = _WHOLE_PRICE.sub(r"\1", text)
@@ -160,6 +176,9 @@ def normalize_answer(value: object, *, powers: bool = True) -> str:
     text = _OPERATOR_SPACING.sub(r"\1", text)
     text = _BRACKETED_EXPONENT.sub(r"^\1", text)
     text = _TIMES_X.sub(r"\1·", text)
+    text = _POWER_OF_UNIT.sub(r"\1\2", text)
+    text = _ROOT_SPACING.sub("√", _SQRT_WORD.sub("√", text)).replace("△ ", "△")
+    text = _TIMES_ROOT.sub("", _ROOT_OF_ONE.sub(r"√\1", text))
     text = _DIGIT_THEN_LETTER.sub(r"\1 \2", text)
     return text.rstrip(".").strip()
 
@@ -188,10 +207,10 @@ def single_number(value: object) -> tuple[str, Decimal] | None:
     return around, Decimal(match.group(0))
 
 
-def _normalized(value: object, *, powers: bool = True) -> str:
+def _normalized(value: object) -> str:
     if isinstance(value, list):
-        return "|".join(normalize_answer(item, powers=powers) for item in value)
-    return normalize_answer(value, powers=powers)
+        return "|".join(normalize_answer(item) for item in value)
+    return normalize_answer(value)
 
 
 # The number words a whole-number key from 0 to 20 also takes, in the four
@@ -281,11 +300,9 @@ def _comma_list(text: str) -> str:
     return _COMMA_SPACING.sub(", ", text)
 
 
-def _as_comma_list(submitted: str, *, powers: bool) -> str:
+def _as_comma_list(submitted: str) -> str:
     """The submission with every comma between digits read as a separator."""
-    return _comma_list(
-        normalize_answer(_COMMA_BETWEEN_DIGITS.sub(", ", submitted), powers=powers)
-    )
+    return _comma_list(normalize_answer(_COMMA_BETWEEN_DIGITS.sub(", ", submitted)))
 
 
 # One algebraic term: a number and its letters, however spaced (`3 a b`, `3ab`).
@@ -310,6 +327,11 @@ def _without_article(answer: str) -> str | None:
     return None if match is None else match.group(1)
 
 
+# A plus sign that is a number's sign, not an addition: at the start, or after an
+# opening bracket, `=`, `;`, `,` or `|` (`+400`, `(+2,+3)`, `x=+4`).
+_UNARY_PLUS = re.compile(r"(?:^|(?<=[(=;,|]))\+(?=\d|\.\d)")
+
+
 def judge(submitted: Any, correct_answer: Any, accepted_answers: Iterable[Any] = ()) -> bool:
     """Compare a submission with the key and every listed alternative.
 
@@ -321,30 +343,25 @@ def judge(submitted: Any, correct_answer: Any, accepted_answers: Iterable[Any] =
     both sides. An answer with a leading article also matches a writing
     without one, and a term (`3 a b`) is compared without its spaces (see the
     module docstring).
-
-    Superscripts are read both as powers and folded into plain digits, so the
-    power reading adds answers and takes none away.
     """
-    writings = (correct_answer, *accepted_answers)
-    return any(_judge(submitted, writings, powers=powers) for powers in (True, False))
-
-
-def _judge(submitted: Any, writings: Iterable[Any], *, powers: bool) -> bool:
-    answer = _normalized(submitted, powers=powers)
+    answer = _normalized(submitted)
     if not answer:
         return False
-    keys = [_normalized(key, powers=powers) for key in writings]
+    keys = [_normalized(key) for key in (correct_answer, *accepted_answers)]
     if answer in keys:
         return True
     if not isinstance(submitted, str):
         return False
+    unsigned = _UNARY_PLUS.sub("", answer)
+    if unsigned != answer and _comma_list(unsigned) in {_comma_list(key) for key in keys}:
+        return True
     word = _number_word(answer)
     if any(form in keys for form in ([word] if word else []) + _in_degrees(answer)):
         return True
     # Normalized, a key keeps a comma only as a separator (a decimal comma is a
     # point by then), so against such a key `(4,3)` is the point `(4, 3)`.
     comma_keys = {_comma_list(key) for key in keys if "," in key}
-    if comma_keys and _as_comma_list(submitted, powers=powers) in comma_keys:
+    if comma_keys and _as_comma_list(submitted) in comma_keys:
         return True
     unnamed = _unnamed(answer)
     if unnamed is not None and unnamed in keys:
