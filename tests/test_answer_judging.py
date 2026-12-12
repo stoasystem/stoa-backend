@@ -460,3 +460,73 @@ def test_the_quiz_entry_point_takes_number_words_with_the_german_key_merged() ->
     for locale, word in (("de", "vier"), ("en", "four"), ("fr", "quatre"), ("en", "vier")):
         judgement = answer_recording.judge(challenge, word, locale=locale)
         assert judgement.correct, (locale, word)
+
+
+# Degrees (#741): kb-m-057-q1 is keyed 35.5 and rejected "35.5°"; its siblings
+# kb-m-063-q1 and kb-m-265-q5 listed "50°" and "50 Grad" by hand.
+@pytest.mark.parametrize(
+    ("submitted", "key"),
+    [
+        ("35.5°", "35.5"),
+        ("35.5 °", "35.5"),
+        ("35,5°", "35.5"),
+        ("35.5 Grad", "35.5"),
+        ("50 grad", "50"),
+        ("50 degrees", "50"),
+        ("1 degree", "1"),
+        ("50 degrés", "50"),
+        ("50 gradi", "50"),
+        ("50 grado", "50"),
+        ("-12°", "-12"),
+        ("90°", "90.0"),
+    ],
+)
+def test_a_bare_number_key_takes_the_number_in_degrees(submitted: str, key: str) -> None:
+    assert answer_judging.judge(submitted, key)
+    for locale in ("de", "en", "fr", "it", None):
+        assert answer_judging.judge_challenge(submitted, {"correct_answer": key}, locale=locale)
+
+
+@pytest.mark.parametrize(
+    ("submitted", "key"),
+    [
+        ("35°", "35.5"),
+        ("50°", "x=50"),
+        ("50°", "50°c"),
+        ("50°c", "50"),
+        ("63°12'", "63"),
+        ("50° 30", "50"),
+        ("50 grad 30", "50"),
+        ("°", "0"),
+        ("50 gradient", "50"),
+        ("1/2°", "1/2"),
+        ("15.15°", "15"),
+        ("vier°", "4"),
+        # One way only: a key in degrees takes the degree forms it lists, not the bare number.
+        ("50", "50°"),
+    ],
+)
+def test_degrees_leave_everything_else_as_it_was(submitted: str, key: str) -> None:
+    assert not answer_judging.judge(submitted, key)
+
+
+def test_a_degree_key_still_takes_the_same_degrees_written_differently() -> None:
+    assert answer_judging.judge("50 °", "50°")
+    assert answer_judging.judge("35,5°", "35.5°")
+
+
+# Superscripts (#741, kb-m-p163-q2): NFKC folds them, so the keyboard form and
+# the superscript are the same answer both ways.
+@pytest.mark.parametrize(
+    ("submitted", "key"),
+    [
+        ("27 cm3", "27 cm³"),
+        ("27cm3", "27 cm³"),
+        ("27 cm³", "27 cm3"),
+        ("12 m2", "12 m²"),
+        ("12 m²", "12 m2"),
+        ("x2", "x²"),
+    ],
+)
+def test_a_superscript_and_the_plain_digit_are_the_same_answer(submitted: str, key: str) -> None:
+    assert answer_judging.judge(submitted, key)

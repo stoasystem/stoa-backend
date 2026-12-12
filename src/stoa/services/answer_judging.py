@@ -39,6 +39,13 @@ un`) and are typed with digits. Only the whole answer counts: `zwei Wochen` is n
 vocabulary exercise may ask for the word). Umlauts are not folded, so `zwoelf` is
 not `zwölf`, as nowhere else in judging (stoa-backend#741).
 
+A key that is a bare number (`35.5`, `50`) also takes that number with a
+trailing degree sign or degree word (`35.5°`, `50 Grad`, `50 degrees`, `50
+degrés`, `50 gradi`): angles are keyed as the bare number, and several exercises
+listed the degree forms by hand (stoa-backend#741). A key with anything else
+around its number (`x = 50`, `50°c`) takes nothing more. Superscripts already
+fold by NFKC, so `27 cm3` is `27 cm³` both ways.
+
 It does not make different values equal. `4/6` is not `2/3`: several exercises ask
 for the reduced fraction, so which equivalent forms count is the author's call,
 written down as `accepted_answers` (a mixed number, a decimal, a value with its
@@ -178,11 +185,22 @@ def _number_word(answer: str) -> str | None:
     return None if number is None else str(number)
 
 
+# A normalized answer that is one number and a degree sign or degree word.
+_DEGREES = re.compile(r"(-?\d+(?:\.\d+)?) ?(?:°|grad|grado|gradi|degrees?|degrés?)")
+
+
+def _without_degrees(answer: str) -> str | None:
+    """The number of a normalized answer that is a number in degrees, else `None`."""
+    match = _DEGREES.fullmatch(answer)
+    return None if match is None else match.group(1)
+
+
 def judge(submitted: Any, correct_answer: Any, accepted_answers: Iterable[Any] = ()) -> bool:
     """Compare a submission with the key and every listed alternative.
 
-    A submission that is one number word is also compared as its digits, so it
-    matches a key that is that whole number (see the module docstring).
+    A submission that is one number word is also compared as its digits, and
+    one that is a number in degrees as the bare number, so each matches a key
+    that is that bare number (see the module docstring).
     """
     answer = _normalized(submitted)
     if not answer:
@@ -190,8 +208,12 @@ def judge(submitted: Any, correct_answer: Any, accepted_answers: Iterable[Any] =
     keys = [_normalized(key) for key in (correct_answer, *accepted_answers)]
     if answer in keys:
         return True
-    digits = _number_word(answer) if isinstance(submitted, str) else None
-    return digits is not None and digits in keys
+    if not isinstance(submitted, str):
+        return False
+    return any(
+        bare is not None and bare in keys
+        for bare in (_number_word(answer), _without_degrees(answer))
+    )
 
 
 def accepted_answers(challenge: Mapping[str, Any]) -> list[str]:
