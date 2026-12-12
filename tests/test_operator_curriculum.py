@@ -167,7 +167,12 @@ def _confirmed_publish(migration_id: str, **fields: Any) -> dict:
 
 
 def test_the_curriculum_operations_are_listed_with_their_rehearsal() -> None:
-    for name in ("apply_curriculum_migration", "publish_curriculum_drafts", "rollback_lesson"):
+    for name in (
+        "apply_curriculum_migration",
+        "publish_curriculum_drafts",
+        "rollback_lesson",
+        "archive_lesson_version",
+    ):
         spec = catalog.OPERATIONS_BY_NAME[name]
         assert spec.effect is catalog.Effect.WRITE
         assert "dryRun=true" in spec.description and "confirm with the person" in spec.description
@@ -594,6 +599,83 @@ def test_a_lesson_never_published_has_nothing_to_roll_back(table) -> None:
         ),
         "already_live",
     )
+
+
+# -- archive (#727) -------------------------------------------------------------------
+
+
+def _old_draft(public_id: str) -> str:
+    """A draft an earlier import left behind next to the live version."""
+    payload = _lesson(public_id, title="Brüche addieren (alt)", answer="2")
+    payload.pop("publish")
+    return curriculum_ops_service.create_lesson_draft(payload, CONSOLE)["versionId"]
+
+
+def _archive(public_id: str, version_id: str, *, dry: bool) -> dict:
+    return _call(
+        "archive_lesson_version",
+        {
+            "publicLessonId": public_id,
+            "versionId": version_id,
+            "reason": "Old draft.",
+            "dryRun": dry,
+        },
+    )
+
+
+def test_an_old_draft_is_archived_after_a_dry_run_and_the_live_version_stays(
+    table, publish_events
+) -> None:
+    live = _console_publish(LIVE)
+    draft = _old_draft(LIVE)
+    publish_events.clear()
+    before = dict(table.rows)
+
+    plan = _ok(_archive(LIVE, draft, dry=True))
+    assert plan["state"] == "draft" and plan["liveVersionId"] == live
+    assert plan["title"] == "Brüche addieren (alt)"
+    assert plan["wouldBeRefused"] is None
+    assert _business_rows_added(table, before) == set()
+    assert curriculum_ops_repo.get_version(LIVE, draft)["state"] == "draft"
+
+    result = _ok(_archive(LIVE, draft, dry=False))
+
+    assert result["status"] == "archived"
+    stored = curriculum_ops_repo.get_version(LIVE, draft)
+    assert stored["state"] == "archived" and stored["archive_reason"] == "Old draft. (agent)"
+    assert stored["updated_by"] == catalog.OPERATOR_ACTOR_ID
+    assert _live(LIVE) == live
+    assert publish_events == [(LIVE, "archive")]
+    row = _audit_rows(table)[-1]
+    assert row["action"] == "archive_lesson_version" and row["target_id"] == LIVE
+    assert draft in row["evidence_reference"] and "Old draft." in row["evidence_reference"]
+    _refused(_archive(LIVE, draft, dry=True), "already_archived")
+
+
+def test_the_live_version_and_unknown_versions_are_not_archived(table) -> None:
+    live = _console_publish(LIVE)
+    _refused(_archive(LIVE, live, dry=True), "live_version")
+    _refused(_archive(LIVE, live, dry=False), "live_version")
+    _refused(_archive(LIVE, "lessonv_no_such", dry=True), "version_not_found")
+    assert curriculum_ops_repo.get_version(LIVE, live)["state"] == "published"
+
+
+def test_active_assignments_are_named_by_the_dry_run_and_refuse_the_archive(table) -> None:
+    _console_publish(LIVE)
+    draft = _old_draft(LIVE)
+    table.rows[("ASSIGNMENT#a1", "META")] = {
+        "PK": "ASSIGNMENT#a1",
+        "SK": "META",
+        "entity_type": "learning_assignment",
+        "lesson_id": LIVE,
+        "status": "assigned",
+    }
+
+    plan = _ok(_archive(LIVE, draft, dry=True))
+    assert plan["wouldBeRefused"]["code"] == "active_assignments_block_archive"
+
+    _refused(_archive(LIVE, draft, dry=False), "active_assignments_block_archive")
+    assert curriculum_ops_repo.get_version(LIVE, draft)["state"] == "draft"
 
 
 def test_an_unknown_lesson_is_not_found(table) -> None:

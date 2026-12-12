@@ -127,6 +127,7 @@ def test_the_operation_list_is_exactly_this() -> None:
         "apply_curriculum_migration": catalog.Effect.WRITE,
         "publish_curriculum_drafts": catalog.Effect.WRITE,
         "rollback_lesson": catalog.Effect.WRITE,
+        "archive_lesson_version": catalog.Effect.WRITE,
     }
     assert set(entry.RUNNERS) == set(catalog.OPERATIONS_BY_NAME)
 

@@ -66,6 +66,7 @@ RUNNERS: Mapping[str, Runner] = {
     "apply_curriculum_migration": curriculum.apply_curriculum_migration,
     "publish_curriculum_drafts": curriculum.publish_curriculum_drafts,
     "rollback_lesson": curriculum.rollback_lesson,
+    "archive_lesson_version": curriculum.archive_lesson_version,
 }
 
 _AGENT_PATTERN = re.compile(r"[^A-Za-z0-9._-]")

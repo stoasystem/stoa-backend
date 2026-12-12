@@ -448,6 +448,29 @@ class RollbackLessonArguments(_Arguments):
         return self
 
 
+class ArchiveLessonVersionArguments(_Arguments):
+    publicLessonId: str = Field(min_length=1, max_length=160, description=_LESSON_ID_DESCRIPTION)
+    versionId: str = Field(
+        min_length=1,
+        max_length=128,
+        description="The version to archive. Never the live one: students do not see it.",
+    )
+    reason: str = Field(
+        min_length=1,
+        max_length=300,
+        description=(
+            "Why, e.g. 'Draft from the superseded batch-3 import.' Kept in the lesson's audit."
+        ),
+    )
+    dryRun: bool = Field(strict=True, description=DRY_RUN_DESCRIPTION)
+
+    @model_validator(mode="after")
+    def _reason_says_something(self) -> "ArchiveLessonVersionArguments":
+        if not self.reason.strip():
+            raise ValueError("reason must not be blank")
+        return self
+
+
 @dataclass(frozen=True, slots=True)
 class OperationSpec:
     name: str
@@ -789,6 +812,24 @@ OPERATIONS: tuple[OperationSpec, ...] = (
             "audit trail with its reason."
         ),
         arguments=RollbackLessonArguments,
+        destructive=True,
+    ),
+    OperationSpec(
+        name="archive_lesson_version",
+        effect=Effect.WRITE,
+        title="Archive a curriculum lesson version",
+        description=(
+            "Changes data. Students see no change. Before calling, confirm with the "
+            "person: run with dryRun=true first, show them the version (state, title, "
+            "migration, when it was made) next to the live one, and only call with "
+            "dryRun=false once they have said yes. Archives one version of a lesson that "
+            "is not live, such as a draft an older import left behind, as the console's "
+            "archive does, so nobody can send it to review by mistake. Refused for the "
+            "live version, for a version already archived, and while the lesson has "
+            "active assignments (the dry run says so). There is no unarchive. Every "
+            "call, dry runs included, is recorded in the audit trail with its reason."
+        ),
+        arguments=ArchiveLessonVersionArguments,
         destructive=True,
     ),
 )
