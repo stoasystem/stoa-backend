@@ -293,8 +293,12 @@ def build_learning_profile(
     counts them (#673). A caller that already has them from the same evidence
     passes them as `weak`. A subject's `label` is the message catalog's
     `subject.<id>` in `locale` (#662).
+
+    The questions of sessions opened for no subject that named no star of
+    any subject (#731) are one more entry, with `subject` and `rolloutState`
+    null and the label "general"; it is there only when there are some.
     """
-    activity: dict[str, dict[str, Any]] = {}
+    activity: dict[str | None, dict[str, Any]] = {}
     feedback_totals: dict[str, list[int]] = defaultdict(list)
 
     for subject_id in curriculum_service.SUPPORTED_SUBJECTS:
@@ -351,14 +355,13 @@ def weak_topic_response(topic: weak_topics.WeakTopic) -> dict[str, object]:
     }
 
 
-def _empty_subject_activity(subject_id: str, locale: str) -> dict[str, Any]:
-    meta = subject_metadata(subject_id)
+def _empty_subject_activity(subject_id: str | None, locale: str) -> dict[str, Any]:
     return {
         "subject": subject_id,
         # The subject as the reader says it (`subject.<id>`), not the prompt's
-        # English label (#662).
+        # English label (#662); "general" for no subject (#731).
         "label": subject_name(subject_id, locale),
-        "rolloutState": meta["rollout_state"],
+        "rolloutState": None if subject_id is None else subject_metadata(subject_id)["rollout_state"],
         "questionCount": 0,
         "aiResolvedCount": 0,
         "teacherEscalationCount": 0,

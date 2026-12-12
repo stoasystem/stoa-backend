@@ -92,8 +92,40 @@ def counted_subject(stored: object) -> str:
     Only for tallies over old records (weak topics, activity, memory), where a
     record has to land in some bucket and math is the subject the platform
     teaches in full. Nothing a client writes and no prompt goes through here.
+    An Ask question of a session opened for no subject is not an old record:
+    it is counted by `asked_subject`.
     """
     return subject_id(stored) or "math"
+
+
+def asked_subject(stored: object, named: Iterable[object] = ()) -> str | None:
+    """The subject one Ask question is counted under (#731), or None for none.
+
+    `stored` is the subject its session was opened for; a session that has one
+    counts there (`counted_subject`). A session opened for no subject (#729:
+    asked from the star map's home) stores none, and each of its questions
+    counts under the subject of the first star its answer named that belongs
+    to one: `named` are those stars' subjects, in the order the answer named
+    them. With none, the question counts under no subject, which a reader is
+    shown as "general" (`activity.subject.unknown`), never as math.
+
+    Every session opened before #729 stored a subject, so nothing counted from
+    one changes.
+    """
+    if stored is not None and not (isinstance(stored, str) and not stored.strip()):
+        return counted_subject(stored)
+    return next((canonical for value in named if (canonical := subject_id(value))), None)
+
+
+def filed_subjects(catalog: Mapping[str, Any]) -> dict[str, object]:
+    """The subject each unit and topic of a student catalog is filed under, by
+    id, as stored; a unit's first."""
+    subjects: dict[str, object] = {}
+    for key in ("units", "topics"):
+        for row in catalog.get(key) or ():
+            if isinstance(row, Mapping) and row.get("id"):
+                subjects.setdefault(str(row["id"]), row.get("subjectId"))
+    return subjects
 
 
 def same_subject(stored: object, requested: object) -> bool:

@@ -487,9 +487,11 @@ class LearningSubjectDefinition(BaseModel):
 
 
 class LearningSubjectActivity(BaseModel):
-    subject: str
+    # Null with `rolloutState`: questions of sessions opened for no subject
+    # that named no star of any subject, labelled "general" (#731).
+    subject: str | None
     label: str
-    rolloutState: str
+    rolloutState: str | None
     questionCount: int
     aiResolvedCount: int
     teacherEscalationCount: int
@@ -497,7 +499,8 @@ class LearningSubjectActivity(BaseModel):
 
 
 class LearningWeakTopic(BaseModel):
-    subject: str
+    # Null for a name an answer of a session with no subject wrote freely (#731).
+    subject: str | None
     topicId: str
     label: str
     #: Mistakes that still count plus knowledge points named (#673).

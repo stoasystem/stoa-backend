@@ -228,8 +228,14 @@ class Answer(NamedTuple):
     #: Whether it answered a new question: `structured.kind == "answer"`; a
     #: follow-up (`followUp`) and an answer stored without a structure did not.
     new_question: bool
-    #: The session's subject, as stored on its record; empty without a record.
+    #: The session's subject, as stored on its record; empty without a record
+    #: and for a session opened for no subject (#729).
     subject: str
+    #: The unit ids of the stars the answer named as its knowledge points
+    #: (`structured.knowledgePoints[].unitId`), in its order; a point it wrote
+    #: freely names none. What a question of a session with no subject is
+    #: counted under (#731).
+    units: tuple[str, ...] = ()
 
 
 class StudentPeriod(NamedTuple):
@@ -276,9 +282,22 @@ def between(student_id: str, start: datetime, end: datetime) -> StudentPeriod:
                 created_at=str(row["created_at"]),
                 new_question=isinstance(structured, Mapping) and structured.get("kind") == "answer",
                 subject=str(subjects[conversation_id] or ""),
+                units=_named_units(structured),
             )
         )
     return StudentPeriod(records, answers)
+
+
+def _named_units(structured: object) -> tuple[str, ...]:
+    """The unit ids of the stars a stored answer named; a malformed point names none."""
+    points = structured.get("knowledgePoints") if isinstance(structured, Mapping) else None
+    return tuple(
+        unit
+        for point in (points if isinstance(points, list) else ())
+        if isinstance(point, Mapping)
+        and isinstance(unit := point.get("unitId"), str)
+        and unit
+    )
 
 
 def _within(raw: object, start: datetime, end: datetime) -> bool:
