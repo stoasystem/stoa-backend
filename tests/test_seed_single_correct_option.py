@@ -60,3 +60,15 @@ def test_every_multiple_choice_answer_is_one_distinct_option():
         options = challenge["options"]
         assert len(set(options)) == len(options), challenge["challenge_id"]
         assert options.count(challenge["correct_answer"]) == 1, challenge["challenge_id"]
+
+
+def test_the_first_step_question_offers_one_valid_first_step():
+    """`gleichungen-l2-c3` asked for the right first step on 5·x + 12 = 47 and
+    offered "Dividiere durch 5" beside the marked "Subtrahiere 12 auf beiden
+    Seiten": dividing both sides by 5 first is just as valid, so a student who
+    picked it was told they were wrong. Its distractor now breaks the equation."""
+    challenge = next(c for c in _challenges() if c["challenge_id"] == "gleichungen-l2-c3")
+    assert challenge["correct_answer"] == "Subtrahiere 12 auf beiden Seiten"
+    assert not [option for option in challenge["options"] if option.startswith("Dividiere")]
+    for text in challenge["translations"].values():
+        assert not [option for option in text["options"] if re.match(r"Divi", option)]

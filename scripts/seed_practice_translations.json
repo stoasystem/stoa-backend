@@ -393,38 +393,38 @@
     "en": {
       "prompt": "What is the right first step for solving 5·x + 12 = 47?",
       "options": [
-        "Divide by 5",
+        "Subtract 12 from the left side only",
         "Subtract 12 from both sides",
         "Add 47 to both sides",
         "Multiply by 12"
       ],
       "explanation": "First step: 47 − 12 = 35, so 5·x = 35. Then :5 → x = 7.",
       "correct_feedback": "Exactly! First −12, then :5.",
-      "incorrect_feedback": "First get rid of the term without x."
+      "incorrect_feedback": "First remove the number without x (the 12), from both sides."
     },
     "fr": {
       "prompt": "Quelle est la bonne première étape pour résoudre 5·x + 12 = 47 ?",
       "options": [
-        "Diviser par 5",
+        "Soustraire 12 seulement du côté gauche",
         "Soustraire 12 des deux côtés",
         "Ajouter 47 des deux côtés",
         "Multiplier par 12"
       ],
       "explanation": "Première étape : 47 − 12 = 35, donc 5·x = 35. Puis :5 → x = 7.",
       "correct_feedback": "Exact ! D’abord −12, puis :5.",
-      "incorrect_feedback": "Élimine d’abord le terme sans x."
+      "incorrect_feedback": "Élimine d’abord le nombre sans x (le 12), des deux côtés."
     },
     "it": {
       "prompt": "Qual è il primo passo giusto per risolvere 5·x + 12 = 47?",
       "options": [
-        "Dividere per 5",
+        "Sottrarre 12 solo dal membro di sinistra",
         "Sottrarre 12 da entrambi i membri",
         "Aggiungere 47 a entrambi i membri",
         "Moltiplicare per 12"
       ],
       "explanation": "Primo passo: 47 − 12 = 35, quindi 5·x = 35. Poi :5 → x = 7.",
       "correct_feedback": "Esatto! Prima −12, poi :5.",
-      "incorrect_feedback": "Elimina prima il termine senza x."
+      "incorrect_feedback": "Elimina prima il numero senza x (il 12), da entrambi i membri."
     }
   },
   "gleichungen-l3-c1": {
@@ -489,19 +489,19 @@
   },
   "gleichungen-l4-c1": {
     "en": {
-      "prompt": "(ZAP 2023) Solve: 6·(x − 3) = 30. What is x?",
+      "prompt": "Solve: 6·(x − 3) = 30. What is x?",
       "explanation": "6·(x − 3) = 30 → x − 3 = 5 → x = 8.",
       "correct_feedback": "Correct! x = 8.",
       "incorrect_feedback": "Step 1: :6 → x − 3 = 5. Step 2: +3 → x = 8."
     },
     "fr": {
-      "prompt": "(ZAP 2023) Résous : 6·(x − 3) = 30. Que vaut x ?",
+      "prompt": "Résous : 6·(x − 3) = 30. Que vaut x ?",
       "explanation": "6·(x − 3) = 30 → x − 3 = 5 → x = 8.",
       "correct_feedback": "Juste ! x = 8.",
       "incorrect_feedback": "Étape 1 : :6 → x − 3 = 5. Étape 2 : +3 → x = 8."
     },
     "it": {
-      "prompt": "(ZAP 2023) Risolvi: 6·(x − 3) = 30. Quanto vale x?",
+      "prompt": "Risolvi: 6·(x − 3) = 30. Quanto vale x?",
       "explanation": "6·(x − 3) = 30 → x − 3 = 5 → x = 8.",
       "correct_feedback": "Giusto! x = 8.",
       "incorrect_feedback": "Passo 1: :6 → x − 3 = 5. Passo 2: +3 → x = 8."
@@ -509,7 +509,7 @@
   },
   "gleichungen-l4-c2": {
     "en": {
-      "prompt": "(ZAP) Lena is twice as old as her brother. Together their ages add up to 18. How old is Lena?",
+      "prompt": "Lena is twice as old as her brother. Together their ages add up to 18. How old is Lena?",
       "accepted_answers": [
         "12 years",
         "12 years old"
@@ -519,7 +519,7 @@
       "incorrect_feedback": "Brother = x, Lena = 2x. Together: x + 2x = 18."
     },
     "fr": {
-      "prompt": "(ZAP) Lena a deux fois l’âge de son frère. La somme de leurs âges est 18. Quel âge a Lena ?",
+      "prompt": "Lena a deux fois l’âge de son frère. La somme de leurs âges est 18. Quel âge a Lena ?",
       "accepted_answers": [
         "12 ans"
       ],
@@ -528,7 +528,7 @@
       "incorrect_feedback": "Frère = x, Lena = 2x. Ensemble : x + 2x = 18."
     },
     "it": {
-      "prompt": "(ZAP) Lena ha il doppio dell’età di suo fratello. La somma delle loro età è 18. Quanti anni ha Lena?",
+      "prompt": "Lena ha il doppio dell’età di suo fratello. La somma delle loro età è 18. Quanti anni ha Lena?",
       "accepted_answers": [
         "12 anni"
       ],
@@ -539,19 +539,19 @@
   },
   "gleichungen-l4-c3": {
     "en": {
-      "prompt": "(ZAP) A rectangle has a perimeter of 36 cm. Its length is 4 cm more than its width. How wide is the rectangle?",
+      "prompt": "A rectangle has a perimeter of 36 cm. Its length is 4 cm more than its width. How wide is the rectangle?",
       "explanation": "Width = w, length = w + 4. 2(w + w + 4) = 36 → 4w + 8 = 36 → 4w = 28 → w = 7 cm.",
       "correct_feedback": "Correct! The width is 7 cm.",
       "incorrect_feedback": "Equation: 2·(width + length) = 36. Replace length with width + 4."
     },
     "fr": {
-      "prompt": "(ZAP) Un rectangle a un périmètre de 36 cm. Sa longueur mesure 4 cm de plus que sa largeur. Quelle est la largeur du rectangle ?",
+      "prompt": "Un rectangle a un périmètre de 36 cm. Sa longueur mesure 4 cm de plus que sa largeur. Quelle est la largeur du rectangle ?",
       "explanation": "Largeur = l, longueur = l + 4. 2(l + l + 4) = 36 → 4l + 8 = 36 → 4l = 28 → l = 7 cm.",
       "correct_feedback": "Juste ! La largeur est de 7 cm.",
       "incorrect_feedback": "Équation : 2·(largeur + longueur) = 36. Remplace la longueur par largeur + 4."
     },
     "it": {
-      "prompt": "(ZAP) Un rettangolo ha un perimetro di 36 cm. La lunghezza supera la larghezza di 4 cm. Quanto è largo il rettangolo?",
+      "prompt": "Un rettangolo ha un perimetro di 36 cm. La lunghezza supera la larghezza di 4 cm. Quanto è largo il rettangolo?",
       "explanation": "Larghezza = l, lunghezza = l + 4. 2(l + l + 4) = 36 → 4l + 8 = 36 → 4l = 28 → l = 7 cm.",
       "correct_feedback": "Giusto! La larghezza è di 7 cm.",
       "incorrect_feedback": "Equazione: 2·(larghezza + lunghezza) = 36. Sostituisci la lunghezza con larghezza + 4."
@@ -988,7 +988,7 @@
   },
   "prozentrechnung-l4-c1": {
     "en": {
-      "prompt": "(ZAP 2024) 60% of a class are girls. There are 15 girls. How many students are in the class?",
+      "prompt": "60% of a class are girls. There are 15 girls. How many students are in the class?",
       "accepted_answers": [
         "25 students",
         "25 pupils",
@@ -999,7 +999,7 @@
       "incorrect_feedback": "100% = part : percentage × 100 = 15 : 60 × 100."
     },
     "fr": {
-      "prompt": "(ZAP 2024) Dans une classe, 60 % des élèves sont des filles. Il y a 15 filles. Combien d’élèves compte la classe ?",
+      "prompt": "Dans une classe, 60 % des élèves sont des filles. Il y a 15 filles. Combien d’élèves compte la classe ?",
       "accepted_answers": [
         "25 élèves",
         "25 enfants"
@@ -1009,7 +1009,7 @@
       "incorrect_feedback": "100 % = partie : pourcentage × 100 = 15 : 60 × 100."
     },
     "it": {
-      "prompt": "(ZAP 2024) In una classe il 60 % sono ragazze. Le ragazze sono 15. Quanti allievi ha la classe?",
+      "prompt": "In una classe il 60 % sono ragazze. Le ragazze sono 15. Quanti allievi ha la classe?",
       "accepted_answers": [
         "25 allievi",
         "25 alunni",
@@ -1022,7 +1022,7 @@
   },
   "prozentrechnung-l4-c2": {
     "en": {
-      "prompt": "(ZAP) A bike costs CHF 450. The price is raised by 10% and then lowered by 10%. How much does the bike cost now?",
+      "prompt": "A bike costs CHF 450. The price is raised by 10% and then lowered by 10%. How much does the bike cost now?",
       "options": [
         "CHF 445.50",
         "CHF 450",
@@ -1034,13 +1034,13 @@
       "incorrect_feedback": "+10% of 450 = 495. Then −10% of 495 (not of 450)!"
     },
     "fr": {
-      "prompt": "(ZAP) Un vélo coûte CHF 450.–. Son prix augmente de 10 %, puis baisse de 10 %. Combien coûte le vélo maintenant ?",
+      "prompt": "Un vélo coûte CHF 450.–. Son prix augmente de 10 %, puis baisse de 10 %. Combien coûte le vélo maintenant ?",
       "explanation": "450 × 1,1 = 495. 495 × 0,9 = 445,5, donc CHF 445.50. La hausse et la baisse ne s’annulent pas.",
       "correct_feedback": "Exact ! CHF 445.50.",
       "incorrect_feedback": "+10 % de 450 = 495. Puis −10 % de 495 (et non de 450) !"
     },
     "it": {
-      "prompt": "(ZAP) Una bicicletta costa CHF 450.–. Il prezzo aumenta del 10 % e poi diminuisce del 10 %. Quanto costa ora la bicicletta?",
+      "prompt": "Una bicicletta costa CHF 450.–. Il prezzo aumenta del 10 % e poi diminuisce del 10 %. Quanto costa ora la bicicletta?",
       "explanation": "450 × 1,1 = 495. 495 × 0,9 = 445,5, quindi CHF 445.50. L’aumento e la riduzione non si compensano.",
       "correct_feedback": "Esatto! CHF 445.50.",
       "incorrect_feedback": "+10 % di 450 = 495. Poi −10 % di 495 (non di 450)!"
@@ -1048,19 +1048,19 @@
   },
   "prozentrechnung-l4-c3": {
     "en": {
-      "prompt": "(ZAP) Cement and sand are mixed in the ratio 1 : 4. A total of 30 kg of mix is needed. How many kg of cement are needed?",
+      "prompt": "Cement and sand are mixed in the ratio 1 : 4. A total of 30 kg of mix is needed. How many kg of cement are needed?",
       "explanation": "Ratio 1 : 4 → 5 parts in total. Cement = 30/5 × 1 = 6 kg.",
       "correct_feedback": "Correct! 6 kg of cement.",
       "incorrect_feedback": "Total parts = 1 + 4 = 5. Cement = 30 : 5 × 1."
     },
     "fr": {
-      "prompt": "(ZAP) On mélange du ciment et du sable dans le rapport 1 : 4. Il faut 30 kg de mélange en tout. Combien de kg de ciment faut-il ?",
+      "prompt": "On mélange du ciment et du sable dans le rapport 1 : 4. Il faut 30 kg de mélange en tout. Combien de kg de ciment faut-il ?",
       "explanation": "Rapport 1 : 4 → 5 parts en tout. Ciment = 30/5 × 1 = 6 kg.",
       "correct_feedback": "Juste ! 6 kg de ciment.",
       "incorrect_feedback": "Nombre de parts = 1 + 4 = 5. Ciment = 30 : 5 × 1."
     },
     "it": {
-      "prompt": "(ZAP) Cemento e sabbia vengono mescolati nel rapporto 1 : 4. Servono in tutto 30 kg di miscela. Quanti kg di cemento servono?",
+      "prompt": "Cemento e sabbia vengono mescolati nel rapporto 1 : 4. Servono in tutto 30 kg di miscela. Quanti kg di cemento servono?",
       "explanation": "Rapporto 1 : 4 → 5 parti in tutto. Cemento = 30/5 × 1 = 6 kg.",
       "correct_feedback": "Giusto! 6 kg di cemento.",
       "incorrect_feedback": "Parti in tutto = 1 + 4 = 5. Cemento = 30 : 5 × 1."
