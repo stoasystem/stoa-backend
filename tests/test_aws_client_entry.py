@@ -167,7 +167,7 @@ def test_transcribe_streaming_is_asked_in_zurich_inside_the_request() -> None:
     aws.client(Kind.TRANSCRIBE_STREAMING)
     [request] = aws.requests()
     assert (request.service, request.region) == ("transcribe", "eu-central-2")
-    assert (request.config.connect_timeout, request.config.read_timeout) == (2, 20)
+    assert (request.config.connect_timeout, request.config.read_timeout) == (2, 25)
 
 
 def test_bounded_configs_are_kept() -> None:
@@ -246,5 +246,5 @@ def test_the_transcribe_streaming_client_is_built_from_the_shared_session(
     assert (streaming.region, streaming.connect_timeout, streaming.read_timeout) == (
         "eu-central-2",
         2,
-        20,
+        25,
     )

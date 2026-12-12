@@ -4,7 +4,7 @@
 body. Refused without the model being asked while the parent's switch is off or
 no parent is linked, for a recording that is not 16 kHz mono 16-bit PCM WAV
 (the only format Voxtral takes of what a client can send, #542), over 2 MiB or
-over 60 seconds, and past the day's allowance. What Voxtral is
+over 20 seconds (#732), and past the day's allowance. What Voxtral is
 sent is the recording and the transcription prompt, nothing more (ADR-010); the
 recording is found in no table row, no table request, no log line and no
 response besides the transcription.
@@ -282,17 +282,41 @@ def test_a_wav_with_chunks_besides_fmt_and_data_is_read() -> None:
 # ── Length and size ──────────────────────────────────────────────────────────
 
 
-def test_a_minute_is_taken_and_longer_is_refused(table, voxtral, allowed) -> None:
-    minute = recordings.wav(60)
-    assert len(minute) < voice_transcription.MAX_BYTES
-    assert _post(minute).status_code == 200
+def test_twenty_seconds_are_taken_and_longer_is_refused(table, voxtral, allowed) -> None:
+    """#732: Transcribe takes as long as the recording, and the request has 29 seconds."""
+    assert voice_transcription.MAX_SECONDS == 20
+    limit = recordings.wav(20.4)
+    assert len(limit) < voice_transcription.MAX_BYTES
+    assert _post(limit).status_code == 200
 
-    response = _post(recordings.wav(62))
+    response = _post(recordings.wav(21))
 
     assert response.status_code == 422
     assert _code(response) == "voice_recording_too_long"
-    assert "60" in response.json()["detail"]["message"]
+    assert "20" in response.json()["detail"]["message"]
     assert len(voxtral.requests) == 1
+
+
+@pytest.mark.parametrize("seconds", [21, 59, 60])
+def test_a_recording_past_twenty_seconds_is_refused_without_asking_transcribe(
+    table, transcribe, allowed, seconds: float
+) -> None:
+    """What used to fit the minute is refused at once, not left to time out at the gateway."""
+    response = _post(recordings.wav(seconds))
+
+    assert response.status_code == 422
+    assert _code(response) == "voice_recording_too_long"
+    assert "20" in response.json()["detail"]["message"]
+    assert transcribe.requests == []
+    assert _count() == 0
+
+
+def test_the_whole_stream_fits_inside_the_lambdas_29_seconds() -> None:
+    """The longest recording, streamed at the speed Transcribe works, plus the connect, ends in time."""
+    streaming = aws.KINDS[aws.Kind.TRANSCRIBE_STREAMING].config
+    longest = voice_transcription.MAX_SECONDS + voice_transcription._FRAME_SLACK_SECONDS
+    assert streaming.read_timeout >= longest + 2  # Transcribe ran about 0.2 s past the audio
+    assert streaming.connect_timeout + streaming.read_timeout <= 27
 
 
 def test_a_recording_over_two_mebibytes_is_refused(table, voxtral, allowed) -> None:
@@ -583,7 +607,7 @@ def test_a_refused_recording_is_in_no_log_either(
 # ── The length, read from the recording ──────────────────────────────────────
 
 
-@pytest.mark.parametrize("seconds", [0.5, 17.5, 59.98])
+@pytest.mark.parametrize("seconds", [0.5, 17.5, 19.98])
 def test_the_length_is_read_from_the_data_chunk(seconds: float) -> None:
     recording = voice_audio.read(recordings.wav(seconds), "audio/wav")
 

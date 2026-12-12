@@ -31,13 +31,16 @@ from stoa.services.transcription import Transcriber, TranscriptionFailed
 
 logger = log_facts.get_logger(__name__)
 
-# A spoken question is meant to take under 30 seconds (#469); a minute leaves a
-# child room to finish a sentence. The client stops recording there.
-MAX_SECONDS: Final = 60
-# The client's timer stops the recording a little after the minute.
+# A spoken question is meant to take under 30 seconds (#469). Transcribe
+# streaming takes about as long as the recording itself (measured 2026-12-12,
+# #732), and the request has 29 seconds (the HTTP API's 30 s cannot be raised,
+# the Lambda stops at 29 s), so a recording may last 20 seconds. The client
+# stops recording there.
+MAX_SECONDS: Final = 20
+# The client's timer stops the recording a little after the limit.
 _FRAME_SLACK_SECONDS: Final = 0.5
-# 16 kHz mono 16-bit WAV (`voice_audio`) is 32,000 bytes a second: a minute and
-# its slack is 1.94 MB with the header, inside 2 MiB. That stays far inside what
+# 16 kHz mono 16-bit WAV (`voice_audio`) is 32,000 bytes a second: 20 seconds
+# and their slack are 0.66 MB with the header, inside 2 MiB. That stays far inside what
 # reaches the function: a binary body comes base64-encoded, 4/3 of its size,
 # inside the 6 MB Lambda request payload (HTTP API's own limit is 10 MB).
 MAX_BYTES: Final = 2 * 1024 * 1024

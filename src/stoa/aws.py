@@ -137,11 +137,13 @@ VOICE_TRANSCRIPTION_CONFIG = Config(
     retries={"mode": "standard", "total_max_attempts": 2},
 )
 
-# One recording is at most a minute. Connecting gets 2 s and the whole stream,
-# from the first audio sent to the last result, 20 s, so a stuck stream ends as
-# our 503 inside the request's 29 seconds, not the gateway's 504. Nothing is
-# retried: a second stream of the same recording would not fit (#732).
-TRANSCRIBE_STREAMING_CONFIG = Config(connect_timeout=2, read_timeout=20)
+# Transcribe takes about as long as the recording (measured 2026-12-12), and a
+# recording is at most 20.5 s (`voice_transcription.MAX_SECONDS` and its slack).
+# Connecting gets 2 s and the whole stream, from the first audio sent to the
+# last result, 25 s: 27 s with the connect, so a stuck stream ends as our 503
+# inside the Lambda's 29 seconds, not the gateway's error. Nothing is retried:
+# a second stream of the same recording would not fit (#732).
+TRANSCRIBE_STREAMING_CONFIG = Config(connect_timeout=2, read_timeout=25)
 
 KINDS: Mapping[Kind, Spec] = {
     Kind.S3: Spec("s3", _api_region),
