@@ -58,6 +58,11 @@ from typing import Any
 
 from stoa.services import answer_judging, knowledge_base_catalog as catalog
 
+try:
+    from scripts import check_letter_names
+except ImportError:  # run as scripts/knowledge_base_import.py, with scripts/ first on the path
+    import check_letter_names  # type: ignore[no-redef]
+
 SOURCE_SCHEMA = "stoa-knowledge-base-source-1"
 TRANSLATED_SCHEMA = "stoa-knowledge-base-translated-1"
 STRUCTURE_SCHEMA = "stoa-knowledge-base-structure-1"
@@ -270,6 +275,31 @@ def _check_point(point: Mapping[str, Any], done: object, units: Mapping[str, str
     return problems
 
 
+def _display_texts(text: Mapping[str, Any]) -> list[str]:
+    """The texts of one locale a student reads: prompt, explanation and options."""
+    texts = [text.get("prompt"), text.get("explanation"), *(text.get("choices") or [])]
+    return [t for t in texts if isinstance(t, str)]
+
+
+def _markup_problems(done: Mapping[str, Any]) -> list[str]:
+    """A letter the German writes as a formula, left outside it in a translation; francs as "Fr." in English."""
+    german = done.get("de")
+    if not isinstance(german, Mapping):
+        return []
+    source = " ".join(_display_texts(german))
+    problems = []
+    for locale in LOCALES:
+        text = done.get(locale)
+        if locale == "de" or not isinstance(text, Mapping):
+            continue
+        for value in _display_texts(text):
+            for _, letter in check_letter_names.lost_letters(source, value):
+                problems.append(f"{locale}: {letter!r} is a formula in German, write ${letter}$")
+            if locale == "en" and check_letter_names.english_francs(value):
+                problems.append("en: francs are written CHF in English, not Fr.")
+    return list(dict.fromkeys(problems))
+
+
 def _check_exercise(exercise: Mapping[str, Any], done: object) -> list[str]:
     if not isinstance(done, Mapping):
         return ["no translation"]
@@ -299,7 +329,7 @@ def _check_exercise(exercise: Mapping[str, Any], done: object) -> list[str]:
             problems.append(f"{locale}: Chinese left in the text")
         if TEXTBOOK_WORDS.search(json.dumps(text, ensure_ascii=False)):
             problems.append(f"{locale}: still points at a textbook")
-    return problems
+    return problems + _markup_problems(done)
 
 
 def merge(source: Mapping[str, Any], filled: Iterable[Mapping[str, Any]]) -> dict[str, Any]:
@@ -1065,6 +1095,7 @@ def zap_exercises(
                 found.append(f"{locale}: prompt, answer and explanation are all needed")
             elif CJK.search(json.dumps(text, ensure_ascii=False)):
                 found.append(f"{locale}: Chinese left in the text")
+        found += _markup_problems(entry)
         if found:
             problems.append({"id": item["id"], "problems": found})
             continue
