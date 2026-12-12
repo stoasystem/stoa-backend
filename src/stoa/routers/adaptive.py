@@ -132,9 +132,10 @@ class MemorySubject(_MemoryItem):
 
 
 class MemorySubjectActivity(_MemoryItem):
-    subject: str
+    # Null with `rolloutState` for questions counted under no subject (#731).
+    subject: str | None
     label: str
-    rollout_state: str = Field(alias="rolloutState")
+    rollout_state: str | None = Field(alias="rolloutState")
     question_count: int = Field(alias="questionCount")
     ai_resolved_count: int = Field(alias="aiResolvedCount")
     teacher_escalation_count: int = Field(alias="teacherEscalationCount")
@@ -142,7 +143,8 @@ class MemorySubjectActivity(_MemoryItem):
 
 
 class MemoryWeakTopic(_MemoryItem):
-    subject: str
+    # Null for a name an answer of a session with no subject wrote freely (#731).
+    subject: str | None
     topic_id: str = Field(alias="topicId")
     label: str
     count: int

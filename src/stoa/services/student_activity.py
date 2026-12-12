@@ -30,6 +30,14 @@ knowledge point by the name `curriculum_names` gives it in that language, or
 none - never its stored id. An entry's subject is the canonical id
 (`curriculum_service.subject_id`), or none for a subject the platform does not
 teach (#662); the client names it.
+
+**Which subject a question counts under** (#731) is its session's. A session
+opened for no subject (#729: asked from the star map's home) has none, so each
+of its questions counts under the subject of the first star its answer named
+(`curriculum_service.asked_subject`), and with none under no subject (`None`),
+never as math. A help request of such a session counts under the subject of
+the session's newest question the stretch read. Read as the rows are, so a
+question asked before #731 counts this way too, with nothing written back.
 """
 
 from __future__ import annotations
@@ -93,8 +101,9 @@ class Counts:
     lessons_completed: int
     mistakes: int
     #: The Ask numbers per subject, under its canonical id
-    #: (`curriculum_service.counted_subject`).
-    by_subject: Mapping[str, SubjectCounts] = field(default_factory=dict)
+    #: (`curriculum_service.asked_subject`); under None, the questions of
+    #: sessions opened for no subject that named no star of any subject.
+    by_subject: Mapping[str | None, SubjectCounts] = field(default_factory=dict)
 
 
 @dataclass(frozen=True, slots=True)
@@ -119,23 +128,25 @@ def counts(
     sessions = learning_session.between(student_id, period.start, period.end)
     requests = _holding_requests(student_id)
     asked = [request for request in requests.values() if period.holds(help_requests.asked_at(request))]
+    attributed = _Attribution(sessions.answers, evidence)
 
-    subjects: dict[str, list[int]] = {}
+    subjects: dict[str | None, list[int]] = {}
 
-    def tally(subject: object, slot: int) -> None:
-        subjects.setdefault(curriculum_service.counted_subject(subject), [0, 0, 0])[slot] += 1
+    def tally(subject: str | None, slot: int) -> None:
+        subjects.setdefault(subject, [0, 0, 0])[slot] += 1
 
     new_questions = ai_resolved = 0
     for answer in sessions.answers:
         if not answer.new_question:
             continue
         new_questions += 1
-        tally(answer.subject, 0)
+        subject = attributed.question(answer)
+        tally(subject, 0)
         if answer.conversation_id not in requests:
             ai_resolved += 1
-            tally(answer.subject, 1)
+            tally(subject, 1)
     for request in asked:
-        tally(request.get("subject"), 2)
+        tally(attributed.request(request), 2)
 
     return Counts(
         new_questions=new_questions,
@@ -143,8 +154,12 @@ def counts(
         teacher_help=len(asked),
         lessons_completed=len(evidence.completions_between(period.start, period.end)),
         mistakes=len(evidence.mistakes_between(period.start, period.end)),
+        # The subjects in id order, no subject last.
         by_subject={
-            subject: SubjectCounts(*numbers) for subject, numbers in sorted(subjects.items())
+            subject: SubjectCounts(*numbers)
+            for subject, numbers in sorted(
+                subjects.items(), key=lambda item: (item[0] is None, item[0] or "")
+            )
         },
     )
 
@@ -181,15 +196,20 @@ def activities(
     locale: str,
 ) -> list[Activity]:
     """Every entry of `period`, newest first: the sessions started in it, the
-    lessons finished and the wrong answers given."""
-    sessions = learning_session.between(student_id, period.start, period.end).records
+    lessons finished and the wrong answers given.
+
+    A session opened for no subject is entered under the subject its first
+    question of the stretch counts under (#731), or none.
+    """
+    sessions = learning_session.between(student_id, period.start, period.end)
     entries = _entries(
-        sessions,
+        sessions.records,
         evidence.completions_between(period.start, period.end),
         evidence.mistakes_between(period.start, period.end),
         requests=_holding_requests(student_id),
         evidence=evidence,
         locale=locale,
+        asked=_Attribution(sessions.answers, evidence).first_by_session(),
     )
     return newest_first(entries)
 
@@ -206,6 +226,53 @@ def newest_first(entries: Iterable[Activity], limit: int | None = None) -> list[
         reverse=True,
     )
     return ordered if limit is None else ordered[:limit]
+
+
+class _Attribution:
+    """Which subject the questions and help requests of one stretch count under (#731)."""
+
+    def __init__(
+        self,
+        answers: Iterable[learning_session.Answer],
+        evidence: student_evidence.StudentEvidence,
+    ) -> None:
+        self._answers = [answer for answer in answers if answer.new_question]
+        self._filed: Mapping[str, object] | None = None
+        self._evidence = evidence
+
+    def question(self, answer: learning_session.Answer) -> str | None:
+        if answer.subject.strip():
+            return curriculum_service.asked_subject(answer.subject)
+        # Only a session with no subject needs the catalog, read once.
+        if self._filed is None:
+            self._filed = curriculum_service.filed_subjects(self._evidence.content.catalog)
+        filed = self._filed
+        return curriculum_service.asked_subject(None, (filed.get(unit) for unit in answer.units))
+
+    def request(self, request: Mapping[str, Any]) -> str | None:
+        """A help request's subject: its session's, or for a session with no
+        subject, that of the session's newest question read."""
+        stored = request.get("subject")
+        if stored is not None and not (isinstance(stored, str) and not stored.strip()):
+            return curriculum_service.asked_subject(stored)
+        conversation_id = str(request.get("conversation_id") or "")
+        newest = next(
+            (
+                answer
+                for answer in reversed(self._answers)
+                if answer.conversation_id == conversation_id
+            ),
+            None,
+        )
+        return self.question(newest) if newest is not None else None
+
+    def first_by_session(self) -> dict[str, str | None]:
+        """Each session's first question's subject, by session id."""
+        first: dict[str, str | None] = {}
+        for answer in self._answers:
+            if answer.conversation_id not in first:
+                first[answer.conversation_id] = self.question(answer)
+        return first
 
 
 def _holding_requests(student_id: str) -> dict[str, dict[str, Any]]:
@@ -225,11 +292,14 @@ def _entries(
     requests: Mapping[str, Mapping[str, Any]],
     evidence: student_evidence.StudentEvidence,
     locale: str,
+    asked: Mapping[str, str | None] | None = None,
 ) -> list[Activity]:
     content = evidence.content
     names = curriculum_names.for_reader(locale, catalog=content.catalog, rows=content.named_rows)
     entries = [
-        entry for session in sessions if (entry := _session(session, requests, locale)) is not None
+        entry
+        for session in sessions
+        if (entry := _session(session, requests, locale, asked or {})) is not None
     ]
     entries.extend(
         entry for lesson in completions if (entry := _lesson(lesson, names, locale)) is not None
@@ -241,7 +311,10 @@ def _entries(
 
 
 def _session(
-    session: Mapping[str, Any], requests: Mapping[str, Mapping[str, Any]], locale: str
+    session: Mapping[str, Any],
+    requests: Mapping[str, Mapping[str, Any]],
+    locale: str,
+    asked: Mapping[str, str | None],
 ) -> Activity | None:
     created_at = _text(session.get("created_at"))
     conversation_id = _text(session.get("conversation_id"))
@@ -258,7 +331,10 @@ def _session(
         # A session's title and preview are the child's own words; a parent
         # reads that there was a conversation, never what was asked (#143).
         summary="",
-        subject=curriculum_service.subject_id(session.get("subject")),
+        # A session opened for no subject: its first question's (#731).
+        subject=curriculum_service.subject_id(session.get("subject"))
+        if _text(session.get("subject"))
+        else asked.get(conversation_id),
         created_at=created_at,
     )
 

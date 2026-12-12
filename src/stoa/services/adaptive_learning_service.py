@@ -1504,12 +1504,14 @@ def _build_memory_snapshots(
     """One snapshot per weak topic, the heaviest twenty, worked out on each read (#675).
 
     The topics are `weak_topics`' (#673); a snapshot's exercise attempts are
-    the topic's wrong answers that still count. Nothing here is stored.
+    the topic's wrong answers that still count. Nothing here is stored. A
+    topic counted under no subject (#731) has no subject's lessons to follow
+    or practise, so it has no snapshot; the profile still lists it.
     """
     now = now_iso()
     snapshots = []
     for topic in weak:
-        if subject and topic.subject != subject:
+        if topic.subject is None or (subject and topic.subject != subject):
             continue
         snapshots.append(
             {
@@ -1718,6 +1720,9 @@ def _sequencing_signal_index(
 ) -> dict[tuple[str, str], dict[str, Any]]:
     signals: dict[tuple[str, str], dict[str, Any]] = {}
     for position, topic in enumerate(profile.get("weakTopics", [])[:10]):
+        # A topic counted under no subject (#731) has no practice to recommend.
+        if topic.get("subject") is None:
+            continue
         topic_subject = _safe_subject(topic.get("subject"))
         if subject and topic_subject != subject:
             continue

@@ -5752,12 +5752,26 @@
             "type": "integer"
           },
           "rolloutState": {
-            "title": "Rolloutstate",
-            "type": "string"
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Rolloutstate"
           },
           "subject": {
-            "title": "Subject",
-            "type": "string"
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Subject"
           },
           "teacherEscalationCount": {
             "title": "Teacherescalationcount",
@@ -5831,8 +5845,15 @@
             "type": "integer"
           },
           "subject": {
-            "title": "Subject",
-            "type": "string"
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Subject"
           },
           "topicId": {
             "title": "Topicid",
@@ -6381,12 +6402,26 @@
             "type": "integer"
           },
           "rolloutState": {
-            "title": "Rolloutstate",
-            "type": "string"
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Rolloutstate"
           },
           "subject": {
-            "title": "Subject",
-            "type": "string"
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Subject"
           },
           "teacherEscalationCount": {
             "title": "Teacherescalationcount",
@@ -6532,8 +6567,15 @@
             "type": "integer"
           },
           "subject": {
-            "title": "Subject",
-            "type": "string"
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Subject"
           },
           "topicId": {
             "title": "Topicid",

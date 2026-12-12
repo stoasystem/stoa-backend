@@ -10,6 +10,12 @@ memory, the hint an Ask answer gets and the practice recommendations - asks
   carries first, then its topic id, a title in any language or an old slug.
   A name the curriculum does not know, one an answer wrote freely, is one
   topic per subject and name compared without case, shown as written.
+- **The subject** is the curriculum's for a topic it knows, else the one the
+  evidence was recorded under; a record with none counts as math, as it
+  always has - except an Ask record of a session opened for no subject
+  (#729), whose free names count under the subject of the first star the
+  same answer named, and with none under no subject (`None`), never as math
+  (#731, `curriculum_service.asked_subject`).
 - **A corrected mistake does not count.** Once an exercise has been answered
   right, every earlier wrong answer to it is put right; any later right answer
   counts, self-reported ones too, however long ago. A mistake on an exercise
@@ -34,6 +40,7 @@ from dataclasses import dataclass, field
 from datetime import UTC, datetime, timedelta
 from typing import Any
 
+from stoa.db.repositories import asked_knowledge_repo
 from stoa.services import curriculum_names, curriculum_service, student_evidence
 
 #: What one wrong answer that still counts weighs.
@@ -48,8 +55,9 @@ WINDOW = timedelta(days=90)
 class WeakTopic:
     """One weak topic, as every reader is given it."""
 
-    #: The canonical subject id (`math`, `physics`, ...).
-    subject: str
+    #: The canonical subject id (`math`, `physics`, ...); None for a name an
+    #: Ask answer of a session with no subject wrote freely, beside no star (#731).
+    subject: str | None
     #: The unit or topic id the curriculum knows it by, or the free name compared without case.
     topic_id: str
     #: Its name in the reader's language, or the free name as written.
@@ -86,7 +94,7 @@ def for_student(
         curriculum_names.for_reader(
             locale, catalog=evidence.content.catalog, rows=evidence.content.named_rows
         ),
-        _subjects_of(evidence.content.catalog),
+        curriculum_service.filed_subjects(evidence.content.catalog),
     )
     corrected = evidence.last_answered_right
 
@@ -110,12 +118,14 @@ def for_student(
         )
 
     for record in asked:
+        unassigned = _unassigned(record)
         for seed in _named(record):
             moment = _moment(seed["at"])
             if not _within(moment, start, until):
                 continue
             tally.add(
-                subject=seed["subject"],
+                subject=tally.asked_subject(record) if unassigned else seed["subject"],
+                attributed=unassigned,
                 spelling=seed["spelling"],
                 label=seed["label"],
                 points=ASKED_POINTS,
@@ -127,9 +137,17 @@ def for_student(
     return tally.ranked()
 
 
+def _unassigned(record: Mapping[str, Any]) -> bool:
+    """Whether `record` is an Ask record of a session opened for no subject."""
+    subject = record.get("subject")
+    return record.get("entity_type") == asked_knowledge_repo.ENTITY_TYPE and (
+        subject is None or (isinstance(subject, str) and not subject.strip())
+    )
+
+
 @dataclass(slots=True)
 class _Topic:
-    subject: str
+    subject: str | None
     topic_id: str
     name: str
     score: int = 0
@@ -144,12 +162,32 @@ class _Tally:
     def __init__(self, names: curriculum_names.Names, subjects: Mapping[str, object]) -> None:
         self._names = names
         self._subjects = subjects
-        self._topics: dict[tuple[str, str], _Topic] = {}
+        self._topics: dict[tuple[str | None, str], _Topic] = {}
+
+    def asked_subject(self, record: Mapping[str, Any]) -> str | None:
+        """What an Ask record of a session with no subject counts under: the
+        subject of the first star it named that has one."""
+        units = record.get("unit_ids")
+        return curriculum_service.asked_subject(
+            None,
+            (
+                self._subjects.get(unit)
+                for unit in (units if isinstance(units, list) else ())
+                if isinstance(unit, str)
+            ),
+        )
+
+    def _counted(self, subject: object, attributed: bool) -> str | None:
+        # An attributed subject is already one, or none on purpose.
+        if attributed:
+            return curriculum_service.subject_id(subject)
+        return curriculum_service.counted_subject(subject)
 
     def add(
         self,
         *,
         subject: object,
+        attributed: bool = False,
         spelling: object,
         points: int,
         at: str,
@@ -163,11 +201,11 @@ class _Tally:
         written = _written(label) or _written(spelling)
         content_id = self._names.resolve(spelling, label, unit_id=unit_id, lesson_id=lesson_id)
         if content_id is not None:
-            subject_id = curriculum_service.counted_subject(self._subjects.get(content_id) or subject)
+            subject_id = self._counted(self._subjects.get(content_id) or subject, attributed)
             key = (subject_id, content_id)
             name = self._names.name(content_id) or written or content_id
         elif written:
-            subject_id = curriculum_service.counted_subject(subject)
+            subject_id = self._counted(subject, attributed)
             key = (subject_id, written.casefold())
             name = written
         else:
@@ -192,7 +230,7 @@ class _Tally:
                 -topic.score,
                 -(topic.latest or never).timestamp(),
                 topic.name.casefold(),
-                topic.subject,
+                topic.subject or "",
                 topic.topic_id,
             ),
         )
@@ -241,16 +279,6 @@ def _named(record: Mapping[str, Any]) -> list[dict[str, Any]]:
         for point in record.get("knowledge_points") or ()
         if isinstance(point, str) and point.strip()
     ]
-
-
-def _subjects_of(catalog: Mapping[str, Any]) -> dict[str, object]:
-    """The subject each unit and topic of the catalog is filed under; a unit's first."""
-    subjects: dict[str, object] = {}
-    for key in ("units", "topics"):
-        for row in catalog.get(key) or ():
-            if isinstance(row, Mapping) and row.get("id"):
-                subjects.setdefault(str(row["id"]), row.get("subjectId"))
-    return subjects
 
 
 def _written(value: object) -> str:
