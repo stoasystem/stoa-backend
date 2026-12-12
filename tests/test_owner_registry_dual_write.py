@@ -327,6 +327,34 @@ def test_a_recovery_job_registers_its_partition_for_each_targeted_student(table)
     assert _registry(table, TEACHER) == {"OWNS#REPORT_RECOVERY_JOB#job-1": "owner"}
 
 
+def test_a_weekly_report_registers_the_parent_it_was_written_for(table):
+    """The parent's deletion takes the report with it, so it must find it (#726)."""
+    from stoa.db.repositories import report_repo
+
+    db_table.install(table)
+    try:
+        report_repo.try_claim_report_generation(
+            {"report_id": "report-1", "parent_id": PARENT, "student_id": STUDENT,
+             "account_fence_generation": 3, "week_start": "2026-11-30", "status": "generating"}
+        )
+        report_repo.put_recovery_job(
+            {"job_id": "job-1", "status": "pending"},
+            [{"target_id": "t1", "student_id": STUDENT, "parent_id": PARENT}],
+        )
+    finally:
+        db_table.install(None)
+
+    assert ("REPORT#report-1", "SUMMARY") in table.rows
+    assert _registry(table, PARENT) == {
+        "OWNS#REPORT#report-1": "owner",
+        "OWNS#REPORT_RECOVERY_JOB#job-1": "owner",
+    }
+    assert _registry(table, STUDENT) == {
+        "OWNS#REPORT#report-1": "owner",
+        "OWNS#REPORT_RECOVERY_JOB#job-1": "owner",
+    }
+
+
 def test_a_recovery_audit_event_registers_the_parent_and_student_it_names(table):
     """A target's parent is first named by the event that records the target (#573)."""
     from stoa.db.repositories import report_repo

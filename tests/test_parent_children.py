@@ -483,9 +483,13 @@ def test_report_repo_put_recovery_job_persists_summary_and_targets(monkeypatch):
         ],
     )
 
-    # First the targeted student's owner registry row (#397, #589), then the job.
+    # First the owner registry rows of the targeted student and their parent
+    # (#397, #589, #726), then the job.
     assert table.transactions == [
-        [{"Put": {"Item": owner_registry.registry_item("student-1", "REPORT_RECOVERY_JOB#job-1")}}]
+        [
+            {"Put": {"Item": owner_registry.registry_item("student-1", "REPORT_RECOVERY_JOB#job-1")}},
+            {"Put": {"Item": owner_registry.registry_item("parent-1", "REPORT_RECOVERY_JOB#job-1")}},
+        ]
     ]
     assert table.calls[0] == {
         "Item": {

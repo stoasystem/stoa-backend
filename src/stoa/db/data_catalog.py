@@ -734,8 +734,10 @@ _ENTRIES: tuple[DataType, ...] = (
         "stoa.services.help_requests",
         _owner("owner_id", "student_id"),
         _not(
-            "GAP: no rule matches it today - a teacher's deletion leaves their notes, and "
-            "`teacher_name`, in the student's conversation; decide with candidate I",
+            "the teacher who wrote the note, and `teacher_name` beside it: the note is part "
+            "of the student's conversation, which keeps who answered; the teacher's "
+            "deletion leaves it (decided in #726, as for a deleted teacher's id in the "
+            "students' notifications)",
             "teacher_id",
         ),
     ),
@@ -785,7 +787,9 @@ _ENTRIES: tuple[DataType, ...] = (
         (
             *_not("the administrator handling the case", "assigned_admin_id"),
             *_not(
-                "who reported it; no rule matches it today (decide with candidate I)",
+                "who reported it (an id and a role): a safety record needs who raised the "
+                "case, and the case goes with the student's deletion; the reporter's "
+                "deletion leaves it (decided in #726)",
                 "reporter_id",
             ),
         ),
@@ -800,15 +804,10 @@ _ENTRIES: tuple[DataType, ...] = (
     DataType(
         "REPORT_AUDIT_EVENT",
         _repo("report_repo"),
-        _owner("student_id", "owner_id"),
-        (
-            *_not(
-                "GAP: the parent the report went to; no rule matches it today - a parent's "
-                "deletion leaves the audit events naming them (decide with candidate I)",
-                "parent_id",
-            ),
-            *_not(_ADMIN, "actor"),
-        ),
+        # `parent_id`: the parent the report went to, whose deletion takes the
+        # report's events with the report (#726).
+        _owner("student_id", "owner_id", "parent_id"),
+        _not(_ADMIN, "actor"),
     ),
     # An operator's job: no top-level owner; the job's filters can name a
     # student or parent; its audit events name them again in `metadata`.
@@ -834,12 +833,8 @@ _ENTRIES: tuple[DataType, ...] = (
     DataType(
         "REPORT_RECOVERY_JOB_TARGET",
         _repo("report_repo"),
-        _owner("student_id", "owner_id"),
-        _not(
-            "GAP: the parent the report went to; no rule matches it today - a parent's "
-            "deletion leaves the targets naming them (decide with candidate I)",
-            "parent_id",
-        ),
+        # `parent_id`: the parent the report went to, as on the job's filters (#726).
+        _owner("student_id", "owner_id", "parent_id"),
     ),
     DataType("report_object_intent", _repo("report_repo"), _owner("owner_id")),
     DataType("AUDIT_RETENTION_EVENT", _repo("report_repo"), ()),
@@ -961,9 +956,10 @@ _ENTRIES: tuple[DataType, ...] = (
             *_reference("metadata.actor_id", "metadata.teacher_id", "metadata.parent_id"),
         ),
         _not(
-            "GAP: who it went to when that is not its owner (a parent told about a child, "
-            "a teacher); no rule matches it today - the sweep counts it as an unmatched "
-            "mention (decide with candidate I)",
+            "who it went to when that is not its owner (a parent told about a child, a "
+            "teacher): an internal id in a row of the account it is about, which that "
+            "recipient's deletion leaves (decided 2026-11-20 for a teacher, #397; for a "
+            "parent too in #726); the sweep counts it as an unmatched mention",
             "recipient_id",
         ),
     ),
@@ -1113,12 +1109,9 @@ UNTYPED: tuple[DataType, ...] = (
     DataType(
         "report_summary",
         _repo("report_repo"),
-        _owner("student_id", "owner_id"),
-        _not(
-            "GAP: the parent the report went to; no rule matches it today (decide with "
-            "candidate I)",
-            "parent_id",
-        ),
+        # `parent_id`: the parent the report was written for, and the only one who
+        # reads it; their deletion tombstones it, `parent_email` with it (#726).
+        _owner("student_id", "owner_id", "parent_id"),
         untyped_key=KeyShape("REPORT#", sk="SUMMARY"),
     ),
     # Rows with no `entity_type` that belong to no account (#397). They are
