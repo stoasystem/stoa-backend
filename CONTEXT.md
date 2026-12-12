@@ -143,8 +143,8 @@ _Avoid_：把录音或转写结果存下来、把客户端报的时长当真、�
 
 **转写器**：把一段录音变成原语言文字的一层（`transcription.Transcriber`），换模型或换处理方只改这一层；用哪一个由设置 `voice_transcriber` 决定。有两个实现：
 
-- Bedrock 上的 Voxtral Small（`mistral.voxtral-small-24b-2507`），只在爱尔兰（eu-west-1）调用；按 ADR-010，发出去的只有录音（`audio` 内容块）和「原样转写、不翻译、不回答」的提示词，没有学生身份、对话内容或系统提示词。2027-03-30 停用，在被替换之前它仍是默认。被拒收（`ValidationException`、`AccessDeniedException`）的记为 `voice_transcription_refused`，供报警用。
-- Amazon Transcribe 流式转写，在苏黎世（eu-central-2）调用，用来替换 Voxtral（#732）。它只转写，所以没有提示词；发出去的只有录音去掉 WAV 头后的 16 kHz PCM 采样，以及要分辨的几种语言（`transcribe_streaming_languages`，每种语言一个方言）。boto3 没有这个流式接口，由 `stoa.transcribe_stream` 自己走 WebSocket。被拒收（`BadRequestException`、`AccessDeniedException`）的同样记为 `voice_transcription_refused`。
+- Bedrock 上的 Voxtral Small（`mistral.voxtral-small-24b-2507`），只在爱尔兰（eu-west-1）调用；按 ADR-010，发出去的只有录音（`audio` 内容块）和「原样转写、不翻译、不回答」的提示词，没有学生身份、对话内容或系统提示词。2027-03-30 停用；已不是默认，停用前仍可经设置选回。被拒收（`ValidationException`、`AccessDeniedException`）的记为 `voice_transcription_refused`，供报警用。
+- Amazon Transcribe 流式转写，在苏黎世（eu-central-2）调用，替换了 Voxtral，是默认的转写器（#732）。它只转写，所以没有提示词；发出去的只有录音去掉 WAV 头后的 16 kHz PCM 采样，以及要分辨的几种语言（`transcribe_streaming_languages`，每种语言一个方言）。boto3 没有这个流式接口，由 `stoa.transcribe_stream` 自己走 WebSocket。被拒收（`BadRequestException`、`AccessDeniedException`）的同样记为 `voice_transcription_refused`。
 _Avoid_：在转写器里带上学生或对话的任何信息、让它回答问题或翻译。
 
 **当前关系**：此刻是否允许某位家长读取某位学生私密数据的唯一判据；关系被撤销或任一方账号进入删除后即不成立，与它曾经怎样建立无关。

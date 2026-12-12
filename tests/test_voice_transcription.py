@@ -69,6 +69,18 @@ ACCOUNTS = {
 }
 
 
+@pytest.fixture(autouse=True)
+def _on_voxtral():
+    """Most of these tests drive Voxtral; the default is Transcribe (#732).
+
+    The `transcribe` fixture installs its own setting over this one.
+    """
+    config.install(config.settings().model_copy(update={"voice_transcriber": "voxtral"}))
+    voice_transcription.use_transcriber(None)
+    yield
+    voice_transcription.use_transcriber(None)
+
+
 @pytest.fixture
 def table(monkeypatch: pytest.MonkeyPatch):
     monkeypatch.setattr(
@@ -90,9 +102,13 @@ def table(monkeypatch: pytest.MonkeyPatch):
 
 @pytest.fixture
 def voxtral():
+    """The endpoint on Voxtral, which the setting still selects until it is switched off."""
+    config.install(config.settings().model_copy(update={"voice_transcriber": "voxtral"}))
+    voice_transcription.use_transcriber(None)
     fake = FakeConverse()
     aws.install({aws.Kind.VOICE_TRANSCRIPTION: fake})
-    return fake
+    yield fake
+    voice_transcription.use_transcriber(None)
 
 
 @pytest.fixture
@@ -636,10 +652,11 @@ def transcribe():
     voice_transcription.use_transcriber(None)
 
 
-def test_the_endpoint_stays_on_voxtral_until_the_setting_says_otherwise() -> None:
+def test_the_endpoint_uses_transcribe_unless_the_setting_names_voxtral() -> None:
+    config.install(None)
     voice_transcription.use_transcriber(None)
     try:
-        assert isinstance(voice_transcription.transcriber(), transcription.VoxtralTranscriber)
+        assert isinstance(voice_transcription.transcriber(), transcription.TranscribeTranscriber)
     finally:
         voice_transcription.use_transcriber(None)
     assert isinstance(transcription.build("transcribe"), transcription.TranscribeTranscriber)

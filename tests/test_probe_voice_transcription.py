@@ -19,12 +19,14 @@ from fakes import recordings
 from fakes.converse import FakeConverse, client_error
 from fakes.transcribe_stream import FakeTranscribeStream
 from scripts import probe_voice_transcription as probe
-from stoa import aws
+from stoa import aws, config
 from stoa.services import transcription, voice_audio
 
 
 @pytest.fixture(autouse=True)
 def _no_installed_clients():
+    # These tests drive Voxtral unless they pass a transcriber; the default is Transcribe.
+    config.install(config.settings().model_copy(update={"voice_transcriber": "voxtral"}))
     yield
     aws.install(None)
 

@@ -397,10 +397,11 @@ class Settings(BaseSettings):
     # Voxtral Small on Bedrock in Ireland, or Amazon Transcribe streaming in
     # Zurich. Voxtral's model card lists it as Legacy, end of life 2027-03-30,
     # and Bedrock has no other model in Europe that takes audio through
-    # Converse (checked 2026-12-12), so Transcribe replaces it once the real
-    # recordings have been run through both (#478's probe) and the API role may
-    # call it (stoa-infra). Until then the endpoint stays on Voxtral.
-    voice_transcriber: Literal["voxtral", "transcribe"] = "voxtral"
+    # Converse (checked 2026-12-12), so the endpoint uses Transcribe: on #478's
+    # stand-in recordings (Polly and FLEURS) it neither translated nor answered,
+    # where Voxtral translated 10 of 15 FLEURS clips, and the API role may call
+    # it (stoa-infra#44). Voxtral stays selectable until it is switched off.
+    voice_transcriber: Literal["voxtral", "transcribe"] = "transcribe"
     # Voxtral: Zurich has no model that listens, and ADR-010 lets only the
     # recording and the transcription prompt leave.
     voice_transcription_region: str = "eu-west-1"
