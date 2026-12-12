@@ -735,6 +735,41 @@ def test_a_changed_catalog_pauses_the_deletion_and_pages(table, monkeypatch, cap
         job.handler({}, None)
 
 
+@pytest.mark.parametrize(
+    ("switch", "kind"),
+    [
+        ({"websocket_api_endpoint": "https://ws.example.test/prod"}, "websocket_connection"),
+        ({"websocket_live_deployed": True}, "websocket_connection"),
+        ({"notification_push_send_enabled": True}, "notification_push_token"),
+    ],
+)
+def test_realtime_or_push_switched_on_without_a_reaching_effect_pauses_and_pages(
+    table, caplog, switch, kind
+):
+    # #725: deleting the row does not close an open WebSocket or revoke a push
+    # device, so with either holder on a deletion must not finish as if it had.
+    config.install(
+        Settings(s3_images_bucket=BUCKET, cognito_user_pool_id="pool-test", **switch)
+    )
+    _account(table, STUDENT, "student", email=EMAIL)
+    command_id = _accept(STUDENT)
+    before = {key: dict(row) for key, row in table.rows.items()}
+
+    summary = job.run_pending_deletions()
+
+    assert summary.paused == 1 and summary.continued == 0
+    assert _command(table, STUDENT, command_id)["status"] == "running"
+    assert table.rows[(f"USER#{STUDENT}", "PROFILE")] == before[(f"USER#{STUDENT}", "PROFILE")]
+    assert f"reason=outside_holder_unreached kinds={kind}" in caplog.text
+    with pytest.raises(job.DeletionsPaused):
+        job.handler({}, None)
+
+
+def test_with_realtime_and_push_off_nothing_outside_is_left_reachable():
+    # Production today: no WebSocket API, push sends off (#725).
+    assert flow.outside_reach_gaps(Settings()) == []
+
+
 def test_a_command_from_before_the_catalog_flow_is_refused_and_pages(table, caplog):
     _account(table, STUDENT, "student")
     table.seed(

@@ -85,6 +85,36 @@ class DeletionPaused(account_deletion_repo.AccountDeletionConflict):
     """A deletion that must not go on: the catalog changed since it was accepted."""
 
 
+OUTSIDE_HOLDERS: Final[Mapping[str, Callable[[config.Settings], bool]]] = {
+    "websocket_connection": lambda settings: (
+        bool(settings.websocket_api_endpoint.strip()) or settings.websocket_live_deployed
+    ),
+    "notification_push_token": lambda settings: settings.notification_push_send_enabled,
+}
+"""Rows whose holder outside the backend keeps reaching the account, and the
+setting that turns that holder on (#725).
+
+An open WebSocket stays connected at the gateway, and a push device stays
+registered with the provider, after the account's row is gone. While neither
+is on - no WebSocket API is deployed and push sends are off - deleting or
+tombstoning the row is the whole job. Once one is on, its catalog entry needs
+an `Effect` that closes the connection or revokes the device; until it has one
+a deletion pauses rather than leave a deleted account reachable.
+"""
+
+
+def outside_reach_gaps(settings: config.Settings | None = None) -> list[str]:
+    """The `OUTSIDE_HOLDERS` that are on while their deletion reaches only the row."""
+    current = settings or config.settings()
+    gaps: list[str] = []
+    for name, is_on in OUTSIDE_HOLDERS.items():
+        deletion = data_catalog.CATALOG[name].deletion
+        effects = getattr(deletion.owner, "effects", ()) if deletion is not None else ()
+        if is_on(current) and not effects:
+            gaps.append(name)
+    return gaps
+
+
 def current_catalog_sha256() -> str:
     return data_catalog.catalog_sha256()
 
@@ -629,6 +659,15 @@ class CatalogDeletion:
         if command.get("catalog_sha256") != current_catalog_sha256():
             logger.error(
                 "account_deletion_paused reason=catalog_changed command_id=%s",
+                command.get("command_id"),
+            )
+            self._release(command, claim)
+            return RunOutcome("paused")
+        gaps = outside_reach_gaps()
+        if gaps:
+            logger.error(
+                "account_deletion_paused reason=outside_holder_unreached kinds=%s command_id=%s",
+                ",".join(gaps),
                 command.get("command_id"),
             )
             self._release(command, claim)
