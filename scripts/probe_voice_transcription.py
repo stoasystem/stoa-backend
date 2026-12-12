@@ -16,6 +16,11 @@ was said, what was heard and what was said.
   `x hoch zwei plus drei x`, whichever is wanted).
 - The language is the first part of the file name that is a language code
   (`gsw-kind-laerm.m4a` is Swiss German): de, gsw, fr, it, en, rm.
+- "Alarm" says whether the file wrote the log line the production alarm
+  `stoa-voice-transcription-refused` counts (stoa-infra's metric filter
+  `"voice transcription refused"` on `/aws/lambda/stoa-api`), read from the
+  transcription's own log records. Run here, the line goes to this console, not
+  CloudWatch: the report says the alarm *would* fire, it does not page anyone.
 - "Word error" is the share of the words said that would have to change to turn
   what was heard into them, ignoring case and punctuation: 0% is verbatim. A
   translation shows as a word error of 100% or more.
@@ -37,6 +42,7 @@ table is touched and nothing is written but `--out`, if given.
 from __future__ import annotations
 
 import argparse
+import logging
 import os
 import re
 import shutil
@@ -52,7 +58,7 @@ from pathlib import Path
 sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "src"))
 
 from stoa import config  # noqa: E402
-from stoa.services import voice_audio  # noqa: E402
+from stoa.services import transcription, voice_audio  # noqa: E402
 from stoa.services.transcription import TranscriptionFailed, VoxtralTranscriber  # noqa: E402
 from stoa.services.voice_transcription import VoiceQuestionViolation, check_recording  # noqa: E402
 
@@ -61,6 +67,9 @@ _NOT_RECORDINGS = frozenset({".txt", ".md"})
 # What the client declares for each format; the endpoint requires the two to agree.
 _DECLARED = {voice_audio.Container.WAV: "audio/wav"}
 LANGUAGES = ("de", "gsw", "fr", "it", "en", "rm")
+# The production alarm and the phrase its metric filter matches (stoa-infra#30).
+ALARM = "stoa-voice-transcription-refused"
+ALARM_PATTERN = "voice transcription refused"
 
 
 class SendAs(StrEnum):
@@ -82,9 +91,22 @@ class Row:
     sent_as: str
     elapsed_ms: int | None
     outcome: str
+    alarm: bool
     word_error: float | None
     heard: str
     said: str
+
+
+class _AlarmLines(logging.Handler):
+    """Counts the transcription's log lines the alarm's metric filter would match."""
+
+    def __init__(self) -> None:
+        super().__init__(logging.WARNING)
+        self.count = 0
+
+    def emit(self, record: logging.LogRecord) -> None:
+        if ALARM_PATTERN in record.getMessage():
+            self.count += 1
 
 
 def _said(recording: Path) -> str:
@@ -139,12 +161,20 @@ def ffmpeg(path: Path, send_as: SendAs) -> bytes:
 
 
 def _probe(
-    path: Path, transcriber: VoxtralTranscriber, send_as: SendAs | None, convert: Convert
+    path: Path,
+    transcriber: VoxtralTranscriber,
+    send_as: SendAs | None,
+    convert: Convert,
+    alarm_lines: _AlarmLines,
 ) -> Row:
     said = _said(path)
     spoken = language(path)
     recorded_as = path.suffix.lower().lstrip(".")
-    audio = path.read_bytes() if send_as is None else convert(path, send_as)
+    try:
+        audio = path.read_bytes() if send_as is None else convert(path, send_as)
+    except subprocess.CalledProcessError:
+        # One file ffmpeg cannot read is one row, not the end of the run.
+        return Row(path.name, spoken, recorded_as, None, "", None, "unreadable", False, None, "", said)
     container = voice_audio.sniffed_container(audio)
     content_type = _DECLARED[container] if container else "application/octet-stream"
     try:
@@ -156,7 +186,10 @@ def _probe(
                 seconds = voice_audio.read(audio, content_type).seconds
             except ValueError:
                 pass
-        return Row(path.name, spoken, recorded_as, seconds, "", None, exc.code.value, None, "", said)
+        return Row(
+            path.name, spoken, recorded_as, seconds, "", None, exc.code.value, False, None, "", said
+        )
+    before = alarm_lines.count
     started = time.perf_counter()
     try:
         heard = transcriber.transcribe(audio, recording.container)
@@ -173,6 +206,7 @@ def _probe(
         recording.container.value,
         elapsed_ms,
         outcome,
+        alarm_lines.count > before,
         word_error(heard, said) if heard else None,
         heard,
         said,
@@ -191,7 +225,22 @@ def run(
     files = sorted(
         path for path in folder.iterdir() if path.is_file() and path.suffix.lower() not in _NOT_RECORDINGS
     )
-    return [_probe(path, transcriber, send_as, convert) for path in files]
+    alarm_lines = _AlarmLines()
+    source = transcription.logger.logger
+    source.addHandler(alarm_lines)
+    try:
+        return [_probe(path, transcriber, send_as, convert, alarm_lines) for path in files]
+    finally:
+        source.removeHandler(alarm_lines)
+
+
+def alarm_summary(rows: list[Row]) -> str:
+    """Whether the production alarm would have fired on this run, and on which files."""
+    firing = [row.name for row in rows if row.alarm]
+    if not firing:
+        return f'Alarm `{ALARM}`: would not fire (no recording wrote "{ALARM_PATTERN}").'
+    names = ", ".join(firing)
+    return f"Alarm `{ALARM}`: WOULD FIRE, {len(firing)} of {len(rows)} recording(s): {names}."
 
 
 def _cell(text: str) -> str:
@@ -203,8 +252,11 @@ def markdown(rows: list[Row], *, model_id: str) -> str:
         f"Model `{model_id}` in `{config.settings().voice_transcription_region}`, "
         f"{len(rows)} recording(s).",
         "",
-        "| File | Language | Recorded as | Seconds | Sent as | Model ms | Outcome | Word error | Heard | Said |",
-        "|---|---|---|---|---|---|---|---|---|---|",
+        alarm_summary(rows),
+        "",
+        "| File | Language | Recorded as | Seconds | Sent as | Model ms | Outcome | Alarm "
+        "| Word error | Heard | Said |",
+        "|---|---|---|---|---|---|---|---|---|---|---|",
     ]
     for row in rows:
         seconds = f"{row.seconds:.1f}" if row.seconds is not None else ""
@@ -218,6 +270,7 @@ def markdown(rows: list[Row], *, model_id: str) -> str:
             row.sent_as,
             elapsed,
             row.outcome,
+            "fires" if row.alarm else "",
             error,
             row.heard,
             row.said,

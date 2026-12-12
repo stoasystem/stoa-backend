@@ -10,6 +10,7 @@ the real run is the operator's, on their SSO session.
 from __future__ import annotations
 
 import shutil
+import subprocess
 from pathlib import Path
 
 import pytest
@@ -104,6 +105,24 @@ def test_send_as_wav_converts_every_file_then_checks_it_as_the_endpoint_would(tm
     assert too_long.outcome == "voice_recording_too_long"
 
 
+def test_a_file_ffmpeg_cannot_read_is_one_row_not_the_end_of_the_run(tmp_path: Path) -> None:
+    aws.install({aws.Kind.VOICE_TRANSCRIPTION: FakeConverse("ok")})
+
+    def convert(path: Path, send_as: probe.SendAs) -> bytes:
+        if "broken" in path.name:
+            raise subprocess.CalledProcessError(1, ["ffmpeg"])
+        return recordings.wav(2)
+
+    folder = tmp_path / "two"
+    folder.mkdir()
+    (folder / "a-broken.m4a").write_bytes(b"not audio")
+    (folder / "b.m4a").write_bytes(b"fine")
+
+    rows = probe.run(folder, send_as=probe.SendAs.WAV, convert=convert)
+
+    assert [(row.outcome, row.alarm) for row in rows] == [("unreadable", False), ("transcribed", False)]
+
+
 def test_a_refusal_is_reported_as_the_one_the_alarm_counts(tmp_path: Path) -> None:
     folder = tmp_path / "one"
     folder.mkdir()
@@ -116,6 +135,39 @@ def test_a_refusal_is_reported_as_the_one_the_alarm_counts(tmp_path: Path) -> No
 
     assert row.outcome == "refused (ValidationException)"
     assert row.heard == ""
+    assert row.alarm
+
+
+@pytest.mark.parametrize(
+    ("answer", "fires"),
+    [
+        (client_error("ValidationException"), True),
+        (client_error("AccessDeniedException"), True),
+        (client_error("ThrottlingException"), False),
+        ("Wie viel isch drü mal vier?", False),
+    ],
+    ids=["refused", "access-denied", "throttled", "transcribed"],
+)
+def test_the_report_says_whether_the_alarm_would_fire(
+    tmp_path: Path, answer: object, fires: bool
+) -> None:
+    """Read from the log line the alarm's metric filter counts, not from the outcome (#478)."""
+    folder = tmp_path / "two"
+    folder.mkdir()
+    (folder / "a.wav").write_bytes(recordings.wav(3))
+    (folder / "b-too-long.wav").write_bytes(recordings.wav(62))
+    aws.install({aws.Kind.VOICE_TRANSCRIPTION: FakeConverse(answer)})
+
+    rows = probe.run(folder)
+    summary = probe.alarm_summary(rows)
+
+    assert [row.alarm for row in rows] == [fires, False]
+    if fires:
+        assert summary == f"Alarm `{probe.ALARM}`: WOULD FIRE, 1 of 2 recording(s): a.wav."
+    else:
+        assert summary.startswith(f"Alarm `{probe.ALARM}`: would not fire")
+    # The phrase stoa-infra's metric filter matches; its own test reads the backend source.
+    assert probe.ALARM_PATTERN == "voice transcription refused"
 
 
 def test_the_report_is_one_markdown_table_row_per_recording(tmp_path: Path) -> None:
@@ -128,6 +180,7 @@ def test_the_report_is_one_markdown_table_row_per_recording(tmp_path: Path) -> N
 
     lines = table.splitlines()
     assert "mistral.voxtral-small-24b-2507" in lines[0]
+    assert lines[2].startswith(f"Alarm `{probe.ALARM}`: would not fire")
     header = next(i for i, line in enumerate(lines) if line.startswith("| File"))
     assert lines[header + 1].startswith("|---")
     [row] = lines[header + 2 :]
