@@ -15,6 +15,8 @@ differences in how a value is *written*, never in what it is:
 - the Unicode minus and a trailing full stop;
 - (one way) a plus sign written before a positive number: `+400` counts for the
   key `400`, but a key written `+3` still wants its sign;
+- the triangle sign: `△`, `∆` and the Greek `Δ` a phone keyboard types are one
+  sign, with no space after it (`ΔEDF` and `△ EDF` are `△EDF`);
 - how a square root is typed: `3*sqrt(3)`, `3 sqrt 3` and `3√(3)` are `3√3`
   (`√27` stays a different writing of the value, the author's call);
 - `ß`, which Swiss German writes `ss` (`Fußball` is `Fussball`), so an exercise
@@ -100,7 +102,7 @@ MAX_ACCEPTED_ANSWERS = 20
 MAX_ACCEPTED_ANSWER_LENGTH = 200
 
 _SAME_SIGNS = str.maketrans(
-    {"−": "-", "⁄": "/", "∕": "/", "’": "'", "‘": "'", "ʼ": "'", "′": "'", "×": "·", "*": "·", "ß": "ss"}
+    {"−": "-", "⁄": "/", "∕": "/", "’": "'", "‘": "'", "ʼ": "'", "′": "'", "×": "·", "*": "·", "ß": "ss", "Δ": "△", "∆": "△"}
 )
 # A superscript is a power (`10⁻²⁹` is `10^-29`, `x²` is `x^2`), except on a unit
 # of length or time, where the plain digit is how a keyboard writes it (`cm³` is
@@ -175,7 +177,7 @@ def normalize_answer(value: object) -> str:
     text = _BRACKETED_EXPONENT.sub(r"^\1", text)
     text = _TIMES_X.sub(r"\1·", text)
     text = _POWER_OF_UNIT.sub(r"\1\2", text)
-    text = _ROOT_SPACING.sub("√", _SQRT_WORD.sub("√", text))
+    text = _ROOT_SPACING.sub("√", _SQRT_WORD.sub("√", text)).replace("△ ", "△")
     text = _TIMES_ROOT.sub("", _ROOT_OF_ONE.sub(r"√\1", text))
     text = _DIGIT_THEN_LETTER.sub(r"\1 \2", text)
     return text.rstrip(".").strip()

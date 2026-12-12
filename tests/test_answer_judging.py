@@ -852,3 +852,15 @@ def test_a_plus_sign_before_a_positive_number_counts(submitted: str, key: str) -
 )
 def test_the_plus_sign_changes_nothing_else(submitted: str, key: str) -> None:
     assert not answer_judging.judge(submitted, key)
+
+
+# Round 25: kb-m-120-q4 keys "△EDF" and rejected "ΔEDF" (Greek capital delta).
+@pytest.mark.parametrize("submitted", ["ΔEDF", "∆EDF", "△ EDF", "Δ EDF", "δEDF".upper()])
+def test_the_triangle_sign_is_one_sign(submitted: str) -> None:
+    assert answer_judging.judge(submitted, "△EDF")
+    assert answer_judging.judge(submitted, "∆ EDF")
+
+
+def test_the_triangle_sign_still_names_its_triangle() -> None:
+    assert not answer_judging.judge("ΔEFD", "△EDF")
+    assert not answer_judging.judge("EDF", "△EDF")
