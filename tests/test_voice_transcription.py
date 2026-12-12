@@ -1,13 +1,17 @@
-"""#477: a student's recording turned into text by Voxtral, kept nowhere.
+"""#477, #732: a student's recording turned into text by Voxtral or Transcribe, kept nowhere.
 
 `POST /students/me/voice-questions/transcriptions` takes the recording as the
 body. Refused without the model being asked while the parent's switch is off or
 no parent is linked, for a recording that is not 16 kHz mono 16-bit PCM WAV
 (the only format Voxtral takes of what a client can send, #542), over 2 MiB or
-over 60 seconds, and past the day's allowance. What Voxtral is
+over 20 seconds (#732), and past the day's allowance. What Voxtral is
 sent is the recording and the transcription prompt, nothing more (ADR-010); the
 recording is found in no table row, no table request, no log line and no
 response besides the transcription.
+
+Voxtral reaches end of life on 2027-03-30, and Amazon Transcribe streaming in
+Zurich replaces it (#732, `voice_transcriber`): it is sent the recording's
+samples, how to read them and the languages to tell apart, nothing more.
 """
 
 from __future__ import annotations
@@ -30,6 +34,7 @@ from audit_helpers import MemoryAuthorizationAuditSink
 from fakes import recordings
 from fakes.converse import FakeConverse, client_error
 from fakes.dynamodb import FakeTable
+from fakes.transcribe_stream import FakeTranscribeStream, results
 from stoa import aws, config
 from stoa.db import table as db_table
 from stoa.db.repositories import user_repo, voice_question_consent_repo
@@ -277,17 +282,41 @@ def test_a_wav_with_chunks_besides_fmt_and_data_is_read() -> None:
 # ── Length and size ──────────────────────────────────────────────────────────
 
 
-def test_a_minute_is_taken_and_longer_is_refused(table, voxtral, allowed) -> None:
-    minute = recordings.wav(60)
-    assert len(minute) < voice_transcription.MAX_BYTES
-    assert _post(minute).status_code == 200
+def test_twenty_seconds_are_taken_and_longer_is_refused(table, voxtral, allowed) -> None:
+    """#732: Transcribe takes as long as the recording, and the request has 29 seconds."""
+    assert voice_transcription.MAX_SECONDS == 20
+    limit = recordings.wav(20.4)
+    assert len(limit) < voice_transcription.MAX_BYTES
+    assert _post(limit).status_code == 200
 
-    response = _post(recordings.wav(62))
+    response = _post(recordings.wav(21))
 
     assert response.status_code == 422
     assert _code(response) == "voice_recording_too_long"
-    assert "60" in response.json()["detail"]["message"]
+    assert "20" in response.json()["detail"]["message"]
     assert len(voxtral.requests) == 1
+
+
+@pytest.mark.parametrize("seconds", [21, 59, 60])
+def test_a_recording_past_twenty_seconds_is_refused_without_asking_transcribe(
+    table, transcribe, allowed, seconds: float
+) -> None:
+    """What used to fit the minute is refused at once, not left to time out at the gateway."""
+    response = _post(recordings.wav(seconds))
+
+    assert response.status_code == 422
+    assert _code(response) == "voice_recording_too_long"
+    assert "20" in response.json()["detail"]["message"]
+    assert transcribe.requests == []
+    assert _count() == 0
+
+
+def test_the_whole_stream_fits_inside_the_lambdas_29_seconds() -> None:
+    """The longest recording, streamed at the speed Transcribe works, plus the connect, ends in time."""
+    streaming = aws.KINDS[aws.Kind.TRANSCRIBE_STREAMING].config
+    longest = voice_transcription.MAX_SECONDS + voice_transcription._FRAME_SLACK_SECONDS
+    assert streaming.read_timeout >= longest + 2  # Transcribe ran about 0.2 s past the audio
+    assert streaming.connect_timeout + streaming.read_timeout <= 27
 
 
 def test_a_recording_over_two_mebibytes_is_refused(table, voxtral, allowed) -> None:
@@ -578,7 +607,7 @@ def test_a_refused_recording_is_in_no_log_either(
 # ── The length, read from the recording ──────────────────────────────────────
 
 
-@pytest.mark.parametrize("seconds", [0.5, 17.5, 59.98])
+@pytest.mark.parametrize("seconds", [0.5, 17.5, 19.98])
 def test_the_length_is_read_from_the_data_chunk(seconds: float) -> None:
     recording = voice_audio.read(recordings.wav(seconds), "audio/wav")
 
@@ -591,3 +620,148 @@ def test_the_riff_size_is_not_trusted_for_the_length() -> None:
     lying = audio[:4] + struct.pack("<I", 0xFFFFFFFF) + audio[8:]
 
     assert voice_audio.read(lying, "audio/wav").seconds == pytest.approx(3)
+
+
+# ── Transcribe streaming in Zurich (#732) ────────────────────────────────────
+
+
+@pytest.fixture
+def transcribe():
+    """The endpoint on Transcribe streaming, as `voice_transcriber` will name it."""
+    config.install(config.settings().model_copy(update={"voice_transcriber": "transcribe"}))
+    voice_transcription.use_transcriber(None)
+    fake = FakeTranscribeStream()
+    aws.install({aws.Kind.TRANSCRIBE_STREAMING: fake})
+    yield fake
+    voice_transcription.use_transcriber(None)
+
+
+def test_the_endpoint_stays_on_voxtral_until_the_setting_says_otherwise() -> None:
+    voice_transcription.use_transcriber(None)
+    try:
+        assert isinstance(voice_transcription.transcriber(), transcription.VoxtralTranscriber)
+    finally:
+        voice_transcription.use_transcriber(None)
+    assert isinstance(transcription.build("transcribe"), transcription.TranscribeTranscriber)
+    assert isinstance(transcription.build("voxtral"), transcription.VoxtralTranscriber)
+    with pytest.raises(ValueError):
+        transcription.build("whisper")
+
+
+def test_transcribe_is_sent_the_samples_and_how_to_read_them_and_nothing_else(
+    table, transcribe, allowed
+) -> None:
+    audio = recordings.wav(8, payload=MARKER)
+
+    response = _post(audio)
+
+    assert response.status_code == 200
+    assert response.json()["text"] == "Wie rechne ich 3 mal 4?"
+    [request] = transcribe.requests
+    samples = voice_audio.pcm(audio)
+    assert request == {
+        "audio": samples,
+        "media_encoding": "pcm",
+        "media_sample_rate_hertz": 16_000,
+        "language_options": ["de-CH", "fr-FR", "it-IT", "en-GB"],
+        "chunk_bytes": 3_200,
+    }
+    # The bare samples: Transcribe takes PCM, not the WAV around it.
+    assert len(samples) == 8 * voice_audio.BYTES_PER_SECOND
+    assert not samples.startswith(b"RIFF")
+    assert STUDENT not in repr(request)
+    assert _count() == 1
+
+
+def test_transcribe_is_called_in_zurich_on_its_own_client(table, transcribe, allowed) -> None:
+    _post(recordings.wav(5))
+
+    assert {request.kind for request in aws.requests()} == {aws.Kind.TRANSCRIBE_STREAMING}
+    [request] = aws.requests()
+    assert (request.service, request.region) == ("transcribe", "eu-central-2")
+
+
+def test_the_final_results_are_joined_in_order(table, transcribe, allowed) -> None:
+    transcribe.outcomes = [results("Comment calculer", " trois fois quatre ? ", language="fr-FR")]
+
+    assert _post(recordings.wav(5)).json()["text"] == "Comment calculer trois fois quatre ?"
+
+
+@pytest.mark.parametrize("outcome", [[], results("  ")], ids=["no-results", "blank"])
+def test_nothing_transcribe_heard_is_its_own_refusal(table, transcribe, allowed, outcome) -> None:
+    transcribe.outcomes = [outcome]
+    response = _post(recordings.wav(5))
+
+    assert response.status_code == 422
+    assert _code(response) == "voice_recording_silent"
+
+
+@pytest.mark.parametrize(
+    ("code", "status", "event"),
+    [
+        # Every voice question would fail this way until someone changes something.
+        ("BadRequestException", 502, "voice_transcription_refused"),
+        ("AccessDeniedException", 502, "voice_transcription_refused"),
+        # These heal on their own; the student is told to try again.
+        ("LimitExceededException", 503, "voice_transcription_failed"),
+        ("InternalFailureException", 503, "voice_transcription_failed"),
+        ("ServiceUnavailableException", 503, "voice_transcription_failed"),
+    ],
+)
+def test_only_a_transcribe_refusal_writes_the_line_the_alarm_counts(
+    table, transcribe, allowed, caplog: pytest.LogCaptureFixture, code: str, status: int, event: str
+) -> None:
+    transcribe.outcomes = [client_error(code, operation="StartStreamTranscriptionWebSocket")]
+    with caplog.at_level(logging.WARNING, logger="stoa.services.transcription"):
+        response = _post(recordings.wav(5))
+
+    assert response.status_code == status
+    assert _count() == 0
+    [record] = [r for r in caplog.records if r.name == "stoa.services.transcription"]
+    assert record.event == event
+    assert record.provider_error_code == code
+    assert record.model_id == transcription.TRANSCRIBE_MODEL_ID
+    assert ("voice transcription refused" in record.getMessage()) is (
+        event == "voice_transcription_refused"
+    )
+
+
+def test_a_broken_or_slow_stream_is_retryable(table, transcribe, allowed) -> None:
+    transcribe.outcomes = [
+        ReadTimeoutError(endpoint_url="https://transcribestreaming.eu-central-2.amazonaws.com:8443")
+    ]
+    response = _post(recordings.wav(5))
+
+    assert response.status_code == 503
+    assert _code(response) == "voice_transcription_unavailable"
+    assert _count() == 0
+
+
+@pytest.mark.parametrize(
+    "outcome",
+    ["Wie rechne ich 3 mal 4?", client_error("BadRequestException"), ""],
+    ids=["transcribed", "refused", "silent"],
+)
+def test_the_recording_sent_to_transcribe_is_in_no_row_request_or_log(
+    table, transcribe, allowed, caplog: pytest.LogCaptureFixture, outcome
+) -> None:
+    transcribe.outcomes = [outcome]
+    audio = recordings.wav(5, payload=MARKER)
+    with _every_log_line(caplog):
+        response = _post(audio)
+
+    assert transcribe.requests
+    seen = _everywhere_it_must_not_be(table, caplog)
+    for form in (MARKER, base64.b64encode(MARKER), audio[:64], base64.b64encode(audio)[:64]):
+        text = form.decode("latin-1")
+        assert text not in seen
+        assert text not in response.text
+    assert {request.kind for request in aws.requests()} <= {aws.Kind.TRANSCRIBE_STREAMING}
+
+
+def test_the_samples_are_the_data_chunk_whatever_comes_before_it() -> None:
+    plain = recordings.wav(2, payload=MARKER)
+    padded = recordings.wav(2, payload=MARKER, extra_chunk=b"LIST\x04\x00\x00\x00abcd")
+
+    assert voice_audio.pcm(padded) == voice_audio.pcm(plain)
+    assert len(voice_audio.pcm(plain)) == 2 * voice_audio.BYTES_PER_SECOND

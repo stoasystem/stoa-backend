@@ -11,7 +11,7 @@ from botocore.config import Config
 
 from stoa import aws
 from stoa.aws import Kind
-from stoa import config
+from stoa import config, transcribe_stream
 
 SRC = Path(__file__).resolve().parents[1] / "src" / "stoa"
 
@@ -161,6 +161,15 @@ def test_voice_transcription_is_asked_in_its_own_region() -> None:
     assert request.config.retries == {"mode": "standard", "total_max_attempts": 2}
 
 
+def test_transcribe_streaming_is_asked_in_zurich_inside_the_request() -> None:
+    """#732: the recording stays in Switzerland; the whole stream ends well inside 29 s."""
+    aws.install({Kind.TRANSCRIBE_STREAMING: object()})
+    aws.client(Kind.TRANSCRIBE_STREAMING)
+    [request] = aws.requests()
+    assert (request.service, request.region) == ("transcribe", "eu-central-2")
+    assert (request.config.connect_timeout, request.config.read_timeout) == (2, 25)
+
+
 def test_bounded_configs_are_kept() -> None:
     reminder = aws.KINDS[Kind.SES_DISPATCH_REMINDER].config
     generation = aws.KINDS[Kind.LAMBDA_GENERATION].config
@@ -223,3 +232,19 @@ def test_the_websocket_client_talks_to_its_endpoint(credentials: None) -> None:
         Kind.WEBSOCKET_MANAGEMENT, endpoint_url="https://abc.execute-api.eu-central-2.amazonaws.com/prod"
     )
     assert management.meta.endpoint_url == "https://abc.execute-api.eu-central-2.amazonaws.com/prod"
+
+
+def test_the_transcribe_streaming_client_is_built_from_the_shared_session(
+    credentials: None,
+) -> None:
+    """boto3 has no Transcribe streaming client: the kind builds `transcribe_stream.Client`."""
+    streaming = aws.client(Kind.TRANSCRIBE_STREAMING)
+
+    assert isinstance(streaming, transcribe_stream.Client)
+    assert aws.client(Kind.TRANSCRIBE_STREAMING) is streaming
+    assert streaming.session is aws.session()
+    assert (streaming.region, streaming.connect_timeout, streaming.read_timeout) == (
+        "eu-central-2",
+        2,
+        25,
+    )

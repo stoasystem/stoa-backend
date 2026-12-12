@@ -35180,7 +35180,7 @@
               }
             }
           },
-          "description": "The recording itself, as a WAV file: plain PCM, 16 kHz, one channel, 16-bit samples (the model takes no WebM, Ogg or MP4). At most 2097152 bytes and 60 seconds.",
+          "description": "The recording itself, as a WAV file: plain PCM, 16 kHz, one channel, 16-bit samples (the model takes no WebM, Ogg or MP4). At most 2097152 bytes and 20 seconds.",
           "required": true
         },
         "responses": {

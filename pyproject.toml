@@ -17,6 +17,9 @@ dependencies = [
     "stripe>=15.2.0",
     "pillow>=11.0.0",
     "pypdf>=5.0.0",
+    # Transcribe streaming for voice questions (#732): boto3 has no client for
+    # it, so `stoa.transcribe_stream` speaks its WebSocket protocol itself.
+    "websockets>=15",
     # Windows ships no IANA database for zoneinfo; Lambda reads the system one.
     "tzdata>=2024.1; sys_platform == 'win32'",
 ]

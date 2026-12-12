@@ -4,7 +4,7 @@ from dataclasses import dataclass
 import hashlib
 import re
 import threading
-from typing import Dict, List
+from typing import Dict, List, Literal
 
 from pydantic import Field, model_validator
 from pydantic_settings import BaseSettings, SettingsConfigDict
@@ -393,12 +393,22 @@ class Settings(BaseSettings):
     # most answers far below 4096. The weekly report caps itself lower.
     bedrock_max_tokens: int = 4096
 
-    # Voice questions (#469, #477). A recording is transcribed by Voxtral Small
-    # on Bedrock in Ireland: Zurich has no model that listens, and ADR-010 lets
-    # only the recording and the transcription prompt leave. The model card
-    # lists it as Legacy, end of life 2027-03-30.
+    # Voice questions (#469, #477). Which transcriber the endpoint uses (#732):
+    # Voxtral Small on Bedrock in Ireland, or Amazon Transcribe streaming in
+    # Zurich. Voxtral's model card lists it as Legacy, end of life 2027-03-30,
+    # and Bedrock has no other model in Europe that takes audio through
+    # Converse (checked 2026-12-12), so Transcribe replaces it once the real
+    # recordings have been run through both (#478's probe) and the API role may
+    # call it (stoa-infra). Until then the endpoint stays on Voxtral.
+    voice_transcriber: Literal["voxtral", "transcribe"] = "voxtral"
+    # Voxtral: Zurich has no model that listens, and ADR-010 lets only the
+    # recording and the transcription prompt leave.
     voice_transcription_region: str = "eu-west-1"
     voice_transcription_model_id: str = "mistral.voxtral-small-24b-2507"
+    # Transcribe streaming: in Switzerland, so the recording stays here. It
+    # tells the spoken language apart among these, one dialect per language.
+    transcribe_streaming_region: str = "eu-central-2"
+    transcribe_streaming_languages: tuple[str, ...] = ("de-CH", "fr-FR", "it-IT", "en-GB")
     # How many recordings a student may have transcribed per UTC day. A call
     # the model failed is given back.
     voice_transcription_daily_limit: int = 30
