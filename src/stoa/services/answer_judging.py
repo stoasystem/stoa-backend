@@ -27,6 +27,18 @@ student reading in English whose answer has comma-grouped thousands (`4,000`,
 `12,500.5`) is also judged with those commas taken out; the decimal reading
 still counts too, so nothing judged right before is judged wrong now.
 
+A key that is a whole number from 0 to 20 (`4`, also `4.0` or `4.–`) also takes
+that number written as a word in German, English, French or Italian (`vier`,
+`four`, `quatre`, `quattro`; `ein`, `eine`, `einer`, `un`, `une`, `uno`, `una` for
+1, `zwo` for 2), in whatever language the student reads: the reading languages
+already all take the German key, so they all take the German word, and no word
+means two different numbers across the four. Up to 20 because those are words of
+their own, learnt by heart; above it they are built (`einundzwanzig`, `vingt et
+un`) and are typed with digits. Only the whole answer counts: `zwei Wochen` is not
+`2`, and the other way round a key written as a word does not take the digit (a
+vocabulary exercise may ask for the word). Umlauts are not folded, so `zwoelf` is
+not `zwölf`, as nowhere else in judging (stoa-backend#741).
+
 It does not make different values equal. `4/6` is not `2/3`: several exercises ask
 for the reduced fraction, so which equivalent forms count is the author's call,
 written down as `accepted_answers` (a mixed number, a decimal, a value with its
@@ -126,12 +138,60 @@ def _normalized(value: object) -> str:
     return normalize_answer(value)
 
 
+# The number words a whole-number key from 0 to 20 also takes, in the four
+# reading languages, written as `normalize_answer` leaves them with spaces and
+# hyphens taken out (`dix-sept`, `dix sept`). No word stands for two numbers.
+_NUMBER_WORDS: dict[str, int] = {
+    word: number
+    for number, words in enumerate(
+        (
+            "null zero zéro",
+            "eins ein eine einer one un une uno una",
+            "zwei zwo two deux due",
+            "drei three trois tre",
+            "vier four quatre quattro",
+            "fünf five cinq cinque",
+            "sechs six sei",
+            "sieben seven sept sette",
+            "acht eight huit otto",
+            "neun nine neuf nove",
+            "zehn ten dix dieci",
+            "elf eleven onze undici",
+            "zwölf twelve douze dodici",
+            "dreizehn thirteen treize tredici",
+            "vierzehn fourteen quatorze quattordici",
+            "fünfzehn fifteen quinze quindici",
+            "sechzehn sixteen seize sedici",
+            "siebzehn seventeen dixsept diciassette",
+            "achtzehn eighteen dixhuit diciotto",
+            "neunzehn nineteen dixneuf diciannove",
+            "zwanzig twenty vingt venti",
+        )
+    )
+    for word in words.split()
+}
+
+
+def _number_word(answer: str) -> str | None:
+    """The digits of a normalized answer that is one number word, else `None`."""
+    number = _NUMBER_WORDS.get(answer.replace(" ", "").replace("-", ""))
+    return None if number is None else str(number)
+
+
 def judge(submitted: Any, correct_answer: Any, accepted_answers: Iterable[Any] = ()) -> bool:
-    """Compare a submission with the key and every listed alternative."""
+    """Compare a submission with the key and every listed alternative.
+
+    A submission that is one number word is also compared as its digits, so it
+    matches a key that is that whole number (see the module docstring).
+    """
     answer = _normalized(submitted)
     if not answer:
         return False
-    return any(answer == _normalized(key) for key in (correct_answer, *accepted_answers))
+    keys = [_normalized(key) for key in (correct_answer, *accepted_answers)]
+    if answer in keys:
+        return True
+    digits = _number_word(answer) if isinstance(submitted, str) else None
+    return digits is not None and digits in keys
 
 
 def accepted_answers(challenge: Mapping[str, Any]) -> list[str]:

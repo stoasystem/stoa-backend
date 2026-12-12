@@ -354,3 +354,109 @@ def test_only_well_formed_comma_groups_count_as_thousands(key: str, submitted: s
 def test_the_quiz_entry_point_reads_english_comma_thousands() -> None:
     assert answer_recording.judge({"correct_answer": "4000"}, "4,000", locale="en").correct
     assert not answer_recording.judge({"correct_answer": "4000"}, "4,000", locale="de").correct
+
+
+# Number words (#741): a whole-number key from 0 to 20 also takes
+# the number written as a word in German, English, French or Italian, in every
+# reading language. kb-d-saetze-satzglieder-proben-2-q6 (4),
+# kb-d-saetze-haupt-nebensatz-3-q8 (1), kb-e-p143-q4 (2) marked these wrong.
+@pytest.mark.parametrize(
+    ("submitted", "key"),
+    [
+        ("vier", "4"),
+        ("four", "4"),
+        ("quatre", "4"),
+        ("quattro", "4"),
+        ("Vier", "4"),
+        (" VIER. ", "4"),
+        ("eins", "1"),
+        ("ein", "1"),
+        ("eine", "1"),
+        ("einer", "1"),
+        ("one", "1"),
+        ("un", "1"),
+        ("une", "1"),
+        ("uno", "1"),
+        ("una", "1"),
+        ("zwei", "2"),
+        ("zwo", "2"),
+        ("two", "2"),
+        ("null", "0"),
+        ("zero", "0"),
+        ("zéro", "0"),
+        ("zwölf", "12"),
+        ("Zwölf", "12"),
+        ("douze", "12"),
+        ("dodici", "12"),
+        ("twelve", "12"),
+        ("elf", "11"),
+        ("dreizehn", "13"),
+        ("sechzehn", "16"),
+        ("siebzehn", "17"),
+        ("dix-sept", "17"),
+        ("dix sept", "17"),
+        ("dix - neuf", "19"),
+        ("diciassette", "17"),
+        ("nineteen", "19"),
+        ("zwanzig", "20"),
+        ("vingt", "20"),
+        ("venti", "20"),
+        ("twenty", "20"),
+        ("sechs", "6.0"),
+        ("drei", "3.–"),
+    ],
+)
+def test_a_whole_number_key_takes_the_number_as_a_word(submitted: str, key: str) -> None:
+    assert answer_judging.judge(submitted, key)
+    for locale in ("de", "en", "fr", "it", None):
+        assert answer_judging.judge_challenge(submitted, {"correct_answer": key}, locale=locale)
+
+
+def test_a_listed_whole_number_alternative_takes_the_word_too() -> None:
+    assert answer_judging.judge("drei", "x = 3", ["3"])
+
+
+@pytest.mark.parametrize(
+    ("submitted", "key"),
+    [
+        ("fünf", "4"),
+        ("vier", "14"),
+        ("vier", "-4"),
+        ("einundzwanzig", "21"),
+        ("twenty-one", "21"),
+        ("vier", "x=4"),
+        ("vier", "4 cm"),
+        ("zwei Wochen", "2"),
+        ("zwei Wochen", "2 Wochen"),
+        ("vier", "1:4"),
+        ("fünfzehn", "15.15"),
+        ("eins", "1/2"),
+        ("vier", "4.5"),
+        ("vier", "4; 5"),
+        # One way only: the key written as a word does not take the digit.
+        ("4", "vier"),
+        ("1", "one"),
+        # The grader folds no umlauts, so neither do the number words.
+        ("zwoelf", "12"),
+        ("vierer", "4"),
+        ("ein paar", "2"),
+        ("", "0"),
+    ],
+)
+def test_number_words_leave_everything_else_as_it_was(submitted: str, key: str) -> None:
+    assert not answer_judging.judge(submitted, key)
+
+
+def test_a_list_answer_is_not_read_as_number_words() -> None:
+    assert not answer_judging.judge(["zwei", "drei"], ["2", "3"])
+    assert answer_judging.judge(["2", "3"], ["2", "3"])
+
+
+def test_the_quiz_entry_point_takes_number_words_with_the_german_key_merged() -> None:
+    challenge = {
+        "correct_answer": "4",
+        "translations": {"en": {"correct_answer": "4"}, "fr": {"correct_answer": "4"}},
+    }
+    for locale, word in (("de", "vier"), ("en", "four"), ("fr", "quatre"), ("en", "vier")):
+        judgement = answer_recording.judge(challenge, word, locale=locale)
+        assert judgement.correct, (locale, word)
