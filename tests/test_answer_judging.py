@@ -572,3 +572,46 @@ def test_the_name_of_a_labelled_answer_is_written_either_way(submitted: str, key
 )
 def test_labelled_answers_keep_their_values_and_lists_their_order(submitted: str, key: str) -> None:
     assert not answer_judging.judge(submitted, key)
+
+
+# Round 4 of the spot check (#741): kb-m-044-q4 keys "-11" and rejected "x=-11";
+# kb-m-092-q1/q4 rejected "x=20; y=30"; kb-m-p233-q1 rejected "≈ 1000" next to
+# "≈1000"; kb-m-h063-q1 rejected "cos θ = √3/2" next to "cosθ=√3/2".
+@pytest.mark.parametrize(
+    ("submitted", "key"),
+    [
+        ("x=-11", "-11"),
+        ("x = -11", "-11"),
+        ("y=4", "4"),
+        ("x = 2/3", "2/3"),
+        ("x=20; y=30", "20; 30"),
+        ("x = 20 ; y = 30", "20;30"),
+        ("x1=3; x2=-1/2", "3; -1/2"),
+        ("x_1 = 3; x_2 = -1/2", "3; -1/2"),
+        ("≈ 1000", "≈1000"),
+        ("≈1000", "≈ 1000"),
+        ("x ≤ 4", "x≤4"),
+        ("cos θ = √3/2", "cosθ=√3/2"),
+    ],
+)
+def test_round_four_writings_count(submitted: str, key: str) -> None:
+    assert answer_judging.judge(submitted, key)
+
+
+@pytest.mark.parametrize(
+    ("submitted", "key"),
+    [
+        ("x=-12", "-11"),
+        ("x=-11", "y=-11"),
+        ("xy=-11", "-11"),
+        ("2x=-11", "-11"),
+        ("x=30; y=20", "20; 30"),
+        ("x=20", "20; 30"),
+        ("x=20; 30", "20; 30"),
+        ("x=-0.5; x=3", "-1/2; 3"),
+        ("x=-11", "x=-11; y=2"),
+        ("x=y=4", "4"),
+    ],
+)
+def test_round_four_leaves_other_values_wrong(submitted: str, key: str) -> None:
+    assert not answer_judging.judge(submitted, key)

@@ -5,7 +5,7 @@ An answer is right when, after normalization, it equals the exercise's
 differences in how a value is *written*, never in what it is:
 
 - case, surrounding whitespace, runs of whitespace, and spaces next to an operator
-  (`x - 8 = 17` is `x-8=17`);
+  or relation sign (`x - 8 = 17` is `x-8=17`, `≈ 1000` is `≈1000`);
 - a Swiss decimal comma (`31,4` is `31.4`), trailing decimal zeros (`10.80` is
   `10.8`), thousands grouped with an apostrophe or a space (`1'200`, `10 000`,
   also a no-break or narrow no-break space) and a price written `34.–`. A space
@@ -50,8 +50,10 @@ fold by NFKC, so `27 cm3` is `27 cm³` both ways.
 In an answer of the form `name = value` (one `=`, no list, a name of letters,
 digits and `_`), spaces in the name next to a letter and the `_` of an index are
 only how it is typed: `tan A = 3/4` is `tanA=3/4`, `S5=11` is `S_5=11`, both
-ways. The value is compared as before. A list of solutions (`x1=-1/2; x2=3`)
-still has to come in the key's order and number form.
+ways. The value is compared as before. A key of bare values (`-11`, `20; 30`)
+also takes them each named by a variable, a letter with an optional index
+(`x=-11`, `x=20; y=30`, `x1=3; x2=-1/2`); which letter is not checked. A list of
+solutions still has to come in the key's order and number form.
 
 It does not make different values equal. `4/6` is not `2/3`: several exercises ask
 for the reduced fraction, so which equivalent forms count is the author's call,
@@ -93,7 +95,7 @@ _NUMBER = re.compile(
     r")"
     r"(?:[.,]\d+)?(?![\d'’])"
 )
-_OPERATOR_SPACING = re.compile(r"\s*([=+\-*/:·×()<>;|°'])\s*")
+_OPERATOR_SPACING = re.compile(r"\s*([=+\-*/:·×()<>;|°'≈≤≥≠±])\s*")
 _DIGIT_THEN_LETTER = re.compile(r"(\d)([^\W\d_])")
 _WHITESPACE = re.compile(r"\s+")
 
@@ -217,13 +219,28 @@ def _labelled(answer: str) -> str | None:
     return f"{_NAME_SPELLING.sub('', match.group(1))}={match.group(2)}"
 
 
+# One value of a list named by a variable: `x=20`, `x1=3`, `x_2=-1/2`.
+_NAMED_VALUE = re.compile(r"[^\W\d_](?:_?\d+)?=([^=]+)")
+
+
+def _unnamed(answer: str) -> str | None:
+    """An answer whose every value is named by a variable, with the names left
+    out (`x=20;y=30` is `20;30`), else `None`."""
+    values = [_NAMED_VALUE.fullmatch(item) for item in answer.split(";")]
+    if not all(values):
+        return None
+    return ";".join(match.group(1) for match in values if match)
+
+
 def judge(submitted: Any, correct_answer: Any, accepted_answers: Iterable[Any] = ()) -> bool:
     """Compare a submission with the key and every listed alternative.
 
     A submission that is one number word is also compared as its digits, and
     one that is a number in degrees as the bare number and with `°`, so each
-    matches a key written that way. A `name=value` answer is compared with
-    the name's spaces and `_` left out on both sides (see the module docstring).
+    matches a key written that way. An answer whose values are each named by a
+    variable (`x=20; y=30`) also matches the key of the bare values, and a
+    `name=value` answer is compared with the name's spaces and `_` left out on
+    both sides (see the module docstring).
     """
     answer = _normalized(submitted)
     if not answer:
@@ -235,6 +252,9 @@ def judge(submitted: Any, correct_answer: Any, accepted_answers: Iterable[Any] =
         return False
     word = _number_word(answer)
     if any(form in keys for form in ([word] if word else []) + _in_degrees(answer)):
+        return True
+    unnamed = _unnamed(answer)
+    if unnamed is not None and unnamed in keys:
         return True
     labelled = _labelled(answer)
     return labelled is not None and labelled in {_labelled(key) for key in keys}
