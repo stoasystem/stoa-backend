@@ -557,6 +557,30 @@ def test_parts_are_even_so_none_is_a_leftover() -> None:
     assert kb.parts([]) == []
 
 
+@pytest.mark.parametrize(
+    ("change", "problem"),
+    [
+        ({"prompt": "In a plane, a, $b$ and $c$ are lines."}, "'a' is a formula in German"),
+        ({"prompt": "What is the nth term of $a_{n}$?"}, "'n' is a formula in German"),
+        ({"explanation": "It costs 7 Fr. in all."}, "CHF in English"),
+    ],
+)
+def test_merge_refuses_a_lost_formula_letter_and_francs_in_english(
+    tmp_path: Path, change: dict[str, Any], problem: str
+) -> None:
+    source = kb.extract(_upstream(tmp_path))
+    filled = [_translate(batch) for batch in kb.batches(source)]
+    for batch in filled:
+        if "kb-m-p101-q1" in batch["exercises"]:
+            batch["exercises"]["kb-m-p101-q1"]["de"]["prompt"] = "In einer Ebene sind $a$, $b$, $c$ und $n$ gegeben."
+            batch["exercises"]["kb-m-p101-q1"]["en"].update(change)
+
+    merged = kb.merge(source, filled)
+
+    found = next(row for row in merged["problems"] if row["id"] == "kb-m-p101-q1")
+    assert any(problem in message for message in found["problems"]), found
+
+
 def test_thin_stages_join_into_one_practice_set(tmp_path: Path) -> None:
     translated = _translated(tmp_path)
     built = _built(translated)
@@ -633,6 +657,16 @@ def test_a_zap_exercise_filed_wrongly_is_refused(tmp_path: Path, star: str, qtyp
     _kept, _dropped, problems = kb.zap_exercises(staging, filled, _built(translated))
 
     assert any(problem in message for row in problems for message in row["problems"])
+
+
+def test_a_zap_exercise_with_francs_as_fr_in_english_is_refused(tmp_path: Path) -> None:
+    translated = _translated(tmp_path)
+    staging, filled = _zap()
+    filled[0]["exercises"]["zap-stoa-zap1-2026-1a-v1"]["en"]["explanation"] = "Lea pays 12 Fr."
+
+    _kept, _dropped, problems = kb.zap_exercises(staging, filled, _built(translated))
+
+    assert any("CHF in English" in message for row in problems for message in row["problems"])
 
 
 def test_a_dropped_zap_exercise_is_reported(tmp_path: Path) -> None:

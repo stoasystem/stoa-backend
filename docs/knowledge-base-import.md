@@ -179,6 +179,12 @@ four languages) but left outside it, and every `$P$(A)$=...$`
 `A(3 ; 2)` are not reported. `--allow` names the exercises whose letters stay plain on
 purpose, each with its reason - figure labels, for example.
 
+The check also holds every translation against its German: a letter, small or capital,
+that the German writes as a one-letter formula and the translation leaves plain beside a
+formula ("a, $b$ and $c$"), as an ordinal ("the nth term", "l'n-esimo") or alone before a
+question mark ("What is a?"); and "Fr." in English, which writes CHF. `merge` and the ZAP
+step refuse the same in a filled batch.
+
 ## German as a first language
 
 German (#498) has no upstream. Its stars - 52 in the eight `deutsch-*` nebulae of

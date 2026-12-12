@@ -52,6 +52,52 @@ def test_articles_units_and_coordinates_are_not_names(text: str) -> None:
     assert check.letters_in(text) == [], text
 
 
+GERMAN = "Die Geraden $a$, $b$ und $c$; das $n$-te Glied; die Klasse $A$; $c$ schneidet $a$."
+
+
+@pytest.mark.parametrize(
+    ("text", "letter"),
+    [
+        ("In a plane, a, $b$ and $c$ are three lines.", "a"),
+        ("$c$ coupe a, donc $c$ coupe aussi $b$ ; a et $b$ ne se coupent pas.", "a"),
+        ("The nth term of the sequence", "n"),
+        ("Qual è l'n-esimo termine?", "n"),
+        ("Combien vaut a ?", "a"),
+        ("What is a?", "a"),
+    ],
+)
+def test_a_letter_the_german_writes_as_a_formula_is_found_plain_in_a_translation(text: str, letter: str) -> None:
+    assert letter in [found for _, found in check.lost_letters(GERMAN, text)], text
+
+
+@pytest.mark.parametrize(
+    "text",
+    [
+        "In a plane, $a$, $b$ and $c$ are three lines.",
+        "Draw a line through $b$ and $c$.",
+        "Il y a deux droites $a$ et $b$. Combien y en a ?",
+        "Una retta parallela a $b$ e a $c$.",
+        "The $n$th term is $2n+1$.",
+        "A crate and $A$ stand still.",
+        "x and $b$ are numbers.",
+    ],
+)
+def test_words_and_formulas_are_not_lost_letters(text: str) -> None:
+    assert check.lost_letters(GERMAN, text) == [], text
+
+
+def test_francs_are_reported_in_english_only() -> None:
+    manifest = {"lessons": [{"exercises": [{
+        "exercise_id": "kb-x",
+        "prompt": "Es kostet 7 Fr.",
+        "translations": {"en": {"prompt": "It costs 7 Fr."}, "fr": {"prompt": "Cela coûte 7 Fr."},
+                         "it": {"prompt": "Costa 7 CHF."}},
+    }]}]}
+
+    assert [(f.locale, f.letter) for f in check.findings(manifest)] == [("en", "Fr.")]
+    assert check.english_francs("It costs 7 CHF, about 7 francs.") == []
+
+
 def _manifest(exercises: list[dict]) -> dict:
     return {"lessons": [{"publicLessonId": "lesson-1", "exercises": exercises}]}
 
