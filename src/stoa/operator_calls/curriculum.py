@@ -44,6 +44,7 @@ from stoa.operator_calls.catalog import (
     GetMigrationArguments,
     PublishCurriculumDraftsArguments,
     RollbackLessonArguments,
+    WithdrawLessonArguments,
 )
 from stoa.operator_calls.outcome import OperatorCallRefused, Outcome
 from stoa.rule_violation import RuleViolation
@@ -849,4 +850,73 @@ def archive_lesson_version(arguments: ArchiveLessonVersionArguments) -> Outcome:
         public_id, version_id, OPERATOR_USER, reason=f"{reason} (agent)"
     )
     answer["status"] = outcome.get("state")
+    return Outcome(answer, "curriculum_lesson", public_id, evidence)
+
+
+# -- withdraw (#742) --------------------------------------------------------------------
+
+
+def withdraw_lesson(arguments: WithdrawLessonArguments) -> Outcome:
+    public_id = arguments.publicLessonId.strip()
+    reason = arguments.reason.strip()
+    live = _published_version_id(public_id)
+    if live is None:
+        raise OperatorCallRefused(
+            "not_published",
+            f"{public_id} has no live version; there is nothing to take offline.",
+            target_type="curriculum_lesson",
+            target_id=public_id,
+        )
+    version = curriculum_ops_repo.get_version(public_id, live) or {}
+    exercise_ids = [
+        str(exercise.get("exercise_id"))
+        for exercise in version.get("exercises") or []
+        if isinstance(exercise, Mapping) and exercise.get("exercise_id")
+    ]
+    evidence = _evidence(f"{public_id} {live} -> offline; reason: {reason}")
+    answer: dict[str, Any] = {
+        "publicLessonId": public_id,
+        "liveVersionId": live,
+        "title": _title(version.get("lesson")),
+        "migrationId": version.get("migration_id"),
+        "createdAt": version.get("created_at"),
+        "exerciseCount": len(exercise_ids),
+        "exerciseIds": exercise_ids,
+    }
+    if arguments.dryRun:
+        blocking = curriculum_ops_repo.list_active_assignment_refs(public_id)
+        answer["wouldBeRefused"] = (
+            {
+                "code": "active_assignments_block_archive",
+                "message": f"{public_id} has {len(blocking)} active assignment(s).",
+            }
+            if blocking
+            else None
+        )
+        return Outcome(answer, "curriculum_lesson", public_id, evidence)
+    if arguments.expectedPublishedVersionId is None:
+        raise OperatorCallRefused(
+            "expected_version_required",
+            "Pass the live version the dry run showed as expectedPublishedVersionId.",
+            target_type="curriculum_lesson",
+            target_id=public_id,
+            evidence=evidence,
+        )
+    if arguments.expectedPublishedVersionId != live:
+        raise OperatorCallRefused(
+            "stale_pointer",
+            f"The live version of {public_id} is now {live}, not the one the dry run "
+            "showed; nothing was changed. Run the dry run again.",
+            target_type="curriculum_lesson",
+            target_id=public_id,
+            evidence=evidence,
+        )
+    outcome = curriculum_ops_service.withdraw(
+        public_id,
+        OPERATOR_USER,
+        expected_published_version_id=live,
+        reason=f"{reason} (agent)",
+    )
+    answer["status"] = outcome["status"]
+    answer["removedExercises"] = outcome["removedExercises"]
     return Outcome(answer, "curriculum_lesson", public_id, evidence)

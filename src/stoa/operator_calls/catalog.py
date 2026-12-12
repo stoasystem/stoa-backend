@@ -448,6 +448,31 @@ class RollbackLessonArguments(_Arguments):
         return self
 
 
+class WithdrawLessonArguments(_Arguments):
+    publicLessonId: str = Field(min_length=1, max_length=160, description=_LESSON_ID_DESCRIPTION)
+    reason: str = Field(
+        min_length=1,
+        max_length=300,
+        description=(
+            "Why, e.g. 'Every exercise is a twin of one in a ZAP lesson (#742).' Kept in "
+            "the lesson's audit."
+        ),
+    )
+    expectedPublishedVersionId: str | None = Field(
+        default=None,
+        max_length=128,
+        description="Required when dryRun is false: the live version the dry run showed. "
+        "Refused if another version went live since.",
+    )
+    dryRun: bool = Field(strict=True, description=DRY_RUN_DESCRIPTION)
+
+    @model_validator(mode="after")
+    def _reason_says_something(self) -> "WithdrawLessonArguments":
+        if not self.reason.strip():
+            raise ValueError("reason must not be blank")
+        return self
+
+
 class ArchiveLessonVersionArguments(_Arguments):
     publicLessonId: str = Field(min_length=1, max_length=160, description=_LESSON_ID_DESCRIPTION)
     versionId: str = Field(
@@ -830,6 +855,29 @@ OPERATIONS: tuple[OperationSpec, ...] = (
             "call, dry runs included, is recorded in the audit trail with its reason."
         ),
         arguments=ArchiveLessonVersionArguments,
+        destructive=True,
+    ),
+    OperationSpec(
+        name="withdraw_lesson",
+        effect=Effect.WRITE,
+        title="Take a curriculum lesson offline",
+        description=(
+            "Changes data. Students see the result. Before calling, confirm with the "
+            "person: run with dryRun=true first, show them the live version (title, "
+            "migration, exercises) that would go offline, and only call with "
+            "dryRun=false, passing the live version the dry run showed as "
+            "expectedPublishedVersionId, once they have said yes. Takes a live lesson "
+            "out of practice: the lesson and its exercises disappear for students, the "
+            "live version is archived and the exercise ids are freed. Answers, review "
+            "cards and progress are kept; a review card whose exercise is gone is no "
+            "longer offered. For a lesson that should not exist any more, such as a "
+            "practice set whose exercises all live on in another lesson. Refused if "
+            "another version went live since the dry run, for a lesson with no live "
+            "version, and while the lesson has active assignments (the dry run says "
+            "so). To bring it back, import it again. Every call, dry runs included, is "
+            "recorded in the audit trail with its reason."
+        ),
+        arguments=WithdrawLessonArguments,
         destructive=True,
     ),
 )

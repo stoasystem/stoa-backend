@@ -2,7 +2,7 @@
 
 from __future__ import annotations
 
-from collections.abc import Callable, Iterator, Mapping
+from collections.abc import Callable, Collection, Iterable, Iterator, Mapping
 from decimal import Decimal
 from itertools import islice
 from typing import NamedTuple, Protocol, SupportsInt, runtime_checkable
@@ -471,10 +471,60 @@ def put_published_projection(version: CurriculumItem, manifest: CurriculumItem) 
     lesson_row = {"PK": PRACTICE_PK, "SK": f"LESSON#{public_id}", **lesson}
     _put_item(table, Item={**lesson_row, **practice_repo.topic_shelf_fields(lesson_row)})
 
-    current = {row["SK"] for row in rows}
-    for row in previous:
+    _retire_challenge_rows(table, previous, keep={row["SK"] for row in rows})
+
+
+def withdraw_published_projection(
+    *, public_id: str, expected_published_version_id: str, actor_id: str, updated_at: str
+) -> int:
+    """Take a lesson out of the practice partition: students no longer see it.
+
+    The pointer gives up its live version first, on the condition that it is still
+    the one expected, so a publish racing this one is refused rather than undone.
+    Then the lesson row and every challenge row with its lookup pointer go, which
+    frees the exercise ids. Answers, review cards and progress are kept. Returns
+    how many challenge rows were removed."""
+    table = db_table.table()
+    if not isinstance(table, _UpdateTable):
+        raise RuntimeError("curriculum dependency unavailable")
+    try:
+        db_table.update(
+            table=table,
+            Key={"PK": f"CURRICULUM_POINTER#{public_id}", "SK": "META"},
+            UpdateExpression=(
+                "SET #withdrawn_version_id = :expected, #updated_at = :updated_at, "
+                "#updated_by = :updated_by REMOVE #published_version_id, #manifest_id"
+            ),
+            ConditionExpression="#published_version_id = :expected",
+            ExpressionAttributeNames={
+                "#withdrawn_version_id": "withdrawn_version_id",
+                "#published_version_id": "published_version_id",
+                "#manifest_id": "manifest_id",
+                "#updated_at": "updated_at",
+                "#updated_by": "updated_by",
+            },
+            ExpressionAttributeValues={
+                ":expected": expected_published_version_id,
+                ":updated_at": updated_at,
+                ":updated_by": actor_id,
+            },
+        )
+    except db_table.WriteRefused as exc:
+        raise StalePointerError("Published pointer changed") from exc
+    previous = _lesson_challenge_rows(table, public_id)
+    _retire_challenge_rows(table, previous, keep=set())
+    _delete_item(table, Key={"PK": PRACTICE_PK, "SK": f"LESSON#{public_id}"})
+    return len(previous)
+
+
+def _retire_challenge_rows(
+    table: object, rows: Iterable[CurriculumItem], *, keep: Collection[object]
+) -> None:
+    """Delete these challenge rows, except those whose sort key is kept, with the
+    lookup pointers that still point at them."""
+    for row in rows:
         sort_key = row.get("SK")
-        if sort_key in current:
+        if sort_key in keep:
             continue
         _delete_item(table, Key={"PK": PRACTICE_PK, "SK": sort_key})
         challenge_id = row.get("challenge_id")

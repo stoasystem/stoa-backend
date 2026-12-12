@@ -126,6 +126,12 @@ and translated from German into English, French and Italian:
 - Drop a task (`{"drop": "<reason>"}`) whose answer is wrong or ambiguous, or that
   needs a figure to be solved.
 
+A task already published in a `zap1-*` lesson on the ZAP stars (#423) is left out
+of the `--zap` sets: `scripts/knowledge_base_zap_line.json` lists those exercise ids,
+and `manifest --zap` drops them, so the same task is not live twice (#742). The
+tasks it keeps take the `kb-` prefix of the published sets (`kb-zap-stoa-…`), so a
+manifest made again updates them instead of adding them under a second id.
+
 ## Exercises with a figure
 
 An exercise may show a figure: an SVG drawing, in the prompt or in an option. The

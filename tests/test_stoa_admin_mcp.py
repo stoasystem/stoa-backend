@@ -135,6 +135,7 @@ def test_write_tools_say_so_and_ask_for_a_rehearsal_first() -> None:
         "publish_curriculum_drafts": (False, False),
         "rollback_lesson": (False, True),
         "archive_lesson_version": (False, True),
+        "withdraw_lesson": (False, True),
     }
     for name in ("invite_account", "reissue_invitation", "revoke_invitation", "delete_account"):
         assert "dryRun" in tools[name]["inputSchema"]["required"]
