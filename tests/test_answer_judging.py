@@ -739,3 +739,25 @@ def test_round_seven_writings_count(submitted: str, key: str, listed: list[str])
 )
 def test_round_seven_leaves_other_answers_wrong(submitted: str, key: str) -> None:
     assert not answer_judging.judge(submitted, key)
+
+
+# Round 8 (#741): kb-d-rechtschreibung-s-ss-2-q2 keys "Fussball" and rejected
+# "Fußball"; kb-m-219-q1 lists "1, -5, 6".
+@pytest.mark.parametrize(
+    ("submitted", "key"),
+    [
+        ("Fußball", "Fussball"),
+        ("Fussball", "Fußball"),
+        ("STRASSE", "Straße"),
+        ("ß", "ss"),
+        ("1,-5,6", "1, -5, 6"),
+        ("1 ,-5 , 6", "1, -5, 6"),
+    ],
+)
+def test_round_eight_writings_count(submitted: str, key: str) -> None:
+    assert answer_judging.judge(submitted, key)
+
+
+def test_s_is_still_not_ss() -> None:
+    assert not answer_judging.judge("Fusball", "Fussball")
+    assert not answer_judging.judge("Fusball", "Fußball")

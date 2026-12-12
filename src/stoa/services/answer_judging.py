@@ -13,6 +13,8 @@ differences in how a value is *written*, never in what it is:
   digits and no other number or fraction bar sits next to it, so `1 2`, `10 00`
   and the mixed number `4 125/1000` stay several numbers;
 - the Unicode minus and a trailing full stop;
+- `ß`, which Swiss German writes `ss` (`Fußball` is `Fussball`), so an exercise
+  can no longer tell the two apart;
 - the times signs `×`, `*` and `·`, and how a power is written: `3×10⁻²⁹`,
   `3*10^(-29)` and `3 x 10^-29` are `3·10^-29`. A superscript is also still read
   folded into plain digits, as before (`10-29`, `(1/2)3`), so this only adds;
@@ -92,7 +94,7 @@ MAX_ACCEPTED_ANSWERS = 20
 MAX_ACCEPTED_ANSWER_LENGTH = 200
 
 _SAME_SIGNS = str.maketrans(
-    {"−": "-", "⁄": "/", "∕": "/", "’": "'", "‘": "'", "ʼ": "'", "′": "'", "×": "·", "*": "·"}
+    {"−": "-", "⁄": "/", "∕": "/", "’": "'", "‘": "'", "ʼ": "'", "′": "'", "×": "·", "*": "·", "ß": "ss"}
 )
 # A superscript after a digit or a bracket is a power (`10⁻²⁹` is `10^-29`); after a
 # letter it is folded by NFKC like the rest (`cm³` is `cm3`).
