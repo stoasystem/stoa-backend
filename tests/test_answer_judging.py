@@ -525,7 +525,7 @@ def test_a_degree_key_still_takes_the_same_degrees_written_differently() -> None
         ("27 cm³", "27 cm3"),
         ("12 m2", "12 m²"),
         ("12 m²", "12 m2"),
-        ("x2", "x²"),
+        ("x^2", "x²"),
     ],
 )
 def test_a_superscript_and_the_plain_digit_are_the_same_answer(submitted: str, key: str) -> None:
@@ -677,9 +677,34 @@ def test_round_six_writings_count(submitted: str, key: str) -> None:
     assert answer_judging.judge(submitted, key)
 
 
-def test_the_old_folded_reading_of_a_superscript_still_counts() -> None:
-    assert answer_judging.judge("(1/2)3", "(1/2)³")
-    assert answer_judging.judge("1×10-3", "1×10⁻³")
+def test_a_superscript_is_a_power_not_a_plain_digit() -> None:
+    # #746: kb-m-036-q1 keys "2x²+3x-1" and took "2x2+3x-1".
+    assert not answer_judging.judge("2x2+3x-1", "2x²+3x-1")
+    assert answer_judging.judge("2x^2+3x-1", "2x²+3x-1")
+    assert answer_judging.judge("2x²+3x-1", "2x^2+3x-1")
+    assert not answer_judging.judge("a3", "a³")
+    assert not answer_judging.judge("(1/2)3", "(1/2)³")
+    assert answer_judging.judge("(1/2)^3", "(1/2)³")
+    assert not answer_judging.judge("1×10-3", "1×10⁻³")
+    assert not answer_judging.judge("102", "10²")
+
+
+@pytest.mark.parametrize(
+    ("submitted", "key"),
+    [
+        ("27 cm3", "27 cm³"),
+        ("27 cm^3", "27 cm³"),
+        ("27 cm³", "27 cm^3"),
+        ("27cm3", "27 cm³"),
+        ("12 m2", "12 m²"),
+        ("5 km2", "5 km²"),
+        ("9.81 m/s2", "9.81 m/s²"),
+        ("9.81 m/s^2", "9.81 m/s²"),
+        ("4 mm2", "4 mm²"),
+    ],
+)
+def test_on_a_unit_a_superscript_is_also_the_plain_digit(submitted: str, key: str) -> None:
+    assert answer_judging.judge(submitted, key)
 
 
 @pytest.mark.parametrize(
