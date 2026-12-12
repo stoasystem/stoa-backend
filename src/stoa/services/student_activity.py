@@ -299,7 +299,7 @@ def _entries(
     entries = [
         entry
         for session in sessions
-        if (entry := _session(session, requests, locale, asked or {})) is not None
+        if (entry := _session(session, requests, locale, asked)) is not None
     ]
     entries.extend(
         entry for lesson in completions if (entry := _lesson(lesson, names, locale)) is not None
@@ -314,7 +314,7 @@ def _session(
     session: Mapping[str, Any],
     requests: Mapping[str, Mapping[str, Any]],
     locale: str,
-    asked: Mapping[str, str | None],
+    asked: Mapping[str, str | None] | None = None,
 ) -> Activity | None:
     created_at = _text(session.get("created_at"))
     conversation_id = _text(session.get("conversation_id"))
@@ -334,7 +334,7 @@ def _session(
         # A session opened for no subject: its first question's (#731).
         subject=curriculum_service.subject_id(session.get("subject"))
         if _text(session.get("subject"))
-        else asked.get(conversation_id),
+        else (asked or {}).get(conversation_id),
         created_at=created_at,
     )
 
