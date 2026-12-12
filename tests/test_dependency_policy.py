@@ -441,12 +441,12 @@ def test_committed_ecdsa_exception_is_exact_approved_expiring_and_source_support
             "advisory": "PYSEC-2026-1325",
             "advisory_aliases": ["CVE-2024-23342", "GHSA-wj6h-64fc-37mp"],
             "installed_version": "0.19.2",
-            "lock_sha256": "9be0623aa3f07b074149c96370d5242fd2775e5c37fab8d67ff349f428f0f3ff",
+            "lock_sha256": "fa6fc94a4656630cc5c1993d9bb76be206070cc20d654f2a151c8c3cd11454fe",
             "dependency_scope": "runtime",
             "severity": "unavailable",
             "reachability": "proven-unreachable",
             "reachability_evidence": (
-                "Re-verified 2026-12-10 with the lock unchanged. "
+                "Re-verified 2026-12-12 after #735 added websockets to the lock. "
                 "src/stoa/security/tokens.py rejects any alg other "
                 "than RS256 and passes algorithms RS256 only. src/stoa/security/jwks.py "
                 "accepts kty RSA alone and constructs RSAKey alone. A search of src for "
@@ -456,8 +456,9 @@ def test_committed_ecdsa_exception_is_exact_approved_expiring_and_source_support
             "owner": "project-owner",
             "approval_evidence": (
                 "Owner approved a 30-day renewal in Claude Code conversation on 2026-12-10 "
-                "after being shown the re-verification. Lock sha256 unchanged since "
-                "2026-11-15. Upstream ecdsa still publishes "
+                "after being shown the re-verification and on 2026-12-12 approved "
+                "rebinding it to the lock #735 changed (websockets added and nothing "
+                "else) with the expiry unchanged. Upstream ecdsa still publishes "
                 "0.19.2 as latest on PyPI so neither exit named in the target is available yet."
             ),
             "expires_at": "2027-01-21T09:00:00Z",
@@ -565,7 +566,7 @@ def test_committed_ecdsa_exception_accepts_only_the_exact_audit_identity():
             "advisory": "PYSEC-2026-1325",
             "advisory_aliases": ["CVE-2024-23342", "GHSA-wj6h-64fc-37mp"],
             "installed_version": "0.19.2",
-            "lock_sha256": "9be0623aa3f07b074149c96370d5242fd2775e5c37fab8d67ff349f428f0f3ff",
+            "lock_sha256": "fa6fc94a4656630cc5c1993d9bb76be206070cc20d654f2a151c8c3cd11454fe",
             "reachability": "proven-unreachable",
             "expires_at": "2027-01-21T09:00:00Z",
         }
