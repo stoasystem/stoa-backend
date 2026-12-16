@@ -525,7 +525,7 @@ def test_a_degree_key_still_takes_the_same_degrees_written_differently() -> None
         ("27 cm³", "27 cm3"),
         ("12 m2", "12 m²"),
         ("12 m²", "12 m2"),
-        ("x2", "x²"),
+        ("x^2", "x²"),
     ],
 )
 def test_a_superscript_and_the_plain_digit_are_the_same_answer(submitted: str, key: str) -> None:
@@ -677,9 +677,34 @@ def test_round_six_writings_count(submitted: str, key: str) -> None:
     assert answer_judging.judge(submitted, key)
 
 
-def test_the_old_folded_reading_of_a_superscript_still_counts() -> None:
-    assert answer_judging.judge("(1/2)3", "(1/2)³")
-    assert answer_judging.judge("1×10-3", "1×10⁻³")
+def test_a_superscript_is_a_power_not_a_plain_digit() -> None:
+    # #746: kb-m-036-q1 keys "2x²+3x-1" and took "2x2+3x-1".
+    assert not answer_judging.judge("2x2+3x-1", "2x²+3x-1")
+    assert answer_judging.judge("2x^2+3x-1", "2x²+3x-1")
+    assert answer_judging.judge("2x²+3x-1", "2x^2+3x-1")
+    assert not answer_judging.judge("a3", "a³")
+    assert not answer_judging.judge("(1/2)3", "(1/2)³")
+    assert answer_judging.judge("(1/2)^3", "(1/2)³")
+    assert not answer_judging.judge("1×10-3", "1×10⁻³")
+    assert not answer_judging.judge("102", "10²")
+
+
+@pytest.mark.parametrize(
+    ("submitted", "key"),
+    [
+        ("27 cm3", "27 cm³"),
+        ("27 cm^3", "27 cm³"),
+        ("27 cm³", "27 cm^3"),
+        ("27cm3", "27 cm³"),
+        ("12 m2", "12 m²"),
+        ("5 km2", "5 km²"),
+        ("9.81 m/s2", "9.81 m/s²"),
+        ("9.81 m/s^2", "9.81 m/s²"),
+        ("4 mm2", "4 mm²"),
+    ],
+)
+def test_on_a_unit_a_superscript_is_also_the_plain_digit(submitted: str, key: str) -> None:
+    assert answer_judging.judge(submitted, key)
 
 
 @pytest.mark.parametrize(
@@ -761,3 +786,81 @@ def test_round_eight_writings_count(submitted: str, key: str) -> None:
 def test_s_is_still_not_ss() -> None:
     assert not answer_judging.judge("Fusball", "Fussball")
     assert not answer_judging.judge("Fusball", "Fußball")
+
+
+# Round 20: kb-m-266-q5 keys "3√(3)" and rejected "3*sqrt(3)" and "3sqrt3".
+@pytest.mark.parametrize(
+    ("submitted", "key"),
+    [
+        ("3*sqrt(3)", "3√(3)"),
+        ("3sqrt3", "3√(3)"),
+        ("3 sqrt 3", "3√(3)"),
+        ("3 √ 3", "3√(3)"),
+        ("3·√3", "3√(3)"),
+        ("√(27)", "√27"),
+        ("sqrt(27)", "√27"),
+        ("SQRT(x+1)", "√(x+1)"),
+        ("cos θ = sqrt(3)/2", "cosθ=√3/2"),
+    ],
+)
+def test_a_root_typed_without_a_root_key_counts(submitted: str, key: str) -> None:
+    assert answer_judging.judge(submitted, key)
+
+
+@pytest.mark.parametrize(
+    ("submitted", "key"),
+    [
+        ("sqrt(27)", "3√(3)"),
+        ("√3", "3√3"),
+        ("√(x+1)", "√x+1"),
+        ("3√2", "3√3"),
+    ],
+)
+def test_a_root_of_another_form_or_value_stays_wrong(submitted: str, key: str) -> None:
+    assert not answer_judging.judge(submitted, key)
+
+
+# Round 21: kb-p-h160-q3 keys 400 and rejected "+400" ("Zunahme positiv").
+@pytest.mark.parametrize(
+    ("submitted", "key"),
+    [
+        ("+400", "400"),
+        ("+ 400", "400"),
+        ("+400 J", "400 J"),
+        ("+0.5", "0.5"),
+        ("+.5", "0.5"),
+        ("x = +4", "x=4"),
+        ("(+2, +3)", "(2, 3)"),
+        ("+2; -3", "2; -3"),
+        ("+3", "+3"),
+    ],
+)
+def test_a_plus_sign_before_a_positive_number_counts(submitted: str, key: str) -> None:
+    assert answer_judging.judge(submitted, key)
+
+
+@pytest.mark.parametrize(
+    ("submitted", "key"),
+    [
+        ("3", "+3"),
+        ("+400", "-400"),
+        ("-400", "400"),
+        ("2+3", "23"),
+        ("x+4", "x4"),
+        ("+x", "x"),
+    ],
+)
+def test_the_plus_sign_changes_nothing_else(submitted: str, key: str) -> None:
+    assert not answer_judging.judge(submitted, key)
+
+
+# Round 25: kb-m-120-q4 keys "△EDF" and rejected "ΔEDF" (Greek capital delta).
+@pytest.mark.parametrize("submitted", ["ΔEDF", "∆EDF", "△ EDF", "Δ EDF", "δEDF".upper()])
+def test_the_triangle_sign_is_one_sign(submitted: str) -> None:
+    assert answer_judging.judge(submitted, "△EDF")
+    assert answer_judging.judge(submitted, "∆ EDF")
+
+
+def test_the_triangle_sign_still_names_its_triangle() -> None:
+    assert not answer_judging.judge("ΔEFD", "△EDF")
+    assert not answer_judging.judge("EDF", "△EDF")
