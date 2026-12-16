@@ -397,6 +397,8 @@ async def get_knowledge_map(
     can mark it and say which to learn first. `litAtSource` is `quiz` for a
     star lit by passing its star quiz, and `starQuizRetryAt` says when a star
     whose quiz was lost can be taken again - None when it can now (#165).
+    A star's `schoolYear` is the HarmoS year it belongs to: that of its
+    earliest practice set, else its topic's, else None (#751).
     A recommended star's `recommendation` is `{source, reason, relatedUnitId}`:
     `reason` is `in_progress`, `after_lit` (then `relatedUnitId` is the star
     whose lighting it follows), `grade` (nothing begun yet: the first star of

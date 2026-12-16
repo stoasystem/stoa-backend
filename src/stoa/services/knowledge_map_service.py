@@ -334,6 +334,13 @@ def build_map(
     # untouched.
     chapter_order = {nebula["topicId"]: nebula["order"] for nebula in nebulae}
 
+    # Every star says its year, whatever the student's own (stoa-backend#751):
+    # the learning network lays the sky out in bands by it.
+    star_years = _star_years(
+        units,
+        topics,
+        [item for item in catalog.get("lessons") or () if isinstance(item, Mapping)],
+    )
     unit_names = {str(unit.get("id") or ""): str(unit.get("title") or "") for unit in units}
     stars: list[dict[str, Any]] = []
     for unit in sorted(
@@ -370,6 +377,9 @@ def build_map(
                 "progress": round(judged.progress, 4),
                 "unmetExercises": judged.unmet_exercises,
                 "reviewDue": int(review_due_by_unit.get(unit_id, 0)),
+                # HarmoS year of the star's earliest practice set, else its
+                # topic's; None when neither says (#751).
+                "schoolYear": star_years.get(unit_id),
                 "recommendation": None,
                 "x": round(x, 5),
                 "y": round(y, 5),
@@ -410,15 +420,6 @@ def build_map(
         for before in unit.get("prerequisiteUnitIds") or ():
             successors.setdefault(str(before), []).append(str(unit.get("id") or ""))
     student_year = _school_year(learning_profile_service.resolve_grade_code(student_grade))
-    star_years = (
-        _star_years(
-            units,
-            topics,
-            [item for item in catalog.get("lessons") or () if isinstance(item, Mapping)],
-        )
-        if student_year is not None
-        else {}
-    )
     for galaxy in galaxies:
         if not galaxy["enrolled"]:
             continue
