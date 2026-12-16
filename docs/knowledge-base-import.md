@@ -150,7 +150,9 @@ All data files live outside the repository, e.g. in `.scratch/knowledge-base/`.
     token: `dry_run_curriculum_migration` → `apply_curriculum_migration` →
     `publish_curriculum_drafts` (dry run, then the real run), reading back with
     `get_migration` and `get_lesson_state`, `rollback_lesson` to undo one lesson, and
-    `archive_lesson_version` to retire a draft a superseded import left behind (#727).
+    `archive_lesson_version` to retire a draft a superseded import left behind (#727),
+    and `withdraw_lesson` to take a live set offline that should not exist any more,
+    such as a `--zap` set whose tasks all live in `zap1-*` lessons (#742).
     It passes a manifest as `manifestPath`. Two confirmations go further than the
     script: an import naming a lesson that is live now (an `update` row) is refused
     unless `confirmUpdates` names exactly those lessons, and a publish replacing a live
