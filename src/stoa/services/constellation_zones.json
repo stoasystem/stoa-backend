@@ -1,0 +1,784 @@
+{
+  "source": "stoasystem/stoa-frontend src/features/starmap/constellation/constellationSky.data.ts REGIONS_137 at 14c0024e",
+  "zones": [
+    {
+      "id": "math-integers",
+      "subjectId": "math",
+      "names": {
+        "de": "Zahlen, Rechnen und Logik",
+        "en": "Numbers, arithmetic and logic",
+        "fr": "Nombres, calcul et logique",
+        "it": "Numeri, calcolo e logica"
+      },
+      "units": [
+        "zahlen-zahlenraum-bis-20",
+        "zahlen-plus-und-minus-bis-10",
+        "zahlen-einmaleins-und-teilen",
+        "zahlen-stellenwerte-und-zahlensysteme",
+        "zahlen-addition-und-subtraktion-bis-20",
+        "zahlen-plus-und-minus-bis-100",
+        "zahlen-mengenoperationen-und-logik",
+        "zahlen-plus-und-minus-bis-1000",
+        "zahlen-rechengesetze-und-rechenreihenfolge",
+        "zahlen-mehrstellig-multiplizieren-und-dividieren",
+        "zahlen-rechnen-mit-dezimalzahlen",
+        "zahlen-muster-und-knobelaufgaben",
+        "zahlen-u1",
+        "zahlen-u2"
+      ]
+    },
+    {
+      "id": "math-counting",
+      "subjectId": "math",
+      "names": {
+        "de": "Zählen und Kombinatorik",
+        "en": "Counting and combinatorics",
+        "fr": "Dénombrement et combinatoire",
+        "it": "Conteggio e combinatoria"
+      },
+      "units": [
+        "daten-zaehlprinzipien-und-variationen",
+        "daten-kombinationen-und-binomischer-lehrsatz",
+        "daten-u2"
+      ]
+    },
+    {
+      "id": "math-measures",
+      "subjectId": "math",
+      "names": {
+        "de": "Grössen, Umfang und Fläche",
+        "en": "Measures, perimeter and area",
+        "fr": "Grandeurs, périmètre et aire",
+        "it": "Grandezze, perimetro e area"
+      },
+      "units": [
+        "groessen-u2",
+        "groessen-u1",
+        "groessen-u3",
+        "groessen-laengen-und-flaechen",
+        "geometrie-u1",
+        "groessen-gewicht-hohlmasse-und-geld",
+        "groessen-zeit-uhrzeit-und-zeitdauer"
+      ]
+    },
+    {
+      "id": "math-shapes",
+      "subjectId": "math",
+      "names": {
+        "de": "Figuren, Lage und Abbildungen",
+        "en": "Shapes, position and transformations",
+        "fr": "Figures, position et transformations",
+        "it": "Figure, posizione e trasformazioni"
+      },
+      "units": [
+        "geometrie-lage-richtung-und-koordinaten",
+        "geometrie-verschiebung-und-drehung",
+        "geometrie-achsen-und-punktsymmetrie",
+        "geometrie-u3"
+      ]
+    },
+    {
+      "id": "math-fractions",
+      "subjectId": "math",
+      "names": {
+        "de": "Brüche, Dezimalzahlen und Prozente",
+        "en": "Fractions, decimals and percentages",
+        "fr": "Fractions, décimaux et pourcentages",
+        "it": "Frazioni, decimali e percentuali"
+      },
+      "units": [
+        "brueche-u1",
+        "brueche-u2",
+        "prozentrechnung-u1",
+        "prozentrechnung-u2",
+        "brueche-brueche-und-dezimalzahlen-verstehen",
+        "zahlen-dezimalstellen-runden-und-ueberschlagen",
+        "zahlen-teilbarkeit-primzahlen-ggt-kgv",
+        "brueche-brueche-kuerzen-addieren-und-subtrahieren",
+        "brueche-brueche-multiplizieren-und-dividieren",
+        "prozentrechnung-prozente-und-prozentrechnung",
+        "prozentrechnung-verhaeltnisse-und-proportionalitaet"
+      ]
+    },
+    {
+      "id": "math-number-systems",
+      "subjectId": "math",
+      "names": {
+        "de": "Teilbarkeit und Zahlbereiche",
+        "en": "Divisibility and number systems",
+        "fr": "Divisibilité et ensembles de nombres",
+        "it": "Divisibilità e insiemi numerici"
+      },
+      "units": [
+        "zahlen-negative-und-rationale-zahlen",
+        "zahlen-rechnen-mit-rationalen-zahlen",
+        "zahlen-potenzen-und-potenzgesetze",
+        "zahlen-wurzeln-und-reelle-zahlen",
+        "zahlen-mengen-und-teilmengen",
+        "zahlen-komplexe-zahlen",
+        "zahlen-rechnen-mit-quadratwurzeln",
+        "zahlen-u3"
+      ]
+    },
+    {
+      "id": "math-equations",
+      "subjectId": "math",
+      "names": {
+        "de": "Terme, Gleichungen und Ungleichungen",
+        "en": "Expressions, equations and inequalities",
+        "fr": "Expressions, équations et inéquations",
+        "it": "Espressioni, equazioni e disequazioni"
+      },
+      "units": [
+        "gleichungen-u1",
+        "gleichungen-u2",
+        "gleichungen-ersetzen-und-groessenbeziehungen",
+        "gleichungen-terme-aufstellen-und-berechnen",
+        "gleichungen-lineare-gleichungen-loesen",
+        "gleichungen-sachaufgaben-mit-gleichungen",
+        "gleichungen-lineare-gleichungssysteme",
+        "gleichungen-ungleichungen-und-ihre-eigenschaften",
+        "gleichungen-lineare-ungleichungen-loesen-und-anwenden",
+        "gleichungen-rechnen-mit-polynomen",
+        "gleichungen-binomische-formeln-und-faktorisieren",
+        "gleichungen-bruchterme-und-bruchgleichungen",
+        "gleichungen-quadratische-gleichungen"
+      ]
+    },
+    {
+      "id": "math-plane-geometry",
+      "subjectId": "math",
+      "names": {
+        "de": "Linien, Winkel, Dreiecke und Kreise",
+        "en": "Lines, angles, triangles and circles",
+        "fr": "Droites, angles, triangles et cercles",
+        "it": "Rette, angoli, triangoli e cerchi"
+      },
+      "units": [
+        "geometrie-ebene-figuren-und-vielecke",
+        "geometrie-strecken-geraden-senkrechte-und-parallelen",
+        "geometrie-dreiecke-und-winkelsummen",
+        "geometrie-umfang-und-flaeche-ebener-figuren",
+        "geometrie-winkel-messen-und-berechnen",
+        "geometrie-kreis-umfang-flaeche-und-sektor",
+        "geometrie-winkel-an-parallelen-und-beweise",
+        "geometrie-kongruenz-und-gleichschenklige-dreiecke",
+        "geometrie-besondere-linien-inkreis-und-umkreis",
+        "geometrie-rechtwinklige-dreiecke-und-pythagoras",
+        "geometrie-kreissaetze-sehnen-tangenten-umfangswinkel",
+        "geometrie-parallelogramme-und-besondere-vierecke",
+        "geometrie-aehnlichkeit-und-zentrische-streckung",
+        "geometrie-trigonometrie"
+      ]
+    },
+    {
+      "id": "math-lines-circles",
+      "subjectId": "math",
+      "names": {
+        "de": "Geraden- und Kreisgleichungen",
+        "en": "Equations of lines and circles",
+        "fr": "Équations de droites et de cercles",
+        "it": "Equazioni di rette e circonferenze"
+      },
+      "units": [
+        "geometrie-geraden-in-der-koordinatenebene",
+        "geometrie-kreisgleichungen-und-lage-zum-kreis"
+      ]
+    },
+    {
+      "id": "math-solids",
+      "subjectId": "math",
+      "names": {
+        "de": "Körper und Raum",
+        "en": "Solids and space",
+        "fr": "Solides et espace",
+        "it": "Solidi e spazio"
+      },
+      "units": [
+        "geometrie-koerper-ansichten-und-netze",
+        "geometrie-koerper-darstellen-projektionen-schraegbilder",
+        "geometrie-geraden-und-ebenen-im-raum",
+        "geometrie-volumen-und-oberflaeche-von-koerpern",
+        "geometrie-u4",
+        "geometrie-u2"
+      ]
+    },
+    {
+      "id": "math-conics",
+      "subjectId": "math",
+      "names": {
+        "de": "Kegelschnitte",
+        "en": "Conic sections",
+        "fr": "Coniques",
+        "it": "Coniche"
+      },
+      "units": [
+        "geometrie-ellipse",
+        "geometrie-hyperbel-und-parabel"
+      ]
+    },
+    {
+      "id": "math-functions",
+      "subjectId": "math",
+      "names": {
+        "de": "Funktionen, Trigonometrie und Ableitung",
+        "en": "Functions, trigonometry and derivatives",
+        "fr": "Fonctions, trigonométrie et dérivées",
+        "it": "Funzioni, trigonometria e derivate"
+      },
+      "units": [
+        "gleichungen-funktionsbegriff-und-darstellungen",
+        "gleichungen-lineare-funktionen",
+        "gleichungen-quadratische-funktionen",
+        "gleichungen-funktionen-und-funktionsmodelle",
+        "gleichungen-bogenmass-und-einheitskreis",
+        "gleichungen-trigonometrische-formeln",
+        "gleichungen-trigonometrische-funktionen",
+        "gleichungen-umgekehrt-proportionale-funktionen",
+        "gleichungen-eigenschaften-von-funktionen",
+        "gleichungen-ableitung-und-ableitungsregeln",
+        "gleichungen-monotonie-und-extremwerte",
+        "gleichungen-exponential-und-logarithmusfunktionen"
+      ]
+    },
+    {
+      "id": "math-vectors",
+      "subjectId": "math",
+      "names": {
+        "de": "Vektoren",
+        "en": "Vectors",
+        "fr": "Vecteurs",
+        "it": "Vettori"
+      },
+      "units": [
+        "geometrie-vektoren-in-der-ebene",
+        "geometrie-vektoren-und-koordinaten-im-raum",
+        "geometrie-skalarprodukt-und-geometrie-mit-vektoren",
+        "geometrie-lage-winkel-und-abstaende-mit-vektoren"
+      ]
+    },
+    {
+      "id": "math-sequences",
+      "subjectId": "math",
+      "names": {
+        "de": "Muster und Folgen",
+        "en": "Patterns and sequences",
+        "fr": "Régularités et suites",
+        "it": "Regolarità e successioni"
+      },
+      "units": [
+        "zahlen-folgen-rekursion-und-induktion",
+        "zahlen-arithmetische-folgen",
+        "zahlen-geometrische-folgen",
+        "zahlen-u4"
+      ]
+    },
+    {
+      "id": "math-statistics",
+      "subjectId": "math",
+      "names": {
+        "de": "Statistik",
+        "en": "Statistics",
+        "fr": "Statistique",
+        "it": "Statistica"
+      },
+      "units": [
+        "daten-stichproben-und-stichprobenverfahren",
+        "daten-daten-ordnen-und-darstellen",
+        "daten-mittelwert-median-und-modalwert",
+        "daten-diagramme-und-histogramme-lesen",
+        "daten-statistische-untersuchungen-durchfuehren",
+        "daten-korrelation-und-lineare-regression",
+        "daten-streuung-quartile-und-boxplots",
+        "daten-zufallsvariablen-und-verteilungen",
+        "daten-u1"
+      ]
+    },
+    {
+      "id": "math-probability",
+      "subjectId": "math",
+      "names": {
+        "de": "Wahrscheinlichkeit",
+        "en": "Probability",
+        "fr": "Probabilités",
+        "it": "Probabilità"
+      },
+      "units": [
+        "daten-zufall-und-wahrscheinlichkeit-einschaetzen",
+        "daten-wahrscheinlichkeiten-berechnen",
+        "daten-ereignisse-und-mehrstufige-zufallsexperimente",
+        "daten-bedingte-wahrscheinlichkeit-und-bayes"
+      ]
+    },
+    {
+      "id": "english-culture",
+      "subjectId": "english",
+      "names": {
+        "de": "Geschichten, Kunst und Kulturerbe",
+        "en": "Stories, art and heritage",
+        "fr": "Récits, art et patrimoine",
+        "it": "Storie, arte e patrimonio"
+      },
+      "units": [
+        "englisch-gesellschaft-geschichten-mythen-und-gedichte",
+        "englisch-gesellschaft-kulturerbe-schuetzen",
+        "englisch-gesellschaft-kunst-und-ausstellungen"
+      ]
+    },
+    {
+      "id": "english-food",
+      "subjectId": "english",
+      "names": {
+        "de": "Essen und Einkaufen",
+        "en": "Food and shopping",
+        "fr": "Nourriture et achats",
+        "it": "Cibo e acquisti"
+      },
+      "units": [
+        "englisch-essen-einkaufen-und-taschengeld",
+        "englisch-essen-essen-anbieten-und-bestellen",
+        "englisch-essen-kochen-und-esskultur",
+        "englisch-essen-lebensmittel-und-lieblingsessen",
+        "englisch-essen-produkte-wert-und-konsum"
+      ]
+    },
+    {
+      "id": "english-verbs",
+      "subjectId": "english",
+      "names": {
+        "de": "Verben und Zeitformen",
+        "en": "Verbs and tenses",
+        "fr": "Verbes et temps",
+        "it": "Verbi e tempi"
+      },
+      "units": [
+        "englisch-verben-present-progressive-und-zukunft",
+        "englisch-verben-simple-past-und-past-progressive",
+        "englisch-verben-perfekt-und-zeitformen-unterscheiden",
+        "englisch-verben-pflicht-erlaubnis-und-vermutung",
+        "englisch-verben-infinitiv-und-gerundium",
+        "englisch-verben-das-passiv",
+        "englisch-verben-partizipien-und-partizipialkonstruktionen",
+        "englisch-verben-faehigkeiten-bitten-und-ratschlaege"
+      ]
+    },
+    {
+      "id": "english-word-classes",
+      "subjectId": "english",
+      "names": {
+        "de": "Wortarten",
+        "en": "Parts of speech",
+        "fr": "Classes de mots",
+        "it": "Parti del discorso"
+      },
+      "units": [
+        "englisch-woerter-besitz-und-pronomen",
+        "englisch-woerter-adjektive-steigerung-und-wortbildung"
+      ]
+    },
+    {
+      "id": "english-daily-school",
+      "subjectId": "english",
+      "names": {
+        "de": "Alltag und Schule",
+        "en": "Daily life and school",
+        "fr": "Quotidien et école",
+        "it": "Vita quotidiana e scuola"
+      },
+      "units": [
+        "englisch-alltag-zahlen-und-ordnungszahlen",
+        "englisch-alltag-monate-und-datum",
+        "englisch-schule-berufe-und-arbeitsorte",
+        "englisch-schule-berufsplaene-und-bewerbung",
+        "englisch-alltag-farben-kleidung-und-besitz",
+        "englisch-alltag-haus-zimmer-und-ortsangaben",
+        "englisch-schule-lernmethoden-und-schulabschluss",
+        "englisch-schule-orte-faecher-und-regeln-in-der-schule",
+        "englisch-gesellschaft-regeln-in-schule-und-alltag",
+        "englisch-schule-schulalltag-kurse-und-clubs",
+        "englisch-schule-schulzimmer-und-schulsachen",
+        "englisch-alltag-uhrzeit-und-tagesablauf",
+        "englisch-alltag-wochentage-und-alltagstaetigkeiten",
+        "englisch-alltag-von-frueher-erzaehlen"
+      ]
+    },
+    {
+      "id": "english-me-health",
+      "subjectId": "english",
+      "names": {
+        "de": "Ich, Familie und Gesundheit",
+        "en": "Me, family and health",
+        "fr": "Moi, la famille et la santé",
+        "it": "Io, la famiglia e la salute"
+      },
+      "units": [
+        "englisch-ich-aussehen-und-koerpersprache",
+        "englisch-ich-begruessen-und-sich-vorstellen",
+        "englisch-ich-familie",
+        "englisch-ich-gefuehle-ratschlaege-und-durchhalten",
+        "englisch-gesundheit-gesicht-beschwerden-und-erste-hilfe",
+        "englisch-gesundheit-sport-und-gesunde-gewohnheiten",
+        "englisch-ich-personen-und-charakter-beschreiben",
+        "englisch-ich-frueher-und-heute"
+      ]
+    },
+    {
+      "id": "english-nature-science",
+      "subjectId": "english",
+      "names": {
+        "de": "Natur, Wissenschaft und Zukunft",
+        "en": "Nature, science and the future",
+        "fr": "Nature, science et avenir",
+        "it": "Natura, scienza e futuro"
+      },
+      "units": [
+        "englisch-natur-tiere",
+        "englisch-gesellschaft-weltraum-und-raumfahrt",
+        "englisch-natur-wetter-und-jahreszeiten",
+        "englisch-natur-umweltschutz-und-klima",
+        "englisch-natur-bauernhof-und-landwirtschaft",
+        "englisch-gesellschaft-leben-und-technik-der-zukunft",
+        "englisch-natur-naturparks-und-naturschutz",
+        "englisch-gesellschaft-wissenschaftliche-forschung",
+        "englisch-natur-unwetter-und-naturkatastrophen",
+        "englisch-gesellschaft-erfindungen-und-leistungen"
+      ]
+    },
+    {
+      "id": "english-travel",
+      "subjectId": "english",
+      "names": {
+        "de": "Unterwegs und Reisen",
+        "en": "Getting around and travel",
+        "fr": "Déplacements et voyages",
+        "it": "Spostamenti e viaggi"
+      },
+      "units": [
+        "englisch-unterwegs-bahnreisen-und-seereisen",
+        "englisch-unterwegs-kulturelle-vielfalt-und-austausch",
+        "englisch-unterwegs-laender-sprachen-und-umgangsformen",
+        "englisch-unterwegs-orte-in-der-stadt-und-wege",
+        "englisch-unterwegs-reisen-planen-und-sehenswuerdigkeiten",
+        "englisch-unterwegs-verkehrsmittel-und-schulweg",
+        "englisch-unterwegs-von-ausfluegen-und-ferien-erzaehlen"
+      ]
+    },
+    {
+      "id": "english-sentences",
+      "subjectId": "english",
+      "names": {
+        "de": "Sätze und Kommunikation",
+        "en": "Sentences and communication",
+        "fr": "Phrases et communication",
+        "it": "Frasi e comunicazione"
+      },
+      "units": [
+        "englisch-verben-be-have-und-simple-present",
+        "englisch-saetze-ja-nein-fragen-und-question-tags",
+        "englisch-saetze-satzglieder-und-satzbau",
+        "englisch-saetze-nominalsaetze-und-indirekte-rede",
+        "englisch-saetze-relativsaetze-und-appositionssaetze",
+        "englisch-woerter-praepositionen-adverbien-und-verbindungswoerter",
+        "englisch-woerter-this-these-und-plural-von-nomen",
+        "englisch-saetze-fragen-mit-fragewoertern",
+        "englisch-saetze-aussagen-aufforderungen-und-ausrufe",
+        "englisch-kommunizieren-texte-verstehen-und-im-alltag-kommunizieren",
+        "englisch-saetze-bedingung-gegensatz-und-zweck",
+        "englisch-saetze-irreale-bedingungen-und-konjunktiv",
+        "englisch-saetze-hervorhebung-inversion-und-ellipse"
+      ]
+    },
+    {
+      "id": "english-leisure",
+      "subjectId": "english",
+      "names": {
+        "de": "Freizeit, Feste und Engagement",
+        "en": "Free time, festivals and helping out",
+        "fr": "Loisirs, fêtes et engagement",
+        "it": "Tempo libero, feste e impegno"
+      },
+      "units": [
+        "englisch-freizeit-spielsachen-hobbys-und-faehigkeiten",
+        "englisch-freizeit-musik-und-auffuehrungen",
+        "englisch-freizeit-partys-und-feste",
+        "englisch-freizeit-feste-und-traditionen",
+        "englisch-freizeit-fernsehen-und-internet",
+        "englisch-gesellschaft-helfen-und-sich-engagieren",
+        "englisch-freizeit-sport-und-wettkaempfe",
+        "englisch-freizeit-das-wochenende",
+        "englisch-freizeit-buecher-filme-und-science-fiction"
+      ]
+    },
+    {
+      "id": "english-sounds",
+      "subjectId": "english",
+      "names": {
+        "de": "Alphabet und Aussprache",
+        "en": "Alphabet and pronunciation",
+        "fr": "Alphabet et prononciation",
+        "it": "Alfabeto e pronuncia"
+      },
+      "units": [
+        "englisch-laute-alphabet-und-anlaute",
+        "englisch-laute-betonung-satzmelodie-und-pausen",
+        "englisch-laute-aussprache-im-wort-und-im-redefluss",
+        "englisch-laute-kurze-und-lange-vokale"
+      ]
+    },
+    {
+      "id": "german-letters-sounds",
+      "subjectId": "german",
+      "names": {
+        "de": "Buchstaben und Laute",
+        "en": "Letters and sounds",
+        "fr": "Lettres et sons",
+        "it": "Lettere e suoni"
+      },
+      "units": [
+        "deutsch-rechtschreibung-lange-kurze-vokale",
+        "deutsch-rechtschreibung-s-ss",
+        "deutsch-rechtschreibung-buchstaben-abc",
+        "deutsch-rechtschreibung-silben",
+        "deutsch-rechtschreibung-aehnliche-laute"
+      ]
+    },
+    {
+      "id": "german-literature",
+      "subjectId": "german",
+      "names": {
+        "de": "Literatur und Rhetorik",
+        "en": "Literature and rhetoric",
+        "fr": "Littérature et rhétorique",
+        "it": "Letteratura e retorica"
+      },
+      "units": [
+        "deutsch-literatur-gedichte",
+        "deutsch-literatur-lyrik-formen",
+        "deutsch-literatur-erzaehlende-texte",
+        "deutsch-literatur-antike-mythen",
+        "deutsch-wortschatz-redewendungen",
+        "deutsch-literatur-stilmittel",
+        "deutsch-literatur-rhetorik",
+        "deutsch-literatur-drama",
+        "deutsch-literatur-erzaehler",
+        "deutsch-literatur-erzaehltechnik",
+        "deutsch-literatur-epochen-barock-klassik",
+        "deutsch-literatur-epochen-romantik-gegenwart"
+      ]
+    },
+    {
+      "id": "german-reading",
+      "subjectId": "german",
+      "names": {
+        "de": "Leseverstehen",
+        "en": "Reading comprehension",
+        "fr": "Compréhension écrite",
+        "it": "Comprensione del testo"
+      },
+      "units": [
+        "deutsch-texte-informationen",
+        "deutsch-texte-kernaussage",
+        "deutsch-texte-argumentation",
+        "deutsch-texte-textsorten",
+        "deutsch-texte-deuten",
+        "deutsch-texte-woerter-saetze-lesen"
+      ]
+    },
+    {
+      "id": "german-vocabulary-language",
+      "subjectId": "german",
+      "names": {
+        "de": "Wortfelder und Sprachgebrauch",
+        "en": "Word fields and language use",
+        "fr": "Champs lexicaux et usage de la langue",
+        "it": "Campi lessicali e uso della lingua"
+      },
+      "units": [
+        "deutsch-sprache-sprachvarietaeten",
+        "deutsch-sprache-kommunikation",
+        "deutsch-wortschatz-wortfelder",
+        "deutsch-wortschatz-ober-unterbegriffe",
+        "deutsch-sprache-sprachwandel",
+        "deutsch-wortschatz-fremdwoerter"
+      ]
+    },
+    {
+      "id": "german-word-classes",
+      "subjectId": "german",
+      "names": {
+        "de": "Wortarten und Fälle",
+        "en": "Word classes and cases",
+        "fr": "Classes de mots et cas",
+        "it": "Parti del discorso e casi"
+      },
+      "units": [
+        "deutsch-woerter-adjektiv",
+        "deutsch-woerter-nomen",
+        "deutsch-woerter-pronomen",
+        "deutsch-formen-faelle",
+        "deutsch-woerter-verb",
+        "deutsch-woerter-partikel",
+        "deutsch-woerter-wortbausteine"
+      ]
+    },
+    {
+      "id": "german-spelling-rules",
+      "subjectId": "german",
+      "names": {
+        "de": "Rechtschreibregeln",
+        "en": "Spelling rules",
+        "fr": "Règles d’orthographe",
+        "it": "Regole ortografiche"
+      },
+      "units": [
+        "deutsch-rechtschreibung-getrennt-zusammen",
+        "deutsch-rechtschreibung-gross-klein",
+        "deutsch-rechtschreibung-das-dass"
+      ]
+    },
+    {
+      "id": "german-verb-forms",
+      "subjectId": "german",
+      "names": {
+        "de": "Verbformen",
+        "en": "Verb forms",
+        "fr": "Formes verbales",
+        "it": "Forme verbali"
+      },
+      "units": [
+        "deutsch-formen-praesens-praeteritum-perfekt",
+        "deutsch-formen-modus",
+        "deutsch-formen-plusquamperfekt-futur",
+        "deutsch-formen-aktiv-passiv"
+      ]
+    },
+    {
+      "id": "german-sentences",
+      "subjectId": "german",
+      "names": {
+        "de": "Sätze und Sprachsystem",
+        "en": "Sentences and the language system",
+        "fr": "Phrases et système de la langue",
+        "it": "Frasi e sistema linguistico"
+      },
+      "units": [
+        "deutsch-saetze-satzarten",
+        "deutsch-saetze-direkte-rede",
+        "deutsch-saetze-komma",
+        "deutsch-saetze-satzglieder-proben",
+        "deutsch-saetze-subjekt-objekte",
+        "deutsch-saetze-praepositionalgruppen",
+        "deutsch-saetze-verbale-teile",
+        "deutsch-saetze-haupt-nebensatz",
+        "deutsch-sprache-sprachsystem"
+      ]
+    },
+    {
+      "id": "physics-forces",
+      "subjectId": "physics",
+      "names": {
+        "de": "Kräfte und Gleichgewicht",
+        "en": "Forces and equilibrium",
+        "fr": "Forces et équilibre",
+        "it": "Forze ed equilibrio"
+      },
+      "units": [
+        "physik-mechanik-masse-dichte-und-gewichtskraft",
+        "physik-mechanik-druck-und-auftrieb"
+      ]
+    },
+    {
+      "id": "physics-motion-energy",
+      "subjectId": "physics",
+      "names": {
+        "de": "Bewegung, Arbeit und Energie",
+        "en": "Motion, work and energy",
+        "fr": "Mouvement, travail et énergie",
+        "it": "Moto, lavoro ed energia"
+      },
+      "units": [
+        "physik-praxis-messen-energiesparen-steuern",
+        "physik-mechanik-bewegung-geschwindigkeit-und-beschleunigung",
+        "physik-mechanik-kraefte-zusammensetzen-und-gleichgewicht",
+        "physik-mechanik-kraefte-elastische-kraft-und-reibung",
+        "physik-mechanik-arbeit-leistung-und-einfache-maschinen",
+        "physik-mechanik-mechanische-energie-und-energieerhaltung",
+        "physik-mechanik-newtonsche-gesetze",
+        "physik-mechanik-freier-fall-und-wurfbewegungen",
+        "physik-mechanik-kreisbewegung-und-gravitation",
+        "physik-mechanik-mechanische-schwingungen",
+        "physik-mechanik-impuls-und-stoesse"
+      ]
+    },
+    {
+      "id": "physics-heat",
+      "subjectId": "physics",
+      "names": {
+        "de": "Wärme und Materie",
+        "en": "Heat and matter",
+        "fr": "Chaleur et matière",
+        "it": "Calore e materia"
+      },
+      "units": [
+        "physik-waerme-teilchenmodell-temperatur-und-waerme",
+        "physik-waerme-aggregatzustaende-und-zustandsaenderungen",
+        "physik-waerme-thermodynamik-und-waermekraftmaschinen",
+        "physik-waerme-ideales-gas-und-kinetische-gastheorie"
+      ]
+    },
+    {
+      "id": "physics-waves-sound-light",
+      "subjectId": "physics",
+      "names": {
+        "de": "Schwingungen, Schall und Licht",
+        "en": "Oscillations, sound and light",
+        "fr": "Oscillations, son et lumière",
+        "it": "Oscillazioni, suono e luce"
+      },
+      "units": [
+        "physik-optik-akustik-ausbreitung-reflexion-und-brechung-des-lichts",
+        "physik-optik-akustik-linsen-und-optische-geraete",
+        "physik-mechanik-mechanische-wellen",
+        "physik-optik-akustik-wellenoptik",
+        "physik-optik-akustik-schall-und-laerm"
+      ]
+    },
+    {
+      "id": "physics-circuits-magnetism",
+      "subjectId": "physics",
+      "names": {
+        "de": "Stromkreise und Magnetismus",
+        "en": "Circuits and magnetism",
+        "fr": "Circuits et magnétisme",
+        "it": "Circuiti e magnetismo"
+      },
+      "units": [
+        "physik-elektrizitaet-ladung-strom-und-stromkreise",
+        "physik-elektrizitaet-magnetfeld-und-elektromagnet",
+        "physik-elektrizitaet-kraefte-im-magnetfeld-und-elektromotor",
+        "physik-elektrizitaet-widerstand-und-ohmsches-gesetz",
+        "physik-elektrizitaet-elektrische-energie-leistung-und-haushalt",
+        "physik-elektrizitaet-schaltungen-und-innenwiderstand-berechnen",
+        "physik-elektrizitaet-elektromagnetische-induktion",
+        "physik-elektrizitaet-elektromagnetische-wellen-und-nachrichtentechnik",
+        "physik-elektrizitaet-wechselstrom-transformator-und-selbstinduktion"
+      ]
+    },
+    {
+      "id": "physics-fields-modern",
+      "subjectId": "physics",
+      "names": {
+        "de": "Elektrische Felder und moderne Physik",
+        "en": "Electric fields and modern physics",
+        "fr": "Champs électriques et physique moderne",
+        "it": "Campi elettrici e fisica moderna"
+      },
+      "units": [
+        "physik-elektrizitaet-coulombsches-gesetz-und-elektrisches-feld",
+        "physik-elektrizitaet-potential-spannung-und-kondensator",
+        "physik-modern-relativitaet-und-quantenphysik",
+        "physik-modern-kernphysik-und-energieversorgung"
+      ]
+    }
+  ]
+}
