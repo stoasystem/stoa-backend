@@ -1,0 +1,4 @@
+{
+  "note": "Prerequisites between a mathematics star and a physics star, each reviewed by hand before it goes in (stoa-backend#752). unit needs requires; reason says why. Only mathematics and physics; the languages get none.",
+  "prerequisites": []
+}

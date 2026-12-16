@@ -25,11 +25,14 @@ This module holds:
 - the question types of each subject;
 - the final stars, read from `knowledge_base_stars.json`, and the skill and
   practice-set titles, read from `knowledge_base_skills.json`. The import script
-  (scripts/knowledge_base_import.py) writes both files.
+  (scripts/knowledge_base_import.py) writes both files;
+- the prerequisites between mathematics and physics, read from
+  `knowledge_base_cross_subject.json`, which is written by hand after review.
 """
 
 from __future__ import annotations
 
+from collections.abc import Mapping, Sequence
 from functools import cache
 import json
 from pathlib import Path
@@ -37,6 +40,11 @@ from typing import Any
 
 SKILLS_FILE = Path(__file__).with_name("knowledge_base_skills.json")
 STARS_FILE = Path(__file__).with_name("knowledge_base_stars.json")
+#: Prerequisites from a star of one subject to a star of another, each reviewed by
+#: hand (stoa-backend#752). The import writes only the star file, so they live here.
+CROSS_SUBJECT_FILE = Path(__file__).with_name("knowledge_base_cross_subject.json")
+#: The only two subjects a cross-subject prerequisite may join: languages get none.
+CROSS_SUBJECT_PAIR: frozenset[str] = frozenset({"mathematics", "physics"})
 LOCALES = ("de", "en", "fr", "it")
 
 
@@ -733,10 +741,63 @@ def _stars_data() -> dict[str, Any]:
     return json.loads(STARS_FILE.read_text(encoding="utf-8"))
 
 
+@cache
+def _cross_subject_data() -> dict[str, Any]:
+    if not CROSS_SUBJECT_FILE.exists():
+        return {}
+    return json.loads(CROSS_SUBJECT_FILE.read_text(encoding="utf-8"))
+
+
+def cross_subject_prerequisites() -> list[dict[str, str]]:
+    """The reviewed prerequisites between subjects: `unit` needs `requires`, with why."""
+    return [dict(edge) for edge in _cross_subject_data().get("prerequisites") or ()]
+
+
+def cross_subject_problems(
+    edges: Sequence[Mapping[str, Any]], stars: Mapping[str, Mapping[str, Any]]
+) -> list[str]:
+    """What is wrong with these cross-subject prerequisites over these stars.
+
+    Each joins two stars of the star file, in two different subjects of
+    CROSS_SUBJECT_PAIR, once, says why, and is not already one of the
+    star's own prerequisites."""
+    problems: list[str] = []
+    seen: set[tuple[str, str]] = set()
+    for edge in edges:
+        unit, requires = str(edge.get("unit") or ""), str(edge.get("requires") or "")
+        name = f"{requires} → {unit}"
+        if unit not in stars or requires not in stars:
+            problems.append(f"{name}: both ends must be stars of the star file")
+            continue
+        subjects = {stars[unit]["subject_id"], stars[requires]["subject_id"]}
+        if len(subjects) != 2 or not subjects <= CROSS_SUBJECT_PAIR:
+            problems.append(f"{name}: must join {' and '.join(sorted(CROSS_SUBJECT_PAIR))}")
+        if (unit, requires) in seen or requires in (stars[unit].get("prerequisites") or ()):
+            problems.append(f"{name}: stated twice")
+        seen.add((unit, requires))
+        if not str(edge.get("reason") or "").strip():
+            problems.append(f"{name}: says no reason")
+    return problems
+
+
 def units() -> list[dict[str, Any]]:
-    """The knowledge-point stars of the knowledge base, in map order within each nebula."""
+    """The knowledge-point stars of the knowledge base, in map order within each nebula.
+
+    A star's prerequisites are its own subject's, from the star file, then the
+    reviewed ones in another subject (stoa-backend#752), which a re-import of
+    the star file leaves alone."""
     stars = _stars_data().get("stars") or {}
-    return [{"unit_id": unit_id, **star} for unit_id, star in stars.items()]
+    across: dict[str, list[str]] = {}
+    for edge in cross_subject_prerequisites():
+        across.setdefault(edge["unit"], []).append(edge["requires"])
+    return [
+        {
+            "unit_id": unit_id,
+            **star,
+            "prerequisites": [*(star.get("prerequisites") or ()), *across.get(unit_id, ())],
+        }
+        for unit_id, star in stars.items()
+    ]
 
 
 def subject_of_topic(topic_id: str) -> str:
