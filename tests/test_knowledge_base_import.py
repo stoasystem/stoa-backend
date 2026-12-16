@@ -665,7 +665,7 @@ def test_a_zap_exercise_with_francs_as_fr_in_english_is_refused(tmp_path: Path) 
     staging, filled = _zap()
     filled[0]["exercises"]["zap-stoa-zap1-2026-1a-v1"]["en"]["explanation"] = "Lea pays 12 Fr."
 
-    _kept, _dropped, problems = kb.zap_exercises(staging, filled, _built(translated))
+    _kept, _dropped, problems = kb.zap_exercises(staging, filled, _built(translated), in_zap_lessons=())
 
     assert any("CHF in English" in message for row in problems for message in row["problems"])
 
