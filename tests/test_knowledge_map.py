@@ -417,3 +417,51 @@ def test_a_subject_the_student_has_not_started_is_not_refused() -> None:
 
     assert sky["subjectId"] == "physics"
     assert {galaxy["subjectId"] for galaxy in sky["galaxies"]} == {"math"}
+
+
+# ───────────────────────── stoa-backend#751: each star says its school year
+
+
+def test_each_star_carries_the_school_year_of_its_earliest_practice_set() -> None:
+    sky_catalog = catalog(
+        units=[
+            {"id": "u1", "subjectId": "math", "topicId": "t1", "title": "Kürzen", "order": 0},
+            {"id": "u2", "subjectId": "math", "topicId": "t1", "title": "Erweitern", "order": 1},
+        ]
+    )
+    sky_catalog["lessons"] = [
+        {"id": "l1", "unitId": "u1", "gradeLevel": "grade_6_primary"},
+        {"id": "l2", "unitId": "u1", "gradeLevel": "grade_4_primary"},
+        {"id": "l3", "unitId": "u2", "gradeLevel": "grade_7_secondary"},
+    ]
+    sky = build(
+        catalog=sky_catalog,
+        unit_states={
+            "u1": judged("u1", mastery.LearningState.READY),
+            "u2": judged("u2", mastery.LearningState.READY),
+        },
+    )
+    years = {star["unitId"]: star["schoolYear"] for star in sky["stars"]}
+    # HarmoS years: 4th primary is 6, 7th (secondary) is 9.
+    assert years == {"u1": 6, "u2": 9}
+
+
+def test_the_school_year_does_not_depend_on_the_student_having_one() -> None:
+    sky_catalog = catalog()
+    sky_catalog["lessons"] = [{"id": "l1", "unitId": "u1", "gradeLevel": "grade_5_primary"}]
+    without = build(catalog=sky_catalog)
+    with_grade = build(catalog=sky_catalog, student_grade="grade_9_secondary")
+    assert without["stars"][0]["schoolYear"] == with_grade["stars"][0]["schoolYear"] == 7
+
+
+def test_a_star_with_no_year_of_its_own_takes_its_topics() -> None:
+    sky_catalog = catalog(
+        topics=[{"id": "t1", "subjectId": "math", "title": "Brüche", "order": 0, "gradeLevel": "grade_3_primary"}]
+    )
+    sky_catalog["lessons"] = [{"id": "l1", "unitId": "u1"}]
+    assert build(catalog=sky_catalog)["stars"][0]["schoolYear"] == 5
+
+
+def test_a_star_nothing_gives_a_year_says_none_rather_than_a_guess() -> None:
+    assert build()["stars"][0]["schoolYear"] is None
+
