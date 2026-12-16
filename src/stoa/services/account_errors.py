@@ -105,6 +105,9 @@ class AccountErrorCode(StrEnum):
 
     # A student's own learning profile (`routers/students.py`).
     PROFILE_CHOICE_UNKNOWN = "profile_choice_unknown"
+    # Its lighthouses (`services/lighthouse_targets.py`, #755).
+    LIGHTHOUSE_LIMIT_EXCEEDED = "lighthouse_limit_exceeded"
+    LIGHTHOUSE_TARGET_UNKNOWN = "lighthouse_target_unknown"
 
     @property
     def contract(self) -> RuleContract:
@@ -217,6 +220,14 @@ ACCOUNT_ERROR_REGISTRY: dict[AccountErrorCode, RuleContract] = {
     # A list-chosen profile field was sent a value its list does not offer
     # (`learning_profile_service.PROFILE_CHOICES`). `fields` names which.
     _C.PROFILE_CHOICE_UNKNOWN: RuleContract(
+        422, _A.CORRECT_INPUT, public_fields=frozenset({"fields"})
+    ),
+    # More lighthouses sent than a student may have (`MAX_LIGHTHOUSES`).
+    _C.LIGHTHOUSE_LIMIT_EXCEEDED: RuleContract(
+        422, _A.CORRECT_INPUT, public_fields=frozenset({"fields"})
+    ),
+    # A lighthouse naming no constellation area or horizon chapter.
+    _C.LIGHTHOUSE_TARGET_UNKNOWN: RuleContract(
         422, _A.CORRECT_INPUT, public_fields=frozenset({"fields"})
     ),
 }

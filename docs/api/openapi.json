@@ -13464,6 +13464,13 @@
             "title": "Id",
             "type": "string"
           },
+          "lighthouses": {
+            "items": {
+              "type": "string"
+            },
+            "title": "Lighthouses",
+            "type": "array"
+          },
           "name": {
             "title": "Name",
             "type": "string"
@@ -13515,6 +13522,7 @@
           "primarySubjects",
           "answerStyle",
           "guardianStatus",
+          "lighthouses",
           "createdAt",
           "updatedAt",
           "choices"
@@ -15641,6 +15649,20 @@
               }
             ],
             "title": "Grade"
+          },
+          "lighthouses": {
+            "anyOf": [
+              {
+                "items": {
+                  "type": "string"
+                },
+                "type": "array"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Lighthouses"
           },
           "name": {
             "anyOf": [

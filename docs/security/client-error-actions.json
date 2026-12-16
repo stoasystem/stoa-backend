@@ -1535,6 +1535,36 @@
         "retryable": false
       }
     },
+    "lighthouse_limit_exceeded": {
+      "action": "correct_input",
+      "domain": "account",
+      "http_status": 422,
+      "message_key": "error.lighthouse_limit_exceeded",
+      "public_fields": [
+        "fields"
+      ],
+      "retry": {
+        "idempotent_only": false,
+        "max_attempts": 0,
+        "retry_after_seconds": null,
+        "retryable": false
+      }
+    },
+    "lighthouse_target_unknown": {
+      "action": "correct_input",
+      "domain": "account",
+      "http_status": 422,
+      "message_key": "error.lighthouse_target_unknown",
+      "public_fields": [
+        "fields"
+      ],
+      "retry": {
+        "idempotent_only": false,
+        "max_attempts": 0,
+        "retry_after_seconds": null,
+        "retryable": false
+      }
+    },
     "link_already_active": {
       "action": null,
       "domain": "parent_link",
