@@ -69,6 +69,9 @@ STRUCTURE_SCHEMA = "stoa-knowledge-base-structure-1"
 UPSTREAM = "https://github.com/xiaoyang111222/cn-math-taxonomy"
 LICENCE = "CC BY-NC 4.0"
 LOCALES = catalog.LOCALES
+# The adapted ZAP1 tasks already live in the zap1-* lessons on the ZAP stars (#423):
+# the --zap practice sets leave them out, so no task is live twice (#742).
+ZAP_LINE_FILE = Path(__file__).with_name("knowledge_base_zap_line.json")
 
 SUBJECTS = {None: ("mathematics", "m"), "english": ("english", "e"), "physics": ("physics", "p")}
 #: Every subject of the knowledge base, in map order.
@@ -1065,11 +1068,24 @@ def with_figures(
     }
 
 
+def zap_line_exercises(path: Path = ZAP_LINE_FILE) -> frozenset[str]:
+    """The ids of the adapted ZAP tasks published in the zap1-* lessons."""
+    return frozenset(_read(path)["exercises"])
+
+
 def zap_exercises(
-    staging: Mapping[str, Any], filled: Iterable[Mapping[str, Any]], built: Mapping[str, Any]
+    staging: Mapping[str, Any],
+    filled: Iterable[Mapping[str, Any]],
+    built: Mapping[str, Any],
+    in_zap_lessons: Iterable[str] | None = None,
 ) -> tuple[list[dict[str, Any]], list[dict[str, Any]], list[dict[str, Any]]]:
     """The adapted ZAP exercises (#106) as filed and translated: each under a
-    mathematics star with its question type; with the dropped ones and the problems."""
+    mathematics star with its question type; with the dropped ones and the problems.
+
+    A task already in a zap1-* lesson is dropped (#742). The others take the
+    `kb-` prefix the published sets use, so a manifest made again updates them
+    instead of adding the same task under a second id."""
+    taken = zap_line_exercises() if in_zap_lessons is None else frozenset(in_zap_lessons)
     done: dict[str, Any] = {}
     for batch in filled:
         done.update(batch.get("exercises") or {})
@@ -1083,6 +1099,9 @@ def zap_exercises(
             continue
         if "drop" in entry:
             dropped.append({"sourceId": item["editorialId"], "reason": f"ZAP: {entry['drop']}"})
+            continue
+        if item["id"] in taken:
+            dropped.append({"sourceId": item["editorialId"], "reason": "ZAP: in a zap1-* lesson already"})
             continue
         found = []
         if entry.get("star") not in stars:
@@ -1100,7 +1119,7 @@ def zap_exercises(
             problems.append({"id": item["id"], "problems": found})
             continue
         kept.append({
-            "id": item["id"],
+            "id": item["id"] if item["id"].startswith("kb-") else f"kb-{item['id']}",
             "sourceId": item["editorialId"],
             "original": item["original"],
             "star": entry["star"],
