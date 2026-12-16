@@ -61,13 +61,18 @@ breaks a rule below. The batches and their translations stay out of the reposito
   is stated as a convention: "By convention, ...". The knowledge point's name and
   description say what is learnt, never where it sits in a book.
 - **Localise to Switzerland.** Money in 元/角/分 becomes francs and centimes with
-  the same numbers (1 元 → 1 Fr., 1 角 → 10 Rp. / 10 ct.); Chinese personal names
+  the same numbers (1 元 → 1 Fr., 1 角 → 10 Rp. / 10 ct.; in `en` francs are
+  written `CHF`: 1 元 → 1 CHF, "7 CHF", "$45$ CHF"); Chinese personal names
   become names common in Switzerland; Chinese places, festivals and stories become
   neutral or Swiss ones when the mathematics does not depend on them. Metric units
   stay. Drop an exercise that only works with Chinese traditional units (斤, 亩,
   里), Chinese characters, Chinese idioms or poems, or facts about China.
 - **Keep the mathematics exactly.** Numbers, formulas, variables, units and the
-  order of options do not change. Keep the source's decimal point in numbers.
+  order of options do not change. A letter that names something - a variable, a
+  point, a line, a set, an event, a body - is a formula in every locale, as in
+  `de`: "$a$, $b$ and $c$", "class $A$", "the $n$th term", "l'$n$-esimo", never
+  "a, $b$ and $c$". Only the article "a", the French verb "a", a unit after a
+  number (2 A, 18 J) and a label written plain in `de` too stay plain. Keep the source's decimal point in numbers.
   If the source answer is wrong or the prompt is ambiguous, drop the exercise and
   say why rather than repair it.
 - **English as a subject.** English words, sentences and options that are the
@@ -117,9 +122,11 @@ mathematics knowledge-point star it practises and tagged with its question type,
 and translated from German into English, French and Italian:
 
 - The German text stays as written; fix only `ß` (→ `ss`) or an obvious slip.
-- Formulas are LaTeX between `$...$`: keep every formula exactly, in every locale.
+- Formulas are LaTeX between `$...$`: keep every formula exactly, in every locale,
+  and a letter the German writes as a formula (`$a$`, `$A$`, `$n$`) stays one.
 - Numbers, answers and accepted answers keep their values. A unit or word in an
-  answer is translated (`Fr.` stays `Fr.`; `Minuten` → `minutes`).
+  answer is translated (`Fr.` stays `Fr.` in `fr` and `it` and is `CHF` in `en`;
+  `Minuten` → `minutes`).
 - The context is already Swiss; keep it (names, places, francs) in every locale.
 - `star`: the knowledge-point star whose title and scope fit the task best - judge
   from the task, not from the ZAP knowledge card it was filed under before.
@@ -173,8 +180,18 @@ translated from German into English, French and Italian.
   and options the exercise is about, and the answer with its accepted answers, are
   the same in `en`, `fr` and `it` as in `de`. Only the instructions and the
   explanation are translated. Grammatical terms that are the material - `Nomen`,
-  `Akkusativ`, `Präteritum` - stay German; an explanation may add the locale's word
-  in brackets.
+  `Akkusativ`, `Präteritum`, `Regieanweisung` - stay German, with the locale's word
+  in brackets where the student first meets the term: "Genitiv (genitive)", "the
+  Regieanweisungen (stage directions)", "Verbzusatz (particule séparable)". Where
+  that gloss would give the answer away ("What is a Verbzusatz?"), it goes in the
+  explanation.
+- **A statement about the material is an instruction.** An option that says
+  something about a word, a text, a narrator or a term - «Er ist genauer als sein
+  Oberbegriff.», «Er erzählt in der Ich-Form.», a definition of a Verbzusatz - is
+  translated like the prompt, its German terms and quoted examples kept: "It is
+  more precise than its Oberbegriff (generic term).". Only the material itself -
+  German words, sentences, excerpts, word forms, the term names a task asks to
+  choose between - stays German.
 - `de` is the source as written; fix only an obvious slip.
 - Swiss spelling throughout: `ss`, never `ß`. An answer a student may type with `ß`
   lists that spelling in `accepted` - except in a spelling exercise, where the
