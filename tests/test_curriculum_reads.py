@@ -16,7 +16,9 @@ its `score`, and topics of equal score come newest first. The parent's two
 pages and the two learning profiles were recorded again when readers were
 named by one rule (#662): an entry's subject is the canonical id, a finished
 lesson is called by its name, and a subject's `label` is the message catalog's
-`subject.<id>` in the reader's language.
+`subject.<id>` in the reader's language. The three star maps were recorded
+again when they began to carry the constellation zones (#753): `zones` and
+`zoneDependencies` are new, every other field is as it was.
 
 To record them again: `STOA_RECORD_CURRICULUM_READS=1 pytest
 tests/test_curriculum_reads.py -k responses_are_the_ones_main_gave`.
