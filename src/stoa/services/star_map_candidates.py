@@ -261,6 +261,10 @@ def _horizon_candidates(
     They are names and dependencies with no exercises above the whole network,
     so every one is outside the view and none can be lit; only `taken` will
     leave one out. Refs continue from `start`.
+
+    Once #754 is merged (branch `claude/754-horizon-chapters-328b4a`), this
+    reads `horizon_chapters.chapters()` - `{id, subjectId, names, zoneIds}`,
+    ids starting `horizon-`, possibly none - as `kind="horizon"` candidates.
     """
     del start, taken, locale
     return []
