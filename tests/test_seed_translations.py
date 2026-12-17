@@ -65,6 +65,16 @@ def test_no_german_reaches_a_reader_in_another_language(locale: str) -> None:
             assert not GERMAN.search(str(text)), f"{row['challenge_id']} {locale}: {text!r}"
 
 
+def test_no_live_prompt_starts_with_an_exam_label() -> None:
+    """Six prompts of the ZAP lessons began with "(ZAP)" or "(ZAP 2024)", in
+    every language: the lesson already says it holds ZAP tasks, nothing in the
+    repository ties the years to a paper, and the exercises moved out of the
+    retired ZAP star had already lost theirs. A source belongs in a tag."""
+    for row in _live():
+        prompts = [row["prompt"], *(text["prompt"] for text in row["translations"].values())]
+        assert not [prompt for prompt in prompts if prompt.startswith("(")], row["challenge_id"]
+
+
 @pytest.mark.parametrize("locale", LOCALES)
 def test_translation_does_not_change_what_counts_as_right(locale: str) -> None:
     for row in _live():

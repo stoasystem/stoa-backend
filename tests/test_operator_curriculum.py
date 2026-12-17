@@ -24,7 +24,7 @@ from test_operator_calls import (
     _sts_xml,
 )
 
-from stoa.db.repositories import curriculum_ops_repo
+from stoa.db.repositories import curriculum_ops_repo, practice_repo
 from stoa.operator_calls import caller_identity, catalog, curriculum, entry
 from stoa.services import curriculum_analytics_service, curriculum_ops_service
 
@@ -172,6 +172,7 @@ def test_the_curriculum_operations_are_listed_with_their_rehearsal() -> None:
         "publish_curriculum_drafts",
         "rollback_lesson",
         "archive_lesson_version",
+        "withdraw_lesson",
     ):
         spec = catalog.OPERATIONS_BY_NAME[name]
         assert spec.effect is catalog.Effect.WRITE
@@ -680,3 +681,86 @@ def test_active_assignments_are_named_by_the_dry_run_and_refuse_the_archive(tabl
 
 def test_an_unknown_lesson_is_not_found(table) -> None:
     _refused(_call("get_lesson_state", {"publicLessonId": "no-such-lesson"}), "lesson_not_found")
+
+
+# -- withdraw (#742) ------------------------------------------------------------------
+
+
+def _withdraw(public_id: str, *, dry: bool, expected: str | None = None) -> dict:
+    return _call(
+        "withdraw_lesson",
+        {
+            "publicLessonId": public_id,
+            "reason": "Every exercise is a twin of one in a ZAP lesson.",
+            "dryRun": dry,
+            **({"expectedPublishedVersionId": expected} if expected else {}),
+        },
+    )
+
+
+def test_a_live_lesson_goes_offline_after_a_dry_run_and_keeps_what_students_did(
+    table, publish_events
+) -> None:
+    live = _console_publish(LIVE)
+    exercise = f"{LIVE}-q01"
+    assert practice_repo.get_challenge(exercise) is not None
+    card_key = ("REVIEW#student_1", f"CARD#{exercise}")
+    table.rows[card_key] = {"PK": card_key[0], "SK": card_key[1], "challenge_id": exercise}
+    publish_events.clear()
+    before = dict(table.rows)
+
+    plan = _ok(_withdraw(LIVE, dry=True))
+    assert plan["liveVersionId"] == live and plan["exerciseIds"] == [exercise]
+    assert plan["exerciseCount"] == 1 and plan["wouldBeRefused"] is None
+    assert _business_rows_added(table, before) == set()
+    assert practice_repo.get_challenge(exercise) is not None
+
+    _refused(_withdraw(LIVE, dry=False), "expected_version_required")
+    _refused(_withdraw(LIVE, dry=False, expected="lessonv_other"), "stale_pointer")
+    assert _live(LIVE) == live
+
+    result = _ok(_withdraw(LIVE, dry=False, expected=live))
+
+    assert result["status"] == "withdrawn" and result["removedExercises"] == 1
+    assert _live(LIVE) is None
+    assert curriculum_ops_repo.get_pointer(LIVE)["withdrawn_version_id"] == live
+    stored = curriculum_ops_repo.get_version(LIVE, live)
+    assert stored["state"] == "archived"
+    assert stored["archive_reason"].startswith("Every exercise is a twin")
+    assert practice_repo.get_challenge(exercise) is None
+    assert ("PRACTICE", f"LESSON#{LIVE}") not in table.rows
+    assert not [key for key in table.rows if key[0] == "PRACTICE" and LIVE in key[1]]
+    assert ("PRACTICE_CHALLENGE_LOOKUP", f"CHALLENGE#{exercise}") not in table.rows
+    assert card_key in table.rows
+    assert publish_events == [(LIVE, "withdraw")]
+    row = _audit_rows(table)[-1]
+    assert row["action"] == "withdraw_lesson" and row["target_id"] == LIVE
+    _refused(_withdraw(LIVE, dry=True), "not_published")
+
+
+def test_a_withdrawn_lessons_exercise_ids_can_be_used_again(table) -> None:
+    live = _console_publish(LIVE)
+    _ok(_withdraw(LIVE, dry=False, expected=live))
+
+    again = _console_publish(LIVE, answer="4/4")
+
+    assert _live(LIVE) == again
+    assert practice_repo.get_challenge(f"{LIVE}-q01")["correct_answer"] == "4/4"
+
+
+def test_active_assignments_refuse_taking_a_lesson_offline(table) -> None:
+    live = _console_publish(LIVE)
+    table.rows[("ASSIGNMENT#a1", "META")] = {
+        "PK": "ASSIGNMENT#a1",
+        "SK": "META",
+        "entity_type": "learning_assignment",
+        "lesson_id": LIVE,
+        "status": "assigned",
+    }
+
+    plan = _ok(_withdraw(LIVE, dry=True))
+    assert plan["wouldBeRefused"]["code"] == "active_assignments_block_archive"
+
+    _refused(_withdraw(LIVE, dry=False, expected=live), "active_assignments_block_archive")
+    assert _live(LIVE) == live
+    assert practice_repo.get_challenge(f"{LIVE}-q01") is not None

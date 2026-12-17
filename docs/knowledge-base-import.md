@@ -150,7 +150,9 @@ All data files live outside the repository, e.g. in `.scratch/knowledge-base/`.
     token: `dry_run_curriculum_migration` → `apply_curriculum_migration` →
     `publish_curriculum_drafts` (dry run, then the real run), reading back with
     `get_migration` and `get_lesson_state`, `rollback_lesson` to undo one lesson, and
-    `archive_lesson_version` to retire a draft a superseded import left behind (#727).
+    `archive_lesson_version` to retire a draft a superseded import left behind (#727),
+    and `withdraw_lesson` to take a live set offline that should not exist any more,
+    such as a `--zap` set whose tasks all live in `zap1-*` lessons (#742).
     It passes a manifest as `manifestPath`. Two confirmations go further than the
     script: an import naming a lesson that is live now (an `update` row) is refused
     unless `confirmUpdates` names exactly those lessons, and a publish replacing a live
@@ -179,6 +181,12 @@ four languages) but left outside it, and every `$P$(A)$=...$`
 (stoa-backend#603). Units after a number, the English article and coordinates such as
 `A(3 ; 2)` are not reported. `--allow` names the exercises whose letters stay plain on
 purpose, each with its reason - figure labels, for example.
+
+The check also holds every translation against its German: a letter, small or capital,
+that the German writes as a one-letter formula and the translation leaves plain beside a
+formula ("a, $b$ and $c$"), as an ordinal ("the nth term", "l'n-esimo") or alone before a
+question mark ("What is a?"); and "Fr." in English, which writes CHF. `merge` and the ZAP
+step refuse the same in a filled batch.
 
 ## German as a first language
 

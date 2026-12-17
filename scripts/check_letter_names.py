@@ -15,6 +15,12 @@ It finds two shapes:
   formula that is a single letter ("$B$ and A");
 - **a broken function**: "$P$(A)$=...$", where a letter in parentheses sits between two formulas.
 
+A translation is also held against its German (`lost_letters`): a letter, small or capital, that the German
+writes as a one-letter formula (`$a$`, `$n$`) is reported where the translation leaves it outside the
+formulas beside a formula ("a, $b$ and $c$", "$c$ intersects a, …"), as an ordinal ("the nth term",
+"l'n-esimo", "le n-ième"), or alone before a question mark ("What is a?"). And an English text that writes
+francs as "Fr." is reported: English writes CHF (`english_francs`).
+
 A unit after a number ("600$ C, ...", "22 J et ...") is not a name and is not reported. The question text
 stays out of this repository (docs/knowledge-base-import.md, Licence), so the check runs on a manifest
 on disk:
@@ -47,6 +53,19 @@ AFTER = re.compile(r"\$[A-Z]'?\$" + JOIN + r" ([A-Z])(?![\w'’(])")
 BROKEN_FUNCTION = re.compile(r"\$[A-Za-z]\$\(([A-Z])\)\$")
 #: What may stand right before a unit: a number, a closed formula after a number ("600$ C"), an exponent.
 UNIT_BEFORE = re.compile(r"(?:\d|\d\$|\}\$|°)\s?$")
+#: A one-letter formula: the names a German text writes as math.
+ONE_LETTER = re.compile(r"(?<!\\)\$([A-Za-z])\$")
+#: A lone letter outside the formulas, joined to a one-letter formula before or after it.
+LOST_BEFORE = re.compile(r"(?<![\w$\\'’-])([A-Za-z])(?![\w'’(-])(?=" + JOIN + r" \$[A-Za-z][$'_^])")
+LOST_AFTER = re.compile(r"\$[A-Za-z]'?\$" + JOIN + r" ([A-Za-z])(?![\w'’(-])(?! \$)")
+#: "the nth term", "l'n-esimo", "le n-ième": an index written as a word.
+LOST_ORDINAL = re.compile(r"(?:(?<![\w$\\])|(?<=[Ll]['’]))([a-z])(?=th\b|-th\b|-esim[oa]\b|-i[eè]me\b)")
+#: "What is a?", "Combien vaut a ?": the letter asked for, alone before the question mark.
+LOST_ASKED = re.compile(r"(?<=[a-zàâçéèêëîïôûùüÿñ] )([A-Za-z])(?=\s?\?)")
+#: Words before "a ?" in which the "a" is the French verb, not a name ("Combien y en a ?").
+FRENCH_VERB_A = re.compile(r"(?:\by|\ben|\bil|\belle|\bon)\s$")
+#: Francs written as in German; an English text writes CHF.
+ENGLISH_FRANCS = re.compile(r"(?<![A-Za-z])Fr\.")
 TEXT_FIELDS = (
     ("prompt", "prompt"),
     ("explanation", "explanation"),
@@ -93,6 +112,31 @@ def letters_in(text: str) -> list[tuple[int, str]]:
     return sorted(found.items())
 
 
+def lost_letters(german: str, text: str) -> list[tuple[int, str]]:
+    """Positions and letters the German writes as one-letter formulas, left outside them in its translation."""
+    names = set(ONE_LETTER.findall(german))
+    found: dict[int, str] = {}
+    for pattern in (LOST_BEFORE, LOST_AFTER, LOST_ORDINAL, LOST_ASKED):
+        for match in pattern.finditer(text):
+            index, letter = match.start(1), match.group(1)
+            if letter not in names or _inside_math(text, index) or _is_unit(text, index):
+                continue
+            if pattern is LOST_ASKED and FRENCH_VERB_A.search(text[max(0, index - 6):index]):
+                continue
+            found[index] = letter
+    return sorted(found.items())
+
+
+def english_francs(text: str) -> list[int]:
+    """Positions of "Fr." in an English text, which writes CHF."""
+    return [match.start() for match in ENGLISH_FRANCS.finditer(text)]
+
+
+def _german(exercise: Mapping[str, Any]) -> str:
+    """Every German display text of an exercise, the names its formulas use."""
+    return " ".join(text for locale, _, text in _texts(exercise) if locale == "de")
+
+
 def _texts(exercise: Mapping[str, Any]) -> Iterator[tuple[str, str, str]]:
     sides: dict[str, Mapping[str, Any]] = {"de": exercise}
     sides.update(exercise.get("translations") or {})
@@ -112,9 +156,16 @@ def findings(document: Mapping[str, Any]) -> list[Finding]:
     for lesson in document.get("lessons") or []:
         for exercise in lesson.get("exercises") or []:
             exercise_id = str(exercise.get("exerciseId") or exercise.get("exercise_id") or "?")
+            german = _german(exercise)
             for locale, field, text in _texts(exercise):
-                for index, letter in letters_in(text):
+                found = dict(letters_in(text))
+                if locale != "de":
+                    found.update(lost_letters(german, text))
+                for index, letter in sorted(found.items()):
                     result.append(Finding(exercise_id, locale, field, letter, _context(text, index)))
+                if locale == "en":
+                    for index in english_francs(text):
+                        result.append(Finding(exercise_id, locale, field, "Fr.", _context(text, index)))
     return result
 
 

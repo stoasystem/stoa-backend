@@ -234,6 +234,7 @@ REVIEWED: dict[str, str] = {
     "src/stoa/services/curriculum_cache.py::touch_catalog_stamp": "not_deletion_data",
     "src/stoa/services/curriculum_snapshot_store.py::store": "not_deletion_data",
     "src/stoa/db/repositories/curriculum_ops_repo.py::set_published_pointer": "not_deletion_data",
+    "src/stoa/db/repositories/curriculum_ops_repo.py::withdraw_published_projection": "not_deletion_data",
     "src/stoa/db/repositories/identity_repo.py::record_sign_in_revocation": "not_deletion_data",
     "src/stoa/db/repositories/notification_repo.py::put_event": "not_deletion_data",
     # The #613 backfill: its unfenced branch sets index keys on a global

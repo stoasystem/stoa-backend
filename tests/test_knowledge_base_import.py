@@ -557,6 +557,30 @@ def test_parts_are_even_so_none_is_a_leftover() -> None:
     assert kb.parts([]) == []
 
 
+@pytest.mark.parametrize(
+    ("change", "problem"),
+    [
+        ({"prompt": "In a plane, a, $b$ and $c$ are lines."}, "'a' is a formula in German"),
+        ({"prompt": "What is the nth term of $a_{n}$?"}, "'n' is a formula in German"),
+        ({"explanation": "It costs 7 Fr. in all."}, "CHF in English"),
+    ],
+)
+def test_merge_refuses_a_lost_formula_letter_and_francs_in_english(
+    tmp_path: Path, change: dict[str, Any], problem: str
+) -> None:
+    source = kb.extract(_upstream(tmp_path))
+    filled = [_translate(batch) for batch in kb.batches(source)]
+    for batch in filled:
+        if "kb-m-p101-q1" in batch["exercises"]:
+            batch["exercises"]["kb-m-p101-q1"]["de"]["prompt"] = "In einer Ebene sind $a$, $b$, $c$ und $n$ gegeben."
+            batch["exercises"]["kb-m-p101-q1"]["en"].update(change)
+
+    merged = kb.merge(source, filled)
+
+    found = next(row for row in merged["problems"] if row["id"] == "kb-m-p101-q1")
+    assert any(problem in message for message in found["problems"]), found
+
+
 def test_thin_stages_join_into_one_practice_set(tmp_path: Path) -> None:
     translated = _translated(tmp_path)
     built = _built(translated)
@@ -602,7 +626,7 @@ def test_zap_exercises_join_their_small_star_as_tagged_extension_practice(tmp_pa
     translated = _translated(tmp_path)
     built = _built(translated)
     staging, filled = _zap()
-    zap, dropped, problems = kb.zap_exercises(staging, filled, built)
+    zap, dropped, problems = kb.zap_exercises(staging, filled, built, in_zap_lessons=())
     assert problems == [] and dropped == []
 
     made, report, _stars, vocabulary = kb.manifests(translated, built, "abc123", zap)
@@ -614,6 +638,7 @@ def test_zap_exercises_join_their_small_star_as_tagged_extension_practice(tmp_pa
     [exercise] = zap_set["exercises"]
     assert exercise["skills"] == ["brueche-brueche-addieren--sachaufgaben"]
     assert exercise["tags"] == ["zap", "ZAP1 2026 · 1a"]
+    assert exercise["exerciseId"] == "kb-zap-stoa-zap1-2026-1a-v1"
     assert exercise["acceptedAnswers"] == ["12 Fr."] and set(exercise["translations"]) == {"en", "fr", "it"}
     assert vocabulary["practiceSets"]["brueche-brueche-addieren--sachaufgaben--zap"]["it"] == "Problemi · ZAP"
     assert any(row.get("zap") == "ZAP1 2026 · 1a" for row in report["exercises"])
@@ -630,9 +655,19 @@ def test_a_zap_exercise_filed_wrongly_is_refused(tmp_path: Path, star: str, qtyp
     translated = _translated(tmp_path)
     staging, filled = _zap(star, qtype)
 
-    _kept, _dropped, problems = kb.zap_exercises(staging, filled, _built(translated))
+    _kept, _dropped, problems = kb.zap_exercises(staging, filled, _built(translated), in_zap_lessons=())
 
     assert any(problem in message for row in problems for message in row["problems"])
+
+
+def test_a_zap_exercise_with_francs_as_fr_in_english_is_refused(tmp_path: Path) -> None:
+    translated = _translated(tmp_path)
+    staging, filled = _zap()
+    filled[0]["exercises"]["zap-stoa-zap1-2026-1a-v1"]["en"]["explanation"] = "Lea pays 12 Fr."
+
+    _kept, _dropped, problems = kb.zap_exercises(staging, filled, _built(translated), in_zap_lessons=())
+
+    assert any("CHF in English" in message for row in problems for message in row["problems"])
 
 
 def test_a_dropped_zap_exercise_is_reported(tmp_path: Path) -> None:
@@ -640,11 +675,36 @@ def test_a_dropped_zap_exercise_is_reported(tmp_path: Path) -> None:
     staging, _filled = _zap()
     filled = [{"exercises": {"zap-stoa-zap1-2026-1a-v1": {"drop": "needs a figure"}}}]
 
-    kept, dropped, problems = kb.zap_exercises(staging, filled, _built(translated))
+    kept, dropped, problems = kb.zap_exercises(staging, filled, _built(translated), in_zap_lessons=())
 
     assert kept == [] and problems == []
     assert dropped == [{"sourceId": "EX-STOA-ZAP1-2026-1a-v1", "reason": "ZAP: needs a figure"}]
 
+
+
+def test_a_zap_task_already_in_a_zap1_lesson_is_left_out(tmp_path: Path) -> None:
+    """#742: the same task was live in a zap1-* lesson and in a --zap set."""
+    translated = _translated(tmp_path)
+    staging, filled = _zap()
+
+    kept, dropped, problems = kb.zap_exercises(
+        staging, filled, _built(translated), in_zap_lessons={"zap-stoa-zap1-2026-1a-v1"}
+    )
+
+    assert kept == [] and problems == []
+    assert dropped == [{"sourceId": "EX-STOA-ZAP1-2026-1a-v1", "reason": "ZAP: in a zap1-* lesson already"}]
+
+
+def test_the_zap1_lessons_tasks_are_left_out_by_default(tmp_path: Path) -> None:
+    taken = kb.zap_line_exercises()
+    assert "zap-stoa-zap1-2026-1a-v1" in taken
+    assert taken and all(exercise_id.startswith("zap-stoa-") for exercise_id in taken)
+    translated = _translated(tmp_path)
+    staging, filled = _zap()
+
+    kept, dropped, _problems = kb.zap_exercises(staging, filled, _built(translated))
+
+    assert kept == [] and len(dropped) == 1
 
 FIGURE = ('<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 40 20">'
           '<rect x="1" y="1" width="30" height="10" fill="none" stroke="currentColor"/>'

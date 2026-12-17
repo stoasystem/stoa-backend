@@ -5,7 +5,7 @@ An answer is right when, after normalization, it equals the exercise's
 differences in how a value is *written*, never in what it is:
 
 - case, surrounding whitespace, runs of whitespace, and spaces next to an operator
-  (`x - 8 = 17` is `x-8=17`);
+  or relation sign (`x - 8 = 17` is `x-8=17`, `≈ 1000` is `≈1000`);
 - a Swiss decimal comma (`31,4` is `31.4`), trailing decimal zeros (`10.80` is
   `10.8`), thousands grouped with an apostrophe or a space (`1'200`, `10 000`,
   also a no-break or narrow no-break space) and a price written `34.–`. A space
@@ -13,6 +13,21 @@ differences in how a value is *written*, never in what it is:
   digits and no other number or fraction bar sits next to it, so `1 2`, `10 00`
   and the mixed number `4 125/1000` stay several numbers;
 - the Unicode minus and a trailing full stop;
+- (one way) a plus sign written before a positive number: `+400` counts for the
+  key `400`, but a key written `+3` still wants its sign;
+- the triangle sign: `△`, `∆` and the Greek `Δ` a phone keyboard types are one
+  sign, with no space after it (`ΔEDF` and `△ EDF` are `△EDF`);
+- how a square root is typed: `3*sqrt(3)`, `3 sqrt 3` and `3√(3)` are `3√3`
+  (`√27` stays a different writing of the value, the author's call);
+- `ß`, which Swiss German writes `ss` (`Fußball` is `Fussball`), so an exercise
+  can no longer tell the two apart;
+- the times signs `×`, `*` and `·`, and how a power is written: `3×10⁻²⁹`,
+  `3*10^(-29)` and `3 x 10^-29` are `3·10^-29`. A superscript is a power, the
+  same as `^`: `2x²` is `2x^2`, never `2x2`, and `(1/2)³` is not `(1/2)3`. Only
+  on a length or time unit is it also the plain digit: `cm²`, `cm^2` and `cm2`
+  are one unit (stoa-backend#746);
+- a missing zero before the decimal point (`.6` is `0.6`, `-.5` is `-0.5`, `,25`
+  is `0.25`);
 - spaces next to the separators of a list (`7 ; -7` is `7;-7`) and of a point's
   coordinates (`P(2 | 3)`), and next to the degree sign;
 - the typographic apostrophe an iPad types and the prime of minutes (`63°12’`
@@ -26,6 +41,45 @@ thousands with it (`1,200`, as the English exercise texts themselves do). So a
 student reading in English whose answer has comma-grouped thousands (`4,000`,
 `12,500.5`) is also judged with those commas taken out; the decimal reading
 still counts too, so nothing judged right before is judged wrong now.
+
+A key that is a whole number from 0 to 20 (`4`, also `4.0` or `4.–`) also takes
+that number written as a word in German, English, French or Italian (`vier`,
+`four`, `quatre`, `quattro`; `ein`, `eine`, `einer`, `un`, `une`, `uno`, `una` for
+1, `zwo` for 2), in whatever language the student reads: the reading languages
+already all take the German key, so they all take the German word, and no word
+means two different numbers across the four. Up to 20 because those are words of
+their own, learnt by heart; above it they are built (`einundzwanzig`, `vingt et
+un`) and are typed with digits. Only the whole answer counts: `zwei Wochen` is not
+`2`, and the other way round a key written as a word does not take the digit (a
+vocabulary exercise may ask for the word). Umlauts are not folded, so `zwoelf` is
+not `zwölf`, as nowhere else in judging (stoa-backend#741).
+
+A key that is a bare number (`35.5`, `50`) also takes that number with a
+trailing degree sign or degree word (`35.5°`, `50 Grad`, `50 degrees`, `50
+degrés`, `50 gradi`): angles are keyed as the bare number, and several exercises
+listed the degree forms by hand (stoa-backend#741). A key with anything else
+around its number (`x = 50`, `50°c`) takes nothing more beyond this: a key
+written in degrees (`90°`) takes the degree words too (`90 Grad`). On a unit a
+superscript is also the plain digit, so `27 cm3` is `27 cm³` both ways.
+
+In an answer of the form `name = value` (one `=`, no list, a name of letters,
+digits and `_`), spaces in the name next to a letter and the `_` of an index are
+only how it is typed: `tan A = 3/4` is `tanA=3/4`, `S5=11` is `S_5=11`, both
+ways. The value is compared as before. A key of bare values (`-11`, `20; 30`)
+also takes them each named by a variable, a letter with an optional index
+(`x=-11`, `x=20; y=30`, `x1=3; x2=-1/2`); which letter is not checked. A list of
+solutions still has to come in the key's order and number form.
+
+Against a key that separates values with commas (`(4, 3)`, `-1, 2, 12`) a comma
+between two digits of the answer separates values too: `(4,3)` is that point
+and `-1,2,12` that list. Anywhere else `2,5` is still the decimal 2.5.
+
+An answer that starts with an article (`eine Erklärung`, `the answer`, `l'eau`)
+also counts when the same words without the article are listed: the author who
+lists the bare noun does not ask for its article. A key that keeps the article
+(`die Erklärung` alone) still wants that article: `der Erklärung` stays wrong. A
+term of a number and letters is compared without spaces (`3 a b` is `3ab`);
+`3(a*b)` and `3·a·b` are other writings the author lists.
 
 It does not make different values equal. `4/6` is not `2/3`: several exercises ask
 for the reduced fraction, so which equivalent forms count is the author's call,
@@ -48,8 +102,27 @@ MAX_ACCEPTED_ANSWERS = 20
 MAX_ACCEPTED_ANSWER_LENGTH = 200
 
 _SAME_SIGNS = str.maketrans(
-    {"−": "-", "⁄": "/", "∕": "/", "’": "'", "‘": "'", "ʼ": "'", "′": "'"}
+    {"−": "-", "⁄": "/", "∕": "/", "’": "'", "‘": "'", "ʼ": "'", "′": "'", "×": "·", "*": "·", "ß": "ss", "Δ": "△", "∆": "△"}
 )
+# A superscript is a power (`10⁻²⁹` is `10^-29`, `x²` is `x^2`), except on a unit
+# of length or time, where the plain digit is how a keyboard writes it (`cm³` is
+# `cm3`, and so is `cm^3`). NFKC alone would fold every superscript to a plain
+# digit and make `2x2` the answer `2x²` (stoa-backend#746).
+_SUPERSCRIPT_DIGITS = str.maketrans("⁰¹²³⁴⁵⁶⁷⁸⁹⁻⁺", "0123456789-+")
+_UNIT = r"(?<![^\W\d_])(?:[kcdmµμ]?m|s)"
+_SUPERSCRIPT_ON_UNIT = re.compile(rf"({_UNIT})\s*([²³])")
+_SUPERSCRIPT_POWER = re.compile(r"(?<=[\w)])\s*([⁰¹²³⁴⁵⁶⁷⁸⁹⁻⁺]+)")
+# A root typed without a √ key (`sqrt(3)`, `sqrt 3`), a root sign with spaces, a
+# bracket around a single number or letter under it (`√(3)` is `√3`), and a times
+# sign before it (`3*√3` is `3√3`).
+_SQRT_WORD = re.compile(r"sqrt ?(?=[(\d\w])")
+_ROOT_SPACING = re.compile(r"\s*√\s*")
+_ROOT_OF_ONE = re.compile(r"√\((\d+(?:\.\d+)?|[^\W\d_])\)")
+_TIMES_ROOT = re.compile(r"(?<=[\w)])·(?=√)")
+_POWER_OF_UNIT = re.compile(rf"({_UNIT})\^([23])(?!\d)")
+_BRACKETED_EXPONENT = re.compile(r"\^\((-?\d+)\)")
+# `3 x 10^-29`: an x between a number and a power of ten is the times sign.
+_TIMES_X = re.compile(r"(\d) ?x ?(?=10\^)")
 # 34.– / 34.- / 34.— : Swiss prices with no centimes.
 _WHOLE_PRICE = re.compile(r"(\d)\.[-–—]+(?!\d)")
 # A number as a pupil writes it: optional thousands, optional , or . decimals.
@@ -67,7 +140,9 @@ _NUMBER = re.compile(
     r")"
     r"(?:[.,]\d+)?(?![\d'’])"
 )
-_OPERATOR_SPACING = re.compile(r"\s*([=+\-*/:·×()<>;|°'])\s*")
+# .6 / -.5 / ,25: a decimal below 1 typed without its leading zero.
+_NO_LEADING_ZERO = re.compile(r"(?<![\w.,'])([.,])(?=\d)")
+_OPERATOR_SPACING = re.compile(r"\s*([=+\-*/:·×()<>;|°'≈≤≥≠±^])\s*")
 _DIGIT_THEN_LETTER = re.compile(r"(\d)([^\W\d_])")
 _WHITESPACE = re.compile(r"\s+")
 
@@ -87,11 +162,23 @@ def _canonical_number(match: re.Match[str]) -> str:
 
 def normalize_answer(value: object) -> str:
     """One answer in the form two writings of the same value share."""
-    text = unicodedata.normalize("NFKC", str(value)).translate(_SAME_SIGNS).lower()
+    text = _SUPERSCRIPT_ON_UNIT.sub(
+        lambda match: match.group(1) + match.group(2).translate(_SUPERSCRIPT_DIGITS), str(value)
+    )
+    text = _SUPERSCRIPT_POWER.sub(
+        lambda match: "^" + match.group(1).translate(_SUPERSCRIPT_DIGITS), text
+    )
+    text = unicodedata.normalize("NFKC", text).translate(_SAME_SIGNS).lower()
     text = _WHITESPACE.sub(" ", text).strip()
     text = _WHOLE_PRICE.sub(r"\1", text)
+    text = _NO_LEADING_ZERO.sub(r"0\1", text)
     text = _NUMBER.sub(_canonical_number, text)
     text = _OPERATOR_SPACING.sub(r"\1", text)
+    text = _BRACKETED_EXPONENT.sub(r"^\1", text)
+    text = _TIMES_X.sub(r"\1·", text)
+    text = _POWER_OF_UNIT.sub(r"\1\2", text)
+    text = _ROOT_SPACING.sub("√", _SQRT_WORD.sub("√", text)).replace("△ ", "△")
+    text = _TIMES_ROOT.sub("", _ROOT_OF_ONE.sub(r"√\1", text))
     text = _DIGIT_THEN_LETTER.sub(r"\1 \2", text)
     return text.rstrip(".").strip()
 
@@ -126,12 +213,167 @@ def _normalized(value: object) -> str:
     return normalize_answer(value)
 
 
+# The number words a whole-number key from 0 to 20 also takes, in the four
+# reading languages, written as `normalize_answer` leaves them with spaces and
+# hyphens taken out (`dix-sept`, `dix sept`). No word stands for two numbers.
+_NUMBER_WORDS: dict[str, int] = {
+    word: number
+    for number, words in enumerate(
+        (
+            "null zero zéro",
+            "eins ein eine einer one un une uno una",
+            "zwei zwo two deux due",
+            "drei three trois tre",
+            "vier four quatre quattro",
+            "fünf five cinq cinque",
+            "sechs six sei",
+            "sieben seven sept sette",
+            "acht eight huit otto",
+            "neun nine neuf nove",
+            "zehn ten dix dieci",
+            "elf eleven onze undici",
+            "zwölf twelve douze dodici",
+            "dreizehn thirteen treize tredici",
+            "vierzehn fourteen quatorze quattordici",
+            "fünfzehn fifteen quinze quindici",
+            "sechzehn sixteen seize sedici",
+            "siebzehn seventeen dixsept diciassette",
+            "achtzehn eighteen dixhuit diciotto",
+            "neunzehn nineteen dixneuf diciannove",
+            "zwanzig twenty vingt venti",
+        )
+    )
+    for word in words.split()
+}
+
+
+def _number_word(answer: str) -> str | None:
+    """The digits of a normalized answer that is one number word, else `None`."""
+    number = _NUMBER_WORDS.get(answer.replace(" ", "").replace("-", ""))
+    return None if number is None else str(number)
+
+
+# A normalized answer that is one number and a degree sign or degree word.
+_DEGREES = re.compile(r"(-?\d+(?:\.\d+)?) ?(?:°|grad|grado|gradi|degrees?|degrés?)")
+
+
+def _in_degrees(answer: str) -> list[str]:
+    """A normalized answer that is a number in degrees, written bare and with `°`."""
+    match = _DEGREES.fullmatch(answer)
+    return [] if match is None else [match.group(1), f"{match.group(1)}°"]
+
+
+# `name = value`: one `=`, no list, and a name that starts with a letter and holds
+# only letters, digits, `_` and spaces (`tan a`, `s_5`), not an expression (`2x+3`).
+_LABELLED = re.compile(r"([^\W\d_][\w ]*)=([^=;]*)")
+# In a name, a space touching a letter and every `_` are only how it is typed.
+_NAME_SPELLING = re.compile(r" (?=[^\W\d_])|(?<=[^\W\d_]) |_")
+
+
+def _labelled(answer: str) -> str | None:
+    """A `name=value` answer with its name written one way (`tana=3/4`), else `None`."""
+    match = _LABELLED.fullmatch(answer)
+    if match is None:
+        return None
+    return f"{_NAME_SPELLING.sub('', match.group(1))}={match.group(2)}"
+
+
+# One value of a list named by a variable: `x=20`, `x1=3`, `x_2=-1/2`.
+_NAMED_VALUE = re.compile(r"[^\W\d_](?:_?\d+)?=([^=]+)")
+
+
+def _unnamed(answer: str) -> str | None:
+    """An answer whose every value is named by a variable, with the names left
+    out (`x=20;y=30` is `20;30`), else `None`."""
+    values = [_NAMED_VALUE.fullmatch(item) for item in answer.split(";")]
+    if not all(values):
+        return None
+    return ";".join(match.group(1) for match in values if match)
+
+
+# A comma between two digits, read as a separator rather than a decimal comma.
+_COMMA_BETWEEN_DIGITS = re.compile(r"(?<=\d),(?=-?\d)")
+_COMMA_SPACING = re.compile(r" ?, ?")
+
+
+def _comma_list(text: str) -> str:
+    return _COMMA_SPACING.sub(", ", text)
+
+
+def _as_comma_list(submitted: str) -> str:
+    """The submission with every comma between digits read as a separator."""
+    return _comma_list(normalize_answer(_COMMA_BETWEEN_DIGITS.sub(", ", submitted)))
+
+
+# One algebraic term: a number and its letters, however spaced (`3 a b`, `3ab`).
+_TERM = re.compile(r"-?\d+(?:\.\d+)?(?: ?[^\W\d_])+")
+
+
+def _term(answer: str) -> str | None:
+    """A normalized answer that is one term, written without spaces, else `None`."""
+    return answer.replace(" ", "") if _TERM.fullmatch(answer) else None
+
+
+# A leading article in German, English, French or Italian, and what follows it:
+# at least two characters, starting with a letter (`eine erklärung`, `l'eau`).
+_ARTICLE = re.compile(
+    r"(?:(?:der|die|das|den|dem|des|ein|eine|einen|einem|einer|eines|the|a|an|le|la|les"
+    r"|un|une|il|lo|i|gli|uno|una) |l'|un')([^\W\d_].+)"
+)
+
+
+def _without_article(answer: str) -> str | None:
+    match = _ARTICLE.fullmatch(answer)
+    return None if match is None else match.group(1)
+
+
+# A plus sign that is a number's sign, not an addition: at the start, or after an
+# opening bracket, `=`, `;`, `,` or `|` (`+400`, `(+2,+3)`, `x=+4`).
+_UNARY_PLUS = re.compile(r"(?:^|(?<=[(=;,|]))\+(?=\d|\.\d)")
+
+
 def judge(submitted: Any, correct_answer: Any, accepted_answers: Iterable[Any] = ()) -> bool:
-    """Compare a submission with the key and every listed alternative."""
+    """Compare a submission with the key and every listed alternative.
+
+    A submission that is one number word is also compared as its digits, and
+    one that is a number in degrees as the bare number and with `°`, so each
+    matches a key written that way. An answer whose values are each named by a
+    variable (`x=20; y=30`) also matches the key of the bare values, and a
+    `name=value` answer is compared with the name's spaces and `_` left out on
+    both sides. An answer with a leading article also matches a writing
+    without one, and a term (`3 a b`) is compared without its spaces (see the
+    module docstring).
+    """
     answer = _normalized(submitted)
     if not answer:
         return False
-    return any(answer == _normalized(key) for key in (correct_answer, *accepted_answers))
+    keys = [_normalized(key) for key in (correct_answer, *accepted_answers)]
+    if answer in keys:
+        return True
+    if not isinstance(submitted, str):
+        return False
+    unsigned = _UNARY_PLUS.sub("", answer)
+    if unsigned != answer and _comma_list(unsigned) in {_comma_list(key) for key in keys}:
+        return True
+    word = _number_word(answer)
+    if any(form in keys for form in ([word] if word else []) + _in_degrees(answer)):
+        return True
+    # Normalized, a key keeps a comma only as a separator (a decimal comma is a
+    # point by then), so against such a key `(4,3)` is the point `(4, 3)`.
+    comma_keys = {_comma_list(key) for key in keys if "," in key}
+    if comma_keys and _as_comma_list(submitted) in comma_keys:
+        return True
+    unnamed = _unnamed(answer)
+    if unnamed is not None and unnamed in keys:
+        return True
+    noun = _without_article(answer)
+    if noun is not None and noun in keys:
+        return True
+    term = _term(answer)
+    if term is not None and term in {_term(key) for key in keys}:
+        return True
+    labelled = _labelled(answer)
+    return labelled is not None and labelled in {_labelled(key) for key in keys}
 
 
 def accepted_answers(challenge: Mapping[str, Any]) -> list[str]:

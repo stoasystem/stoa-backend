@@ -58,12 +58,20 @@ from typing import Any
 
 from stoa.services import answer_judging, knowledge_base_catalog as catalog
 
+try:
+    from scripts import check_letter_names
+except ImportError:  # run as scripts/knowledge_base_import.py, with scripts/ first on the path
+    import check_letter_names  # type: ignore[no-redef]
+
 SOURCE_SCHEMA = "stoa-knowledge-base-source-1"
 TRANSLATED_SCHEMA = "stoa-knowledge-base-translated-1"
 STRUCTURE_SCHEMA = "stoa-knowledge-base-structure-1"
 UPSTREAM = "https://github.com/xiaoyang111222/cn-math-taxonomy"
 LICENCE = "CC BY-NC 4.0"
 LOCALES = catalog.LOCALES
+# The adapted ZAP1 tasks already live in the zap1-* lessons on the ZAP stars (#423):
+# the --zap practice sets leave them out, so no task is live twice (#742).
+ZAP_LINE_FILE = Path(__file__).with_name("knowledge_base_zap_line.json")
 
 SUBJECTS = {None: ("mathematics", "m"), "english": ("english", "e"), "physics": ("physics", "p")}
 #: Every subject of the knowledge base, in map order.
@@ -270,6 +278,31 @@ def _check_point(point: Mapping[str, Any], done: object, units: Mapping[str, str
     return problems
 
 
+def _display_texts(text: Mapping[str, Any]) -> list[str]:
+    """The texts of one locale a student reads: prompt, explanation and options."""
+    texts = [text.get("prompt"), text.get("explanation"), *(text.get("choices") or [])]
+    return [t for t in texts if isinstance(t, str)]
+
+
+def _markup_problems(done: Mapping[str, Any]) -> list[str]:
+    """A letter the German writes as a formula, left outside it in a translation; francs as "Fr." in English."""
+    german = done.get("de")
+    if not isinstance(german, Mapping):
+        return []
+    source = " ".join(_display_texts(german))
+    problems = []
+    for locale in LOCALES:
+        text = done.get(locale)
+        if locale == "de" or not isinstance(text, Mapping):
+            continue
+        for value in _display_texts(text):
+            for _, letter in check_letter_names.lost_letters(source, value):
+                problems.append(f"{locale}: {letter!r} is a formula in German, write ${letter}$")
+            if locale == "en" and check_letter_names.english_francs(value):
+                problems.append("en: francs are written CHF in English, not Fr.")
+    return list(dict.fromkeys(problems))
+
+
 def _check_exercise(exercise: Mapping[str, Any], done: object) -> list[str]:
     if not isinstance(done, Mapping):
         return ["no translation"]
@@ -299,7 +332,7 @@ def _check_exercise(exercise: Mapping[str, Any], done: object) -> list[str]:
             problems.append(f"{locale}: Chinese left in the text")
         if TEXTBOOK_WORDS.search(json.dumps(text, ensure_ascii=False)):
             problems.append(f"{locale}: still points at a textbook")
-    return problems
+    return problems + _markup_problems(done)
 
 
 def merge(source: Mapping[str, Any], filled: Iterable[Mapping[str, Any]]) -> dict[str, Any]:
@@ -1035,11 +1068,24 @@ def with_figures(
     }
 
 
+def zap_line_exercises(path: Path = ZAP_LINE_FILE) -> frozenset[str]:
+    """The ids of the adapted ZAP tasks published in the zap1-* lessons."""
+    return frozenset(_read(path)["exercises"])
+
+
 def zap_exercises(
-    staging: Mapping[str, Any], filled: Iterable[Mapping[str, Any]], built: Mapping[str, Any]
+    staging: Mapping[str, Any],
+    filled: Iterable[Mapping[str, Any]],
+    built: Mapping[str, Any],
+    in_zap_lessons: Iterable[str] | None = None,
 ) -> tuple[list[dict[str, Any]], list[dict[str, Any]], list[dict[str, Any]]]:
     """The adapted ZAP exercises (#106) as filed and translated: each under a
-    mathematics star with its question type; with the dropped ones and the problems."""
+    mathematics star with its question type; with the dropped ones and the problems.
+
+    A task already in a zap1-* lesson is dropped (#742). The others take the
+    `kb-` prefix the published sets use, so a manifest made again updates them
+    instead of adding the same task under a second id."""
+    taken = zap_line_exercises() if in_zap_lessons is None else frozenset(in_zap_lessons)
     done: dict[str, Any] = {}
     for batch in filled:
         done.update(batch.get("exercises") or {})
@@ -1054,6 +1100,9 @@ def zap_exercises(
         if "drop" in entry:
             dropped.append({"sourceId": item["editorialId"], "reason": f"ZAP: {entry['drop']}"})
             continue
+        if item["id"] in taken:
+            dropped.append({"sourceId": item["editorialId"], "reason": "ZAP: in a zap1-* lesson already"})
+            continue
         found = []
         if entry.get("star") not in stars:
             found.append(f"star {entry.get('star')!r} is not a mathematics star")
@@ -1065,11 +1114,12 @@ def zap_exercises(
                 found.append(f"{locale}: prompt, answer and explanation are all needed")
             elif CJK.search(json.dumps(text, ensure_ascii=False)):
                 found.append(f"{locale}: Chinese left in the text")
+        found += _markup_problems(entry)
         if found:
             problems.append({"id": item["id"], "problems": found})
             continue
         kept.append({
-            "id": item["id"],
+            "id": item["id"] if item["id"].startswith("kb-") else f"kb-{item['id']}",
             "sourceId": item["editorialId"],
             "original": item["original"],
             "star": entry["star"],

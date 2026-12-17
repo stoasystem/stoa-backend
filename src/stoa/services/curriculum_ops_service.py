@@ -448,6 +448,59 @@ def archive(public_id: str, version_id: str, user: dict[str, Any], *, reason: st
     return _version_response(updated)
 
 
+def withdraw(
+    public_id: str,
+    user: dict[str, Any],
+    *,
+    expected_published_version_id: str,
+    reason: str,
+) -> dict[str, Any]:
+    """Take a live lesson offline: students no longer see it or its exercises.
+
+    For a lesson that should not exist any more, such as a practice set whose
+    exercises live on in another lesson (#742). Its live version is archived; the
+    exercise ids are freed. What students did with it stays: answers, review cards
+    (a card whose exercise is gone is no longer offered) and progress."""
+    _require_capability(user, PUBLISHER_CAPABILITY)
+    pointer = curriculum_ops_repo.get_pointer(public_id) or {}
+    live = pointer.get("published_version_id")
+    if live != expected_published_version_id:
+        raise RuleViolation(CurriculumErrorCode.STALE_POINTER)
+    version = _existing_version(public_id, expected_published_version_id)
+    if curriculum_ops_repo.list_active_assignment_refs(public_id):
+        _audit(
+            public_id,
+            user,
+            "withdraw_refused",
+            "published",
+            "published",
+            expected_published_version_id,
+            "active_assignments_block_archive",
+        )
+        raise RuleViolation(CurriculumErrorCode.ACTIVE_ASSIGNMENTS_BLOCK_ARCHIVE)
+    now = _now()
+    try:
+        removed = curriculum_ops_repo.withdraw_published_projection(
+            public_id=public_id,
+            expected_published_version_id=expected_published_version_id,
+            actor_id=_actor_id(user),
+            updated_at=now,
+        )
+    except curriculum_ops_repo.StalePointerError as exc:
+        raise RuleViolation(CurriculumErrorCode.STALE_POINTER) from exc
+    updated = _with_state(version, "archived", user)
+    updated["archive_reason"] = reason
+    curriculum_ops_repo.put_version(updated)
+    curriculum_cache.touch_catalog_stamp()
+    curriculum_analytics_service.record_publish_event(updated, operation="withdraw")
+    _audit(public_id, user, "withdraw", "published", "archived", expected_published_version_id, reason)
+    return {
+        "status": "withdrawn",
+        "withdrawnVersionId": expected_published_version_id,
+        "removedExercises": removed,
+    }
+
+
 def _existing_version(public_id: str, version_id: str) -> dict[str, Any]:
     version = curriculum_ops_repo.get_version(public_id, version_id)
     if not version:
