@@ -411,6 +411,13 @@ async def get_knowledge_map(
     earliest and latest star (a star is the year of its earliest practice set),
     or None when none says. `zoneDependencies` are `{from, to}` zone pairs: some
     star in `from` is a prerequisite of some star in `to`.
+
+    `horizonChapters` are far chapters above the zones (#754), every one in map
+    order: `{chapterId, subjectId, names (de, en, fr, it), zoneIds}`, `zoneIds`
+    being the zones it sits on (of its own subject, or across mathematics and
+    physics). A chapter has no stars and no practice sets: it cannot be
+    entered, counts towards no mastery or recommendation, and is only ever a
+    lighthouse. Its id starts with `horizon-`. The list may be empty.
     """
     profile = authorized_student.value or {}
     if not isinstance(profile, Mapping):

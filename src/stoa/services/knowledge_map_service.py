@@ -35,6 +35,7 @@ from stoa.services import (
     constellation_zones,
     curriculum_names,
     curriculum_service,
+    horizon_chapters,
     knowledge_base_catalog,
     knowledge_mastery_service,
     learning_profile_service,
@@ -447,6 +448,8 @@ def build_map(
             star_years=star_years,
             edges=prerequisites,
         ),
+        # Far chapters above the zones, only ever lighthouses (#754).
+        "horizonChapters": horizon_chapters.for_map(),
         "unacknowledgedLit": list(
             knowledge_mastery_service.unacknowledged_lit(
                 facts, among=[star["unitId"] for star in stars]
