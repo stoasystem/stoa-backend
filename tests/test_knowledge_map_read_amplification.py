@@ -17,6 +17,7 @@ import pytest
 from fakes.dynamodb import FakeTable
 
 from stoa.db import table as db_table
+from stoa.db.repositories import practice_repo
 from stoa.services import curriculum_cache, curriculum_snapshot_store
 from test_curriculum_publish_projection import (
     LESSON_ID,
@@ -25,7 +26,7 @@ from test_curriculum_publish_projection import (
     _publish,
     install_seeded_table,
 )
-from test_curriculum_reads import SMALL, _client, _get, _table
+from test_curriculum_reads import SMALL, STUDENT, _client, _get, _table
 
 #: The profile, read by the authorization dependency and by the reader's locale.
 PROFILE_READS = 2
@@ -359,3 +360,58 @@ def test_a_publish_stands_when_its_stamp_cannot_be_written(
     assert "Item" not in table.get_item(Key=dict(curriculum_cache.STAMP_KEY))
     assert table.get_item(Key={"PK": "PRACTICE", "SK": f"LESSON#{LESSON_ID}"}).get("Item")
     assert LESSON_ID in _practice_set_ids()
+
+
+#: The whole sky (`MAP_PARTITIONS`): the stars' reads and the study days and
+#: lightings (`ACTIVITY#`), one query each, side by side.
+SKELETON_QUERIES = STUDENT_QUERIES + 1
+
+
+def test_the_skeleton_reads_every_stars_gap_evidence_in_the_same_queries(
+    monkeypatch: pytest.MonkeyPatch, clock: list[float]
+) -> None:
+    """Wrong answers and lost star quizzes on many stars cost no query of their own (#762).
+
+    They come out of the answer rollups and the star quiz outcomes the sky
+    already reads, so the count does not grow with the stars that carry them.
+    """
+    table, _lesson = _table(monkeypatch, SMALL)
+    lessons = sorted(
+        (
+            row
+            for row in table.rows.values()
+            if str(row.get("SK", "")).startswith("LESSON#") and row.get("unit_id")
+        ),
+        key=lambda row: str(row["lesson_id"]),
+    )
+    by_unit = {str(row["unit_id"]): row for row in lessons}
+    gaps = sorted(by_unit)[:6]
+    assert len(gaps) == 6
+    for index, unit_id in enumerate(gaps):
+        practice_repo.put_attempt(
+            STUDENT,
+            f"wrong-{index}",
+            "x",
+            False,
+            lesson_id=str(by_unit[unit_id]["lesson_id"]),
+            unit_id=unit_id,
+        )
+        practice_repo.put_star_quiz_loss(
+            STUDENT, unit_id=unit_id, quiz_id=f"q{index}", lost_at="2026-12-01T10:00:00+00:00"
+        )
+
+    def skeleton() -> Any:
+        return _get("star_map_skeleton", _lesson)
+
+    _round_trips(table, skeleton)  # marks the rollups and opens the lighting ledger
+    calls, queried = _round_trips(table, skeleton)
+    sky = skeleton()
+
+    assert calls == {"get_item": PROFILE_READS + STAMP_READS, "query": SKELETON_QUERIES}
+    assert sorted(queried) == sorted(
+        f"{prefix}#{STUDENT}" for prefix in ("PROGRESS", "ATTEMPTS", "ACTIVITY", "QUIZ", "REVIEW")
+    )
+    stars = {star["unitId"]: star for star in sky["stars"]}
+    assert {unit_id: stars[unit_id]["wrongAnswers"] for unit_id in gaps} == dict.fromkeys(gaps, 1)
+    assert all(stars[unit_id]["starQuizLost"] for unit_id in gaps)
+    assert sum(star["wrongAnswers"] for star in sky["stars"]) == len(gaps)

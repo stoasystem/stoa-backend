@@ -815,6 +815,72 @@ def test_the_map_says_when_a_lost_star_can_be_taken_again(world: World) -> None:
     }
 
 
+# ── evidence of a gap, for the learning network's root fold (#762) ─────────
+
+
+def _gap_evidence(view: str = "skeleton", *, now: datetime | None = None) -> dict[str, tuple[int, bool]]:
+    """Each star's `(wrongAnswers, starQuizLost)` on the map a fresh request draws."""
+    sky = knowledge_map_service.knowledge_map(
+        student_evidence.for_student(STUDENT, now=now), view=view
+    )
+    return {star["unitId"]: (star["wrongAnswers"], star["starQuizLost"]) for star in sky["stars"]}
+
+
+def _around(*, now: datetime | None = None) -> dict[str, tuple[int, bool]]:
+    stars = knowledge_map_service.neighbourhood(
+        student_evidence.for_student(STUDENT, now=now), around="u1"
+    )["stars"]
+    return {star["unitId"]: (star["wrongAnswers"], star["starQuizLost"]) for star in stars}
+
+
+def test_a_lost_star_quiz_stays_on_the_map_inside_and_after_its_cooldown(world: World) -> None:
+    assert _gap_evidence() == {"u0": (0, False), "u1": (0, False)}
+    lost, _ = _finish(STAR_KIND, STAR_KIND.start(), wrong_at={0, 1})
+    [loss] = world.rows("STARQUIZ_LOST#")
+    assert (loss["unit_id"], loss["quiz_id"]) == ("u1", lost["quizId"])
+    assert "expires_at" not in loss
+
+    # Inside the cooldown, in both views and around the star.
+    assert _gap_evidence()["u1"] == (0, True)
+    assert _gap_evidence("full")["u1"] == (0, True)
+    assert _around()["u1"] == (0, True)
+
+    # After it, once the table has dropped the expired cooldown row.
+    later = datetime.fromisoformat(lost["retryAt"]) + timedelta(minutes=1)
+    for (pk, sk) in [key for key in world.table.rows if key[1].startswith("STARQUIZ_COOLDOWN#")]:
+        del world.table.rows[(pk, sk)]
+    assert _gap_evidence(now=later)["u1"] == (0, True)
+    assert _around(now=later)["u1"] == (0, True)
+
+    # Lit by passing it: no longer.
+    view = STAR_KIND.start(later)
+    while view.get("exercise"):
+        view = STAR_KIND.answer(view, right=True, now=later)
+    assert view["status"] == rules.PASSED
+    assert _gap_evidence(now=later)["u1"] == (0, False)
+    assert _around(now=later)["u1"] == (0, False)
+
+
+def test_a_wrong_answer_counts_until_the_same_exercise_is_answered_right(world: World) -> None:
+    def answer(exercise_id: str, right: bool, minute: int) -> None:
+        practice_repo.put_attempt(
+            STUDENT, exercise_id, "x", right, lesson_id="l1", unit_id="u1",
+            created_at=f"2026-12-01T10:{minute:02d}:00+00:00",
+        )
+
+    answer("c-1", False, 0)
+    # The first map reads every answer and marks the rollups; the second reads the rollups.
+    assert _gap_evidence()["u1"] == (1, False)
+    assert _gap_evidence()["u1"] == (1, False)
+    assert world.table.rows[(f"ATTEMPTS#{STUDENT}", practice_repo.ATTEMPT_ROLLUP_STATE_SK)]
+    assert _around()["u1"] == (1, False)
+
+    answer("c-1", True, 1)
+    assert _gap_evidence()["u1"] == (0, False)
+    assert _gap_evidence("full")["u1"] == (0, False)
+    assert _around()["u1"] == (0, False)
+
+
 def test_a_passed_star_stays_lit_when_a_lesson_is_added(world: World) -> None:
     _finish(STAR_KIND, STAR_KIND.start())
     STAR_LESSONS["l4"] = ["c-10"]
