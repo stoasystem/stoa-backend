@@ -36,13 +36,12 @@ from dataclasses import dataclass
 from datetime import UTC, datetime, timedelta
 from enum import StrEnum
 import json
-import logging
 import re
 import secrets
 import time
 from typing import Any, Callable, Final, Literal
 
-from stoa import config
+from stoa import config, log_facts
 from stoa.db.repositories import lighthouse_chat_usage_repo as usage_repo
 from stoa.rule_violation import RuleContract, RuleViolation, register_codes
 from stoa.security.errors import SecurityDecisionError, SecurityErrorCode
@@ -55,7 +54,7 @@ from stoa.services import (
 )
 from stoa.services.ask_answer import scrub_injections
 
-logger = logging.getLogger(__name__)
+logger = log_facts.get_logger(__name__)
 
 #: The most messages of the conversation a turn may send, Murmi's included.
 MAX_MESSAGES: Final = 12
