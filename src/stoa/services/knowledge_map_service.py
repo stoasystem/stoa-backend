@@ -132,6 +132,20 @@ def _school_year(code: object) -> int | None:
     return SCHOOL_YEAR.get(str(code or "").strip())
 
 
+def student_school_year(student_grade: object) -> int | None:
+    """The HarmoS year of the year group a profile stores, as the map reads it; None if unknown."""
+    return _school_year(learning_profile_service.resolve_grade_code(student_grade))
+
+
+def star_years(catalog: Mapping[str, Any]) -> dict[str, int]:
+    """The school year of each star of `catalog`, as the map gives it (`_star_years`)."""
+    return _star_years(
+        [item for item in catalog.get("units") or () if isinstance(item, Mapping)],
+        [item for item in catalog.get("topics") or () if isinstance(item, Mapping)],
+        [item for item in catalog.get("lessons") or () if isinstance(item, Mapping)],
+    )
+
+
 def _star_years(
     units: Sequence[Mapping[str, Any]],
     topics: Sequence[Mapping[str, Any]],

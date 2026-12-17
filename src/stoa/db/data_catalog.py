@@ -587,6 +587,7 @@ _ENTRIES: tuple[DataType, ...] = (
     DataType(
         "voice_transcription_day", _repo("voice_transcription_usage_repo"), _owner("student_id")
     ),
+    DataType("lighthouse_chat_day", _repo("lighthouse_chat_usage_repo"), _owner("student_id")),
     # -- billing (excluded from deletion) ----------------------------------------------
     DataType("allowance_plan", _repo("billing_fact_repo"), (), _not(_BILLING, "parent_id")),
     DataType(
@@ -1239,6 +1240,7 @@ DELETIONS: Final[Mapping[str, Deletion]] = {
     "voice_question_consent": _DELETE,
     "voice_question_consent_change": _DELETE,
     "voice_transcription_day": _DELETE,
+    "lighthouse_chat_day": _DELETE,
     "allowance_counter": _DELETE,
     "allowance_effect": _DELETE,
     "provider_usage_evidence": _DELETE,
