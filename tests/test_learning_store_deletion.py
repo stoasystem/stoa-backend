@@ -72,6 +72,7 @@ def test_source_registry_closes_learning_writers_and_private_fields() -> None:
         "update_quiz_paper",
         "put_quiz_credential",
         "put_star_quiz_cooldown",
+        "put_star_quiz_loss",
         "put_star_quiz_pass",
     } <= writers
     assert {
@@ -316,6 +317,7 @@ def test_every_quiz_writer_is_registered() -> None:
         "update_quiz_paper",
         "put_quiz_credential",
         "put_star_quiz_cooldown",
+        "put_star_quiz_loss",
         "put_star_quiz_pass",
     }
     assert writers <= practice_repo.PRACTICE_WRITER_REGISTRY

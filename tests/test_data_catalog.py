@@ -593,6 +593,7 @@ SAMPLE_KEYS: Mapping[str, tuple[str, str]] = {
     "practice_quiz_paper": ("QUIZ#{a}", "QUIZ_PAPER#q"),
     "practice_quiz_credential": ("QUIZ#{a}", "QUIZ_CREDENTIAL#c"),
     "practice_star_quiz_cooldown": ("QUIZ#{a}", "STAR_QUIZ_COOLDOWN#u#q"),
+    "practice_star_quiz_loss": ("QUIZ#{a}", "STAR_QUIZ_LOST#u#q"),
     "practice_star_quiz_pass": ("QUIZ#{a}", "STAR_QUIZ_PASS#u"),
     "review_card": ("REVIEW#{a}", "CARD#c"),
     "learning_memory_snapshot": ("LEARNING_MEMORY#{a}", "SUBJECT#math#TOPIC#t"),

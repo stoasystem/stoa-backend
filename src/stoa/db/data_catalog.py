@@ -890,6 +890,11 @@ _ENTRIES: tuple[DataType, ...] = (
         (*_owner("student_id"), _owned_by_partition("QUIZ#")),
     ),
     DataType(
+        "practice_star_quiz_loss",
+        _repo("practice_repo"),
+        (*_owner("student_id"), _owned_by_partition("QUIZ#")),
+    ),
+    DataType(
         "practice_star_quiz_pass",
         _repo("practice_repo"),
         (*_owner("student_id"), _owned_by_partition("QUIZ#")),
@@ -1303,6 +1308,7 @@ DELETIONS: Final[Mapping[str, Deletion]] = {
             "practice_quiz_paper",
             "practice_quiz_credential",
             "practice_star_quiz_cooldown",
+            "practice_star_quiz_loss",
             "practice_star_quiz_pass",
             "review_card",
             "practice_attempt",
