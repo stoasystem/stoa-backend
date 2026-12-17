@@ -6607,7 +6607,7 @@
  },
  "star_map": {
   "de": {
-   "digest": "81c6ed31058554058152d39f886515613003e18b998684c66a36d66034f80b91",
+   "digest": "fd82c04e4ce43cb5fe843cc2a14c8aaf88b83c88f93b105f85e15dfdde79c8e1",
    "names": [
     ".galaxies[0].name=Mathematik",
     ".galaxies[1].name=Englisch",
@@ -6821,7 +6821,7 @@
    ]
   },
   "en": {
-   "digest": "c14231fcad85ef1c2ef0d955ace5242c5534e40ef5ca002991992c4ae23e77e8",
+   "digest": "158c81d2e93656a08c2470f1f320134dc9b1a513e4fcf73f769be6d394d825e4",
    "names": [
     ".galaxies[0].name=Mathematics",
     ".galaxies[1].name=English",
@@ -7035,7 +7035,7 @@
    ]
   },
   "fr": {
-   "digest": "1846b50370b5bdc885f930b20efd1216ab65ec61517f0e52f8e0e57f4bd1b736",
+   "digest": "532cbd9c5be171d057c1e32f48955e6264bf7a5166a252f98758b16bdbe86043",
    "names": [
     ".galaxies[0].name=Mathématiques",
     ".galaxies[1].name=Anglais",
@@ -7249,7 +7249,7 @@
    ]
   },
   "it": {
-   "digest": "dc3e940b0a0a4edbb1d95a26a2ab140673630ac475078c4d589ab7ea44d09cb3",
+   "digest": "8acfe3f2b016007ca9ee109244a371b70056623f54c3a66ad0e4c1a682d7bc12",
    "names": [
     ".galaxies[0].name=Matematica",
     ".galaxies[1].name=Inglese",
