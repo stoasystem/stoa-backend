@@ -1,4 +1,145 @@
 {
   "note": "Prerequisites between a mathematics star and a physics star, each reviewed by hand before it goes in (stoa-backend#752). unit needs requires; reason says why. Only mathematics and physics; the languages get none.",
-  "prerequisites": []
+  "prerequisites": [
+    {
+      "unit": "physik-mechanik-masse-dichte-und-gewichtskraft",
+      "requires": "prozentrechnung-verhaeltnisse-und-proportionalitaet",
+      "reason": "ρ = m/V und G = m·g sind proportionale Zuordnungen; die Dichte ist der Proportionalitätsfaktor."
+    },
+    {
+      "unit": "physik-mechanik-druck-und-auftrieb",
+      "requires": "geometrie-volumen-und-oberflaeche-von-koerpern",
+      "reason": "Für den Auftrieb nach Archimedes wird das verdrängte Volumen (Quader, Zylinder) berechnet."
+    },
+    {
+      "unit": "physik-mechanik-bewegung-geschwindigkeit-und-beschleunigung",
+      "requires": "gleichungen-lineare-funktionen",
+      "reason": "Im s-t-Diagramm ist die Geschwindigkeit die Steigung der Geraden, im v-t-Diagramm die Beschleunigung."
+    },
+    {
+      "unit": "physik-mechanik-kraefte-zusammensetzen-und-gleichgewicht",
+      "requires": "geometrie-parallelogramme-und-besondere-vierecke",
+      "reason": "Kräfte werden mit dem Kräfteparallelogramm zeichnerisch zusammengesetzt und zerlegt."
+    },
+    {
+      "unit": "physik-mechanik-freier-fall-und-wurfbewegungen",
+      "requires": "gleichungen-quadratische-funktionen",
+      "reason": "s = ½·g·t²; die Bahn des waagrechten Wurfs ist eine Parabel."
+    },
+    {
+      "unit": "physik-mechanik-freier-fall-und-wurfbewegungen",
+      "requires": "geometrie-trigonometrie",
+      "reason": "Beim schiefen Wurf wird v₀ in v₀·cos α und v₀·sin α zerlegt."
+    },
+    {
+      "unit": "physik-mechanik-kreisbewegung-und-gravitation",
+      "requires": "geometrie-kreis-umfang-flaeche-und-sektor",
+      "reason": "Die Bahngeschwindigkeit ist v = 2πr / T."
+    },
+    {
+      "unit": "physik-mechanik-kreisbewegung-und-gravitation",
+      "requires": "gleichungen-bogenmass-und-einheitskreis",
+      "reason": "Die Winkelgeschwindigkeit ω wird in rad/s gemessen; v = ω·r gilt nur im Bogenmass."
+    },
+    {
+      "unit": "physik-mechanik-kreisbewegung-und-gravitation",
+      "requires": "zahlen-potenzen-und-potenzgesetze",
+      "reason": "F = G·m₁m₂/r²: Abstandsquadrat und Zehnerpotenzen für Massen und Abstände der Himmelskörper."
+    },
+    {
+      "unit": "physik-mechanik-mechanische-energie-und-energieerhaltung",
+      "requires": "zahlen-rechnen-mit-quadratwurzeln",
+      "reason": "Aus ½mv² = mgh folgt v = √(2gh)."
+    },
+    {
+      "unit": "physik-mechanik-impuls-und-stoesse",
+      "requires": "gleichungen-lineare-gleichungssysteme",
+      "reason": "Die zwei Endgeschwindigkeiten nach einem Stoss folgen aus zwei Erhaltungsgleichungen, die zusammen gelöst werden."
+    },
+    {
+      "unit": "physik-mechanik-mechanische-schwingungen",
+      "requires": "gleichungen-trigonometrische-funktionen",
+      "reason": "Eine harmonische Schwingung ist y = A·sin(ωt + φ) mit Amplitude, Periode und Phase."
+    },
+    {
+      "unit": "physik-mechanik-mechanische-wellen",
+      "requires": "gleichungen-trigonometrische-funktionen",
+      "reason": "Eine Welle ist y = A·sin(ωt − kx); Wellenlänge und Periode sind Perioden der Sinusfunktion."
+    },
+    {
+      "unit": "physik-mechanik-mechanische-wellen",
+      "requires": "gleichungen-trigonometrische-formeln",
+      "reason": "Interferenz und stehende Wellen sind Summen zweier Sinusfunktionen; die Additionstheoreme zeigen die resultierende Amplitude."
+    },
+    {
+      "unit": "physik-optik-akustik-ausbreitung-reflexion-und-brechung-des-lichts",
+      "requires": "geometrie-winkel-messen-und-berechnen",
+      "reason": "Einfallswinkel gleich Reflexionswinkel, gemessen zum Lot."
+    },
+    {
+      "unit": "physik-optik-akustik-linsen-und-optische-geraete",
+      "requires": "geometrie-aehnlichkeit-und-zentrische-streckung",
+      "reason": "Der Abbildungsmassstab B/G = b/g folgt aus ähnlichen Dreiecken und den Strahlensätzen."
+    },
+    {
+      "unit": "physik-optik-akustik-linsen-und-optische-geraete",
+      "requires": "gleichungen-bruchterme-und-bruchgleichungen",
+      "reason": "Die Linsengleichung 1/f = 1/g + 1/b ist eine Bruchgleichung."
+    },
+    {
+      "unit": "physik-optik-akustik-wellenoptik",
+      "requires": "geometrie-trigonometrie",
+      "reason": "Beim Gitter und Doppelspalt gilt d·sin α = k·λ."
+    },
+    {
+      "unit": "physik-elektrizitaet-widerstand-und-ohmsches-gesetz",
+      "requires": "prozentrechnung-verhaeltnisse-und-proportionalitaet",
+      "reason": "Bei festem R sind U und I proportional; die U-I-Kennlinie ist eine Ursprungsgerade."
+    },
+    {
+      "unit": "physik-elektrizitaet-schaltungen-und-innenwiderstand-berechnen",
+      "requires": "gleichungen-lineare-gleichungssysteme",
+      "reason": "U₀ und Rᵢ folgen aus zwei Messungen (U, I); die Kirchhoffschen Regeln ergeben lineare Gleichungssysteme."
+    },
+    {
+      "unit": "physik-elektrizitaet-coulombsches-gesetz-und-elektrisches-feld",
+      "requires": "zahlen-potenzen-und-potenzgesetze",
+      "reason": "F = k·q₁q₂/r² mit k ≈ 8.99·10⁹ und Ladungen um 10⁻⁹ C."
+    },
+    {
+      "unit": "physik-elektrizitaet-potential-spannung-und-kondensator",
+      "requires": "gleichungen-exponential-und-logarithmusfunktionen",
+      "reason": "Laden und Entladen des Kondensators: U(t) = U₀·e^(−t/RC)."
+    },
+    {
+      "unit": "physik-elektrizitaet-elektromagnetische-induktion",
+      "requires": "gleichungen-ableitung-und-ableitungsregeln",
+      "reason": "U_ind = −dΦ/dt: die induzierte Spannung ist die Änderungsrate des magnetischen Flusses."
+    },
+    {
+      "unit": "physik-elektrizitaet-wechselstrom-transformator-und-selbstinduktion",
+      "requires": "gleichungen-trigonometrische-funktionen",
+      "reason": "u(t) = U₀·sin(ωt); der Effektivwert ist U₀/√2."
+    },
+    {
+      "unit": "physik-waerme-ideales-gas-und-kinetische-gastheorie",
+      "requires": "gleichungen-umgekehrt-proportionale-funktionen",
+      "reason": "Boyle-Mariotte: p·V = konstant, im p-V-Diagramm eine Hyperbel."
+    },
+    {
+      "unit": "physik-waerme-thermodynamik-und-waermekraftmaschinen",
+      "requires": "prozentrechnung-prozente-und-prozentrechnung",
+      "reason": "Der Wirkungsgrad η von Wärmekraftmaschinen wird in Prozent angegeben und berechnet."
+    },
+    {
+      "unit": "physik-modern-kernphysik-und-energieversorgung",
+      "requires": "gleichungen-exponential-und-logarithmusfunktionen",
+      "reason": "Zerfallsgesetz N = N₀·(½)^(t/T½); die Zeit aus einer Restmenge verlangt den Logarithmus."
+    },
+    {
+      "unit": "physik-praxis-messen-energiesparen-steuern",
+      "requires": "daten-mittelwert-median-und-modalwert",
+      "reason": "Messungen werden wiederholt und gemittelt."
+    }
+  ]
 }

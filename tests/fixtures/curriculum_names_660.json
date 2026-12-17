@@ -1,7 +1,7 @@
 {
  "catalog": {
   "de": {
-   "digest": "8d4f79d761e4046e904b48c8afbc8db37ad18bdac9b20ecae4c6a517ba018e31",
+   "digest": "d254b1fc286f3d3100a607bb4dda7bfad6e9b80aac6f5acd93df58e66d67f616",
    "names": [
     ".lessons[0].title=Brüche kürzen, addieren und subtrahieren 21",
     ".lessons[1].title=Brüche multiplizieren und dividieren 23",
@@ -378,7 +378,7 @@
    ]
   },
   "en": {
-   "digest": "c5e8ddb88bc0b94118bbaeba9fd94421a618042dfb1ebf8a9c7a54a4718c4c4c",
+   "digest": "3766dfa1977743323fb1f816d49709f4130ce83f5d498e766c5e43bd6276e6fb",
    "names": [
     ".lessons[0].title=Brüche kürzen, addieren und subtrahieren 21",
     ".lessons[1].title=Brüche multiplizieren und dividieren 23",
@@ -755,7 +755,7 @@
    ]
   },
   "fr": {
-   "digest": "429d0183de1dc4b67638f4088d653ff65c68b5129a241d3974d486d576928e0c",
+   "digest": "7b66166eaff887b01a38346020e11e525c762c8abc8cd0ed2669ba49dd7d2fe1",
    "names": [
     ".lessons[0].title=Brüche kürzen, addieren und subtrahieren 21",
     ".lessons[1].title=Brüche multiplizieren und dividieren 23",
@@ -1132,7 +1132,7 @@
    ]
   },
   "it": {
-   "digest": "dde4884588ebcf27fe0ee7cdfcc6229f04e66445e665154332982f6e9d3e1e3d",
+   "digest": "2ba1a205109800f84bd698e71eb676a10d5458abaa873cbfc3d93682d7ced32d",
    "names": [
     ".lessons[0].title=Brüche kürzen, addieren und subtrahieren 21",
     ".lessons[1].title=Brüche multiplizieren und dividieren 23",
@@ -6607,7 +6607,7 @@
  },
  "star_map": {
   "de": {
-   "digest": "265c6160699393e7b1b836101254cd89d6258a0ffae5943644983ca44ca64f10",
+   "digest": "feb948265070a85b0783ef95b2b8d89223680b356e26ea4aa1b7db75c2303c85",
    "names": [
     ".galaxies[0].name=Mathematik",
     ".galaxies[1].name=Englisch",
@@ -6821,7 +6821,7 @@
    ]
   },
   "en": {
-   "digest": "516e2c7d9d18c2e72cc4720c634ba899c807acb36f614a0715bd3a7f3497b11a",
+   "digest": "813d3120fecd86fd04d6d3723b38ed1eb7bcf29d35a7aa80085512b31b0f42f3",
    "names": [
     ".galaxies[0].name=Mathematics",
     ".galaxies[1].name=English",
@@ -7035,7 +7035,7 @@
    ]
   },
   "fr": {
-   "digest": "9f941e79451350a904154623155fc3e73d6511401ad56563544f5af530ce34dc",
+   "digest": "a781c09934f011b580e71064904e376c42315ce6279dd350c038b513ec6269d4",
    "names": [
     ".galaxies[0].name=Mathématiques",
     ".galaxies[1].name=Anglais",
@@ -7249,7 +7249,7 @@
    ]
   },
   "it": {
-   "digest": "6b034ab72275d2428f67799988f7ee23429382cb1abc1f4b58fc589d72bd1d66",
+   "digest": "45024f2fd55fd83f44c64e6d0f7a6b145f41cb085cef280217870e02f0ee42e2",
    "names": [
     ".galaxies[0].name=Matematica",
     ".galaxies[1].name=Inglese",
