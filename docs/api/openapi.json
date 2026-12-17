@@ -5942,6 +5942,112 @@
         "title": "LessonSection",
         "type": "object"
       },
+      "LighthouseChatMessage": {
+        "additionalProperties": false,
+        "properties": {
+          "role": {
+            "enum": [
+              "murmi",
+              "student"
+            ],
+            "title": "Role",
+            "type": "string"
+          },
+          "text": {
+            "maxLength": 300,
+            "minLength": 1,
+            "title": "Text",
+            "type": "string"
+          }
+        },
+        "required": [
+          "role",
+          "text"
+        ],
+        "title": "LighthouseChatMessage",
+        "type": "object"
+      },
+      "LighthouseChatRequest": {
+        "additionalProperties": false,
+        "properties": {
+          "messages": {
+            "items": {
+              "$ref": "#/components/schemas/LighthouseChatMessage"
+            },
+            "maxItems": 12,
+            "title": "Messages",
+            "type": "array"
+          }
+        },
+        "title": "LighthouseChatRequest",
+        "type": "object"
+      },
+      "LighthouseChatResponse": {
+        "additionalProperties": false,
+        "properties": {
+          "recommendations": {
+            "items": {
+              "$ref": "#/components/schemas/LighthouseRecommendation"
+            },
+            "title": "Recommendations",
+            "type": "array"
+          },
+          "reply": {
+            "title": "Reply",
+            "type": "string"
+          },
+          "source": {
+            "enum": [
+              "opening",
+              "no_candidates",
+              "model"
+            ],
+            "title": "Source",
+            "type": "string"
+          }
+        },
+        "required": [
+          "reply",
+          "recommendations",
+          "source"
+        ],
+        "title": "LighthouseChatResponse",
+        "type": "object"
+      },
+      "LighthouseRecommendation": {
+        "additionalProperties": false,
+        "properties": {
+          "id": {
+            "title": "Id",
+            "type": "string"
+          },
+          "kind": {
+            "title": "Kind",
+            "type": "string"
+          },
+          "name": {
+            "title": "Name",
+            "type": "string"
+          },
+          "subjectId": {
+            "title": "Subjectid",
+            "type": "string"
+          },
+          "why": {
+            "title": "Why",
+            "type": "string"
+          }
+        },
+        "required": [
+          "kind",
+          "id",
+          "subjectId",
+          "name",
+          "why"
+        ],
+        "title": "LighthouseRecommendation",
+        "type": "object"
+      },
       "LitAcknowledgement": {
         "description": "The knowledge points whose lighting has now been shown to the student.",
         "properties": {
@@ -34568,6 +34674,85 @@
           "authorization": [
             {
               "action": "read",
+              "capability": null,
+              "purpose": "self_service",
+              "resource_type": "student"
+            }
+          ],
+          "classification": "authorized",
+          "identifiers": []
+        }
+      }
+    },
+    "/students/me/lighthouse-chat": {
+      "post": {
+        "description": "Murmi's next line in the chat about what the student likes (#756).\n\nWith no student message yet, the opening line, written and not counted.\nOtherwise Murmi answers in one short sentence and may recommend one or two\nfar places to make a lighthouse: constellation zones outside the student's\nview, not lit and not already a lighthouse. Recommending sets nothing; the\nstudent sets a lighthouse on their profile. A reply is counted against the\nday's lighthouse chat limit, apart from Ask: past it, 429\n`lighthouse_chat_daily_limit`; when the model fails, 503\n`lighthouse_chat_unavailable` and nothing is counted. Every text is plain text.",
+        "operationId": "chat_about_lighthouses_students_me_lighthouse_chat_post",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/LighthouseChatRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/LighthouseChatResponse"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/UnauthenticatedResponse"
+                }
+              }
+            },
+            "description": "No usable bearer token"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          },
+          "default": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RuleViolationResponse"
+                }
+              }
+            },
+            "description": "A rule violation (`stoa.rule_violation`)"
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "summary": "Chat About Lighthouses",
+        "tags": [
+          "students"
+        ],
+        "x-stoa-authorization": {
+          "authorization": [
+            {
+              "action": "create",
               "capability": null,
               "purpose": "self_service",
               "resource_type": "student"

@@ -41,6 +41,7 @@ from stoa.services.message_catalog.curriculum_issues import TEXT as _ISSUE_TEXT
 from stoa.services.message_catalog.emails import TEXT as _EMAIL_TEXT
 from stoa.services.message_catalog.error_causes import TEXT as _ERROR_CAUSE_TEXT
 from stoa.services.message_catalog.errors import TEXT as _ERROR_TEXT
+from stoa.services.message_catalog.lighthouse_chat import TEXT as _LIGHTHOUSE_CHAT_TEXT
 from stoa.services.message_catalog.usage_reconciliation import TEXT as _RECONCILIATION_TEXT
 from stoa.services.message_catalog.weekly_report import TEXT as _WEEKLY_REPORT_TEXT
 
@@ -678,6 +679,7 @@ TEXT: dict[str, dict[str, str]] = _merged(
     _ERROR_CAUSE_TEXT,
     _ERROR_TEXT,
     _ISSUE_TEXT,
+    _LIGHTHOUSE_CHAT_TEXT,
     _RECONCILIATION_TEXT,
     _WEEKLY_REPORT_TEXT,
 )

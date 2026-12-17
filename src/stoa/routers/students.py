@@ -34,6 +34,7 @@ from stoa.services import (
     curriculum_service,
     entitlement_service,
     learning_profile_service,
+    lighthouse_chat,
     locale_service,
     parent_link_service,
     student_evidence,
@@ -273,6 +274,9 @@ _own_account_update = authorized(
     ResourceType.STUDENT, AuthorizationAction.UPDATE, SELF, STUDENT_SELF
 )
 _own_transcription_create = authorized(
+    ResourceType.STUDENT, AuthorizationAction.CREATE, SELF, STUDENT_SELF
+)
+_own_lighthouse_chat = authorized(
     ResourceType.STUDENT, AuthorizationAction.CREATE, SELF, STUDENT_SELF
 )
 _student_content_read = authorized(
@@ -766,4 +770,91 @@ async def transcribe_my_voice_question(
             request.headers.get("content-type"),
             declared_length=declared_length,
         )
+    )
+
+
+# --- The lighthouse chat: Murmi recommends far places (#756) ---------------------
+
+
+class LighthouseChatMessage(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    # `murmi` for what Murmi said before, `student` for what the student wrote.
+    role: Literal["murmi", "student"]
+    text: str = Field(min_length=1, max_length=lighthouse_chat.MAX_MESSAGE_CHARS)
+
+
+class LighthouseChatRequest(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    # The conversation so far, oldest first; empty for the opening line. Nothing
+    # of it is stored: the client sends it again with every turn.
+    messages: list[LighthouseChatMessage] = Field(
+        default_factory=list, max_length=lighthouse_chat.MAX_MESSAGES
+    )
+
+
+class LighthouseRecommendation(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    # `zone` (a constellation zone, #753); `horizon` once horizon chapters exist (#754).
+    kind: str
+    # The id the profile's `lighthouses` takes (#755).
+    id: str
+    subjectId: str
+    # In the language of the request.
+    name: str
+    # One sentence on how it connects to what the student said; plain text, may be "".
+    why: str
+
+
+class LighthouseChatResponse(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    # One sentence, plain text: never markup.
+    reply: str
+    # None, one or two, each one the candidate list held.
+    recommendations: list[LighthouseRecommendation]
+    # `opening` (written first line, not counted), `no_candidates` (written:
+    # nothing far is left, not counted) or `model` (counted).
+    source: Literal["opening", "no_candidates", "model"]
+
+
+@router.post("/me/lighthouse-chat", response_model=LighthouseChatResponse)
+async def chat_about_lighthouses(
+    body: LighthouseChatRequest,
+    actor: Actor = Depends(_own_lighthouse_chat),
+    correlation_id: str = Depends(get_request_correlation_id),
+) -> LighthouseChatResponse:
+    """Murmi's next line in the chat about what the student likes (#756).
+
+    With no student message yet, the opening line, written and not counted.
+    Otherwise Murmi answers in one short sentence and may recommend one or two
+    far places to make a lighthouse: constellation zones outside the student's
+    view, not lit and not already a lighthouse. Recommending sets nothing; the
+    student sets a lighthouse on their profile. A reply is counted against the
+    day's lighthouse chat limit, apart from Ask: past it, 429
+    `lighthouse_chat_daily_limit`; when the model fails, 503
+    `lighthouse_chat_unavailable` and nothing is counted. Every text is plain text.
+    """
+    profile = user_repo.get_user(actor.user_id)
+    if not profile:
+        raise SecurityDecisionError(SecurityErrorCode.RESOURCE_NOT_FOUND, correlation_id)
+    locale = locale_service.reader_locale(actor.user_id)
+    messages = [
+        lighthouse_chat.Message(role=message.role, text=message.text) for message in body.messages
+    ]
+    # The model call blocks; it is made off the event loop.
+    result = await run_in_threadpool(
+        lighthouse_chat.reply, actor.user_id, messages, profile=profile, locale=locale
+    )
+    return LighthouseChatResponse(
+        reply=result.reply,
+        recommendations=[
+            LighthouseRecommendation(
+                kind=item.kind, id=item.id, subjectId=item.subject_id, name=item.name, why=item.why
+            )
+            for item in result.recommendations
+        ],
+        source=result.source,
     )
