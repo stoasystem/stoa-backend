@@ -95,6 +95,8 @@ def rollup_rows(
             row["right_alone"] = set(rollup.right_alone)
         if rollup.right_asked:
             row["right_asked"] = set(rollup.right_asked)
+        if rollup.wrong_open:
+            row["wrong_open"] = set(rollup.wrong_open)
         rows.append(row)
     if complete:
         rows.append(
@@ -188,6 +190,7 @@ def evidence(
     ledger_open: bool = False,
     star_quiz_passed: Iterable[str] = (),
     star_quiz_retry_at: Mapping[str, str] | None = None,
+    star_quiz_lost: Iterable[str] = (),
     review_due: Mapping[str, int] | None = None,
     cards: Iterable[Mapping[str, Any]] = (),
     now: datetime | None = None,
@@ -263,6 +266,14 @@ def evidence(
             "retry_at": retry_at,
         }
         for unit_id, retry_at in (star_quiz_retry_at or {}).items()
+    ] + [
+        {
+            "SK": f"{practice_repo.STAR_QUIZ_LOSS_PREFIX}{unit_id}#q",
+            "entity_type": practice_repo.STAR_QUIZ_LOSS_ENTITY,
+            "unit_id": unit_id,
+            "lost_at": DEFAULT_MOMENT,
+        }
+        for unit_id in star_quiz_lost
     ]
 
     first_lesson: dict[str, str] = {}

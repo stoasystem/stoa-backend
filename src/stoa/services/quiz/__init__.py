@@ -333,6 +333,10 @@ def _star_consequences(student_id: str, paper: Paper, now: datetime) -> None:
             retry_at=retry_at,
             expires_at=int(datetime.fromisoformat(retry_at).timestamp()),
         )
+        # The cooldown expires with itself; that the star was lost stays (#762).
+        practice_repo.put_star_quiz_loss(
+            student_id, unit_id=unit_id, quiz_id=quiz_id, lost_at=now.isoformat()
+        )
     elif status == rules.PASSED:
         # The star lit for good, whatever its lessons say later, and every
         # answer of the paper scheduled for review, right or wrong.

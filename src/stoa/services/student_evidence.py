@@ -375,6 +375,8 @@ class AttemptRollup:
     right_alone: frozenset[str] = frozenset()
     right_asked: frozenset[str] = frozenset()
     last_judged_at: str = ""
+    #: The exercises whose last judged answer here was wrong (#762).
+    wrong_open: frozenset[str] = frozenset()
 
 
 def _rollup_place(row: Mapping[str, Any]) -> tuple[str, str]:
@@ -386,30 +388,39 @@ def expected_attempt_rollups(
 ) -> dict[tuple[str, str], AttemptRollup]:
     """The rollups these answers make, by (lesson, knowledge point).
 
-    The rules of `answered_right`, `right_answers_by_unit` and
-    `last_activity_by_unit`: judged answers only, right ones by exercise,
-    split by whether AI was asked first.
+    The rules of `answered_right`, `right_answers_by_unit`,
+    `last_activity_by_unit` and `wrong_answers_by_unit`: judged answers only,
+    right ones by exercise, split by whether AI was asked first; open wrong
+    ones by the last judged answer to each exercise, oldest answer first.
     """
     alone: dict[tuple[str, str], set[str]] = {}
     asked: dict[tuple[str, str], set[str]] = {}
+    wrong: dict[tuple[str, str], set[str]] = {}
     latest: dict[tuple[str, str], str] = {}
-    for attempt in attempts:
+    for attempt in sorted(attempts, key=_newest_first):
         if not _judged(attempt):
             continue
         place = _rollup_place(attempt)
         alone.setdefault(place, set())
         asked.setdefault(place, set())
+        wrong.setdefault(place, set())
         moment = str(attempt.get("created_at") or "")
         if moment > latest.get(place, ""):
             latest[place] = moment
         exercise = _attempt_exercise(attempt)
-        if attempt.get("correct") is True and exercise:
+        if not exercise:
+            continue
+        if attempt.get("correct") is True:
             (asked if attempt.get("asked_ai") is True else alone)[place].add(exercise)
+            wrong[place].discard(exercise)
+        else:
+            wrong[place].add(exercise)
     return {
         place: AttemptRollup(
             right_alone=frozenset(alone[place]),
             right_asked=frozenset(asked[place]),
             last_judged_at=latest.get(place, ""),
+            wrong_open=frozenset(wrong[place]),
         )
         for place in alone
     }
@@ -430,6 +441,7 @@ def stored_attempt_rollups(
             right_alone=_strings(row.get("right_alone")),
             right_asked=_strings(row.get("right_asked")),
             last_judged_at=str(row.get("last_judged_at") or ""),
+            wrong_open=_strings(row.get("wrong_open")),
         )
         for row in rows
         if row.get("entity_type") == practice_repo.ATTEMPT_ROLLUP_ENTITY
@@ -830,6 +842,33 @@ class StudentEvidence:
         return RightAnswers(independent=len(alone), asked_ai=len(asked - before - alone))
 
     @property
+    def wrong_answers_by_unit(self) -> dict[str, int]:
+        """Per star, its exercises answered wrong and not answered right since (#762).
+
+        Judged answers only, as the stars light by: an exercise counts when its
+        last judged answer was wrong. Every answer, never a page of them; from
+        `_answers`, so the star map reads no more than it did. One without its
+        star is counted under its lesson's; a star with none is left out.
+        """
+
+        def build() -> dict[str, int]:
+            kind, rows = self._answers()
+            places = (
+                stored_attempt_rollups(rows)
+                if kind == "rollups"
+                else expected_attempt_rollups(rows)
+            )
+            unit_of_lesson = self._once("unit_of_lesson", self.content.unit_of_lesson)
+            wrong: dict[str, set[str]] = {}
+            for (lesson_id, unit_id), rollup in places.items():
+                unit = unit_id or unit_of_lesson.get(lesson_id, "")
+                if unit and rollup.wrong_open:
+                    wrong.setdefault(unit, set()).update(rollup.wrong_open)
+            return {unit_id: len(exercises) for unit_id, exercises in sorted(wrong.items())}
+
+        return self._once("wrong_answers_by_unit", build)
+
+    @property
     def mistakes(self) -> tuple[dict[str, Any], ...]:
         """Every wrong answer, newest first.
 
@@ -1051,6 +1090,31 @@ class StudentEvidence:
             return _retry_times(cooldowns, self.now)
 
         return self._once("star_quiz_retry_at", build)
+
+    @property
+    def star_quiz_lost(self) -> frozenset[str]:
+        """Every star whose quiz this student has lost, past cooldown or not (#762).
+
+        From the loss rows, which never expire, and from any cooldown row still
+        standing: one written before the loss rows were counts until it expires.
+        Whether the star has been lit since is the star map's to say. Degrades
+        to none if it cannot be read, as `star_quiz_retry_at`.
+        """
+
+        def build() -> frozenset[str]:
+            try:
+                rows = self._rows("star_quiz_outcomes")
+            except Exception:  # noqa: BLE001
+                logger.warning("Star quiz losses unavailable", exc_info=True)
+                return frozenset()
+            prefixes = (practice_repo.STAR_QUIZ_LOSS_PREFIX, practice_repo.STAR_QUIZ_COOLDOWN_PREFIX)
+            return frozenset(
+                str(row.get("unit_id"))
+                for row in rows
+                if str(row.get("SK") or "").startswith(prefixes) and row.get("unit_id")
+            )
+
+        return self._once("star_quiz_lost", build)
 
     # -- review (REVIEW#) ----------------------------------------------------
 

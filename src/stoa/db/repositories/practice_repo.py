@@ -58,6 +58,7 @@ PRACTICE_WRITER_REGISTRY = frozenset(
         "update_quiz_paper",
         "put_quiz_credential",
         "put_star_quiz_cooldown",
+        "put_star_quiz_loss",
         "put_star_quiz_pass",
     }
 )
@@ -900,7 +901,9 @@ ATTEMPT_ROLLUP_PREFIX = "ROLLUP#"
 #: The marker row: every answer before it is in the rollups.
 ATTEMPT_ROLLUP_STATE_SK = "ROLLUP#!STATE"
 #: What the rollups hold; a marker of another version reads as absent.
-ATTEMPT_ROLLUP_VERSION = 1
+#: 2: the rollups also hold the exercises whose last judged answer was wrong
+#: (`wrong_open`, #762); a version-1 marker does not vouch for them.
+ATTEMPT_ROLLUP_VERSION = 2
 #: The fields the star map reads off an answer, when it has to read the answers.
 ATTEMPT_FACT_FIELDS = (
     "PK",
@@ -943,7 +946,9 @@ def attempt_rollup_update(
 
     `right_alone` holds the exercises answered right without asking AI first,
     `right_asked` the ones answered right after asking; `last_judged_at` is
-    when the last judged answer was given.
+    when the last judged answer was given. `wrong_open` holds the exercises
+    whose last judged answer was wrong (#762): a wrong answer adds its
+    exercise, a right one takes it out.
     """
     values: dict[str, Any] = {
         ":entity_type": ATTEMPT_ROLLUP_ENTITY,
@@ -953,25 +958,20 @@ def attempt_rollup_update(
         ":unit": unit_id,
         ":at": judged_at,
     }
-    if correct and exercise_id:
+    expression = (
+        "SET entity_type = :entity_type, student_id = :student, user_id = :student, "
+        "owner_id = :student, account_fence_generation = :generation, "
+        "lesson_id = :lesson, unit_id = :unit, last_judged_at = :at"
+    )
+    if exercise_id:
         values[":exercise"] = {exercise_id}
-        expression = (
-            "SET entity_type = :entity_type, student_id = :student, user_id = :student, "
-            "owner_id = :student, account_fence_generation = :generation, "
-            "lesson_id = :lesson, unit_id = :unit, last_judged_at = :at "
-            "ADD right_asked :exercise"
-            if asked_ai
-            else "SET entity_type = :entity_type, student_id = :student, user_id = :student, "
-            "owner_id = :student, account_fence_generation = :generation, "
-            "lesson_id = :lesson, unit_id = :unit, last_judged_at = :at "
-            "ADD right_alone :exercise"
-        )
-    else:
-        expression = (
-            "SET entity_type = :entity_type, student_id = :student, user_id = :student, "
-            "owner_id = :student, account_fence_generation = :generation, "
-            "lesson_id = :lesson, unit_id = :unit, last_judged_at = :at"
-        )
+        if correct:
+            expression += (
+                f" ADD {'right_asked' if asked_ai else 'right_alone'} :exercise"
+                " DELETE wrong_open :exercise"
+            )
+        else:
+            expression += " ADD wrong_open :exercise"
     return {
         "Update": {
             "Key": attempt_rollup_key(student_id, lesson_id, unit_id),
@@ -1602,6 +1602,39 @@ def put_star_quiz_cooldown(
     )
 
 
+STAR_QUIZ_LOSS_PREFIX = "STARQUIZ_LOST#"
+STAR_QUIZ_LOSS_ENTITY = "practice_star_quiz_loss"
+
+
+def put_star_quiz_loss(
+    student_id: str,
+    *,
+    unit_id: str,
+    quiz_id: str,
+    lost_at: str,
+    account_fence_generation: int | None = None,
+    table: Any | None = None,
+) -> dict[str, Any]:
+    """Record that this star's quiz was lost, for good (#762).
+
+    The cooldown row says when the star can be taken again and expires with
+    the cooldown; this one says that it was lost at all, so it never expires.
+    One row per lost paper, as the cooldowns.
+    """
+    item = {
+        "PK": quiz_partition(student_id),
+        "SK": f"{STAR_QUIZ_LOSS_PREFIX}{unit_id}#{quiz_id}",
+        "entity_type": STAR_QUIZ_LOSS_ENTITY,
+        "student_id": student_id,
+        "unit_id": unit_id,
+        "quiz_id": quiz_id,
+        "lost_at": lost_at,
+    }
+    return _quiz_write(
+        student_id, item, account_fence_generation=account_fence_generation, table=table
+    )
+
+
 STAR_QUIZ_PASS_PREFIX = "STARQUIZ_PASSED#"
 STAR_QUIZ_PASS_ENTITY = "practice_star_quiz_pass"
 
@@ -1652,12 +1685,12 @@ def get_star_quiz_pass(
     return _optional_item(response.get("Item"))
 
 
-#: The sort-key prefix the cooldown and pass rows share, and the papers (`PAPER#`) do not.
+#: The sort-key prefix the cooldown, loss and pass rows share, and the papers (`PAPER#`) do not.
 STAR_QUIZ_OUTCOME_PREFIX = "STARQUIZ_"
 
 
 def list_star_quiz_outcomes(student_id: str, *, table: Any | None = None) -> list[dict]:
-    """Every star quiz pass and cooldown row of this student, from every page.
+    """Every star quiz pass, loss and cooldown row of this student, from every page.
 
     The papers themselves (`PAPER#`) are left out: what they hold is the
     quiz in progress, not what it decided.

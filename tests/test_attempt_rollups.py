@@ -94,6 +94,19 @@ def test_a_judged_answer_moves_its_rollup_in_the_same_transaction(table):
     ]
 
 
+def test_a_wrong_answer_stays_open_until_the_exercise_is_answered_right(table):
+    """`wrong_open` is what the star map counts as wrong answers (#762)."""
+    _put(False, created_at="2026-11-20T10:00:00+00:00")
+    _put(False, "exercise-2", created_at="2026-11-20T10:01:00+00:00")
+    assert _rollup(table)["wrong_open"] == {"exercise-1", "exercise-2"}
+
+    _put(True, created_at="2026-11-20T10:02:00+00:00")
+    assert _rollup(table)["wrong_open"] == {"exercise-2"}
+
+    _put(False, created_at="2026-11-20T10:03:00+00:00")
+    assert _rollup(table)["wrong_open"] == {"exercise-1", "exercise-2"}
+
+
 def test_an_answer_without_lesson_or_star_has_a_rollup_all_the_same(table):
     _put(True, lesson_id="", unit_id="")
 
@@ -174,6 +187,12 @@ ATTEMPTS: list[dict[str, Any]] = [
      "created_at": "2026-01-04T09:00:00+00:00"},
     {"challenge_id": "c4", "lesson_id": "l2", "unit_id": "u2", "correct": False,
      "created_at": "2026-01-06T09:00:00+00:00"},
+    # Wrong, then right: no longer open. Listed out of order on purpose.
+    {"challenge_id": "c1", "lesson_id": "l1", "unit_id": "u1", "correct": False,
+     "created_at": "2026-01-01T08:00:00+00:00"},
+    # Wrong without its star: counted under its lesson's.
+    {"challenge_id": "c7", "lesson_id": "l2", "unit_id": "", "correct": False,
+     "created_at": "2026-01-04T10:00:00+00:00"},
     {"challenge_id": "c5", "lesson_id": "l2", "unit_id": "u2", "correct": True, "self_reported": True,
      "created_at": "2026-01-07T09:00:00+00:00"},
     {"exercise_id": "c6", "lesson_id": "l3", "unit_id": "u3", "correct": True,
@@ -192,6 +211,7 @@ def _facts(evidence: student_evidence.StudentEvidence) -> tuple[Any, ...]:
         evidence.answered_right,
         evidence.right_answers_by_unit,
         evidence.last_activity_by_unit,
+        evidence.wrong_answers_by_unit,
     )
 
 
@@ -210,6 +230,7 @@ def test_the_rollups_say_what_every_answer_says():
     assert from_rollups.right_answers_by_unit["u1"] == student_evidence.RightAnswers(2, 0)
     assert from_rollups.right_answers_by_unit["u2"] == student_evidence.RightAnswers(0, 1)
     assert from_rollups.last_activity_by_unit["u2"] == "2026-01-06T09:00:00+00:00"
+    assert from_rollups.wrong_answers_by_unit == {"u2": 2}
     assert "attempts" not in from_rollups.source.reads
     assert "attempt_facts" not in from_rollups.source.reads
 
@@ -328,7 +349,9 @@ def test_the_backfill_reports_writes_and_then_finds_nothing(table, capsys):
     assert u1["last_judged_at"] == "2026-02-01T09:00:00+00:00"
     assert table.rows[(PK, "ROLLUP#L#l2#U#-")]["right_asked"] == {"c3"}
     assert "right_alone" not in table.rows[(PK, "ROLLUP#L#l2#U#u2")]
-    assert table.rows[(PK, practice_repo.ATTEMPT_ROLLUP_STATE_SK)]["rollup_version"] == 1
+    assert table.rows[(PK, "ROLLUP#L#l2#U#u2")]["wrong_open"] == {"c4"}
+    assert "wrong_open" not in u1
+    assert table.rows[(PK, practice_repo.ATTEMPT_ROLLUP_STATE_SK)]["rollup_version"] == 2
     assert ("ATTEMPTS#nobody-answered", practice_repo.ATTEMPT_ROLLUP_STATE_SK) in table.rows
 
     evidence = student_evidence.StudentEvidence(
@@ -353,3 +376,45 @@ def test_the_backfill_leaves_an_account_being_deleted(table, capsys):
 
     assert "account not writable, skipped: 1" in capsys.readouterr().out
     assert not [key for key in table.rows if key[0] == PK and key[1].startswith("ROLLUP#")]
+
+
+def test_the_backfill_sets_wrong_open_where_a_version_1_rollup_lacks_it(table, capsys):
+    """Rollups and marker of version 1 hold no wrong answers: the run fills them in (#762)."""
+    _profile(table, STUDENT)
+    _seed_old_answers(table)
+    for row in fake_evidence.rollup_rows(STUDENT, ATTEMPTS, complete=True):
+        row.pop("wrong_open", None)
+        if row["SK"] == practice_repo.ATTEMPT_ROLLUP_STATE_SK:
+            row["rollup_version"] = 1
+        table.seed({**row, "owner_id": STUDENT, "student_id": STUDENT})
+
+    backfill.run(table, apply_writes=False)
+    assert "wrong open differs: 2" in capsys.readouterr().out
+
+    backfill.run(table, apply_writes=True)
+    capsys.readouterr()
+    assert table.rows[(PK, "ROLLUP#L#l2#U#u2")]["wrong_open"] == {"c4"}
+    assert table.rows[(PK, "ROLLUP#L#l2#U#-")]["wrong_open"] == {"c7"}
+    assert table.rows[(PK, practice_repo.ATTEMPT_ROLLUP_STATE_SK)]["rollup_version"] == 2
+
+    backfill.run(table, apply_writes=False)
+    assert "in agreement: 1" in capsys.readouterr().out
+
+
+def test_the_backfill_leaves_an_account_unmarked_when_an_answer_came_in_since(table, capsys, monkeypatch):
+    _profile(table, STUDENT)
+    _seed_old_answers(table)
+    read_account = backfill.read_account
+
+    def read_then_answer(target, student_id):
+        read = read_account(target, student_id)
+        _put(False, "c1", lesson_id="l1", unit_id="u1", created_at="2026-03-01T09:00:00+00:00")
+        return read
+
+    monkeypatch.setattr(backfill, "read_account", read_then_answer)
+    backfill.run(table, apply_writes=True)
+
+    assert "answered since, left unmarked: 1" in capsys.readouterr().out
+    assert (PK, practice_repo.ATTEMPT_ROLLUP_STATE_SK) not in table.rows
+    # The live answer's own move stands.
+    assert table.rows[(PK, "ROLLUP#L#l1#U#u1")]["wrong_open"] == {"c1"}

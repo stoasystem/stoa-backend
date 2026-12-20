@@ -6607,7 +6607,7 @@
  },
  "star_map": {
   "de": {
-   "digest": "26666f910666702623ae55e703a9af4248cc4cb64a092a799bf42729845a9aee",
+   "digest": "115f8cac20d7ddbda7d2f5d7e8e2267576748512238519b7e301906d2fc61a6a",
    "names": [
     ".galaxies[0].name=Mathematik",
     ".galaxies[1].name=Englisch",
@@ -6821,7 +6821,7 @@
    ]
   },
   "en": {
-   "digest": "90ed6a50977e63826adc29b1d77b11f83b0e9004638f4139e06b3b4b3256753f",
+   "digest": "c55312b4507be96c6413443da01652dd60808e17427ccb898d87e28acffd2341",
    "names": [
     ".galaxies[0].name=Mathematics",
     ".galaxies[1].name=English",
@@ -7035,7 +7035,7 @@
    ]
   },
   "fr": {
-   "digest": "98e51f90b2526fc7cbad90172dd034a9495ce5f5638e29e7feed47f657a87a59",
+   "digest": "2f7f5bc5a0d6784b289a5e952eee354e712b896b81d73fc9aaf3f5d7282844df",
    "names": [
     ".galaxies[0].name=Mathématiques",
     ".galaxies[1].name=Anglais",
@@ -7249,7 +7249,7 @@
    ]
   },
   "it": {
-   "digest": "0e94a99917b91311f979af63a1573540b214cf34c8c56a66bbac6f334d8a4a35",
+   "digest": "c6801a734dfd171e489f16cf79bb827617f3526475d78f77cedcd617840b7fcc",
    "names": [
     ".galaxies[0].name=Matematica",
     ".galaxies[1].name=Inglese",
@@ -7465,7 +7465,7 @@
  },
  "stars_around": {
   "de": {
-   "digest": "65de331f38b5627271bfcd7cebcf34c9e4b21b1e649dbda34896f3a3f43eb56f",
+   "digest": "d0b094cc38f7955aa2f269dc7c0eeaf7330ac5c9ee0a616fff3b7a85f62f61d3",
    "names": [
     ".stars[0].chapter.nextLesson.title=Gleichwertige Brüche",
     ".stars[0].name=Brüche verstehen und kürzen",
@@ -7490,7 +7490,7 @@
    ]
   },
   "en": {
-   "digest": "7864c3fd04827d465ee580736eb4b85807a65e1196dc54a17afb840e6e7f6417",
+   "digest": "59b679e51680f5778aed59260a9a6da75f8f1bf2d60a77d33d5ff120f0b5d0a9",
    "names": [
     ".stars[0].chapter.nextLesson.title=Equivalent fractions",
     ".stars[0].name=Understanding and reducing fractions",
@@ -7515,7 +7515,7 @@
    ]
   },
   "fr": {
-   "digest": "2b2ecd01fffc80f84d315d5d3970d0788e741fcad5881ffac17ce58cc8b0d94a",
+   "digest": "c00ad3faf5be8e5f4a320b26ed16a03df8271d6d262469b3bfb0554780072941",
    "names": [
     ".stars[0].chapter.nextLesson.title=Fractions équivalentes",
     ".stars[0].name=Comprendre et simplifier les fractions",
@@ -7540,7 +7540,7 @@
    ]
   },
   "it": {
-   "digest": "68266825b422a7ef98d8b6b28df0fe1d53522067cbb64ff23dd1a2853173e129",
+   "digest": "15c55cbf201b3160aa6bb534a63c2a1624c2ad6c28e767995bf5a6d6bfe824b2",
    "names": [
     ".stars[0].chapter.nextLesson.title=Frazioni equivalenti",
     ".stars[0].name=Capire e semplificare le frazioni",
