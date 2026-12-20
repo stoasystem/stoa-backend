@@ -439,4 +439,16 @@ TEXT: dict[str, dict[str, str]] = {
         "fr": "Ce choix n'existe pas. Choisissez une option dans la liste.",
         "it": "Questa scelta non esiste. Scegli una voce dalla lista.",
     },
+    "error.lighthouse_limit_exceeded": {
+        "de": "Du kannst höchstens {limit} Leuchttürme haben. Entferne zuerst einen.",
+        "en": "You can have at most {limit} lighthouses. Remove one first.",
+        "fr": "Vous pouvez avoir au plus {limit} phares. Retirez-en d'abord un.",
+        "it": "Puoi avere al massimo {limit} fari. Togline prima uno.",
+    },
+    "error.lighthouse_target_unknown": {
+        "de": "Diesen Ort gibt es auf der Sternkarte nicht. Wähle einen anderen Leuchtturm.",
+        "en": "That place is not on the star map. Choose another lighthouse.",
+        "fr": "Ce lieu n'existe pas sur la carte des étoiles. Choisissez un autre phare.",
+        "it": "Questo luogo non è sulla mappa delle stelle. Scegli un altro faro.",
+    },
 }

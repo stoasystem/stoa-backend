@@ -34,6 +34,7 @@ from stoa.services import (
     curriculum_service,
     entitlement_service,
     learning_profile_service,
+    lighthouse_targets,
     locale_service,
     parent_link_service,
     student_evidence,
@@ -94,6 +95,10 @@ class StudentProfileResponse(BaseModel):
     # profile only: no parent, teacher or admin view carries or sets it.
     answerStyle: str
     guardianStatus: str
+    # The far goals the student chose (#755): at most two ids, each a
+    # constellation area or a horizon chapter (`lighthouse_targets`). The
+    # student's own profile only: no parent, teacher or admin view carries it.
+    lighthouses: list[str]
     createdAt: str
     updatedAt: str
     choices: ProfileChoices
@@ -106,6 +111,9 @@ class UpdateStudentProfileRequest(BaseModel):
     name: str | None = None
     # A code from `choices.answerStyle`, or "" for `standard`.
     answerStyle: str | None = None
+    # The whole list of lighthouses, replacing the stored one; [] clears it.
+    # More than two, or an id naming no target, is refused and nothing written.
+    lighthouses: list[str] | None = None
 
 
 def _invalid_stored_student_response(correlation_id: str, field: str) -> NoReturn:
@@ -200,6 +208,7 @@ def _student_profile_response(
         ),
         answerStyle=learning_profile_service.answer_style_code(profile.get("answer_style")),
         guardianStatus=_guardian_status(profile),
+        lighthouses=lighthouse_targets.stored(profile.get("lighthouses")),
         createdAt=_required_profile_text(profile, "created_at", correlation_id),
         updatedAt=updated_at or _required_profile_text(profile, "updated_at", correlation_id),
         choices=ProfileChoices.model_validate(learning_profile_service.profile_choices(locale)),
@@ -398,6 +407,10 @@ async def update_my_profile(
     if body.answerStyle is not None:
         update_expr_parts.append("answer_style = :as")
         expr_values[":as"] = _answer_style_to_store(body.answerStyle)
+
+    if body.lighthouses is not None:
+        update_expr_parts.append("lighthouses = :lh")
+        expr_values[":lh"] = lighthouse_targets.to_store(body.lighthouses)
 
     if body.primarySubjects is not None:
         update_expr_parts.append("primary_subjects = :s")
