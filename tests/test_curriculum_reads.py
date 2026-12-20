@@ -18,7 +18,11 @@ named by one rule (#662): an entry's subject is the canonical id, a finished
 lesson is called by its name, and a subject's `label` is the message catalog's
 `subject.<id>` in the reader's language. The star map and the stars around
 one were recorded again when each star began to say its `schoolYear` (#751):
-nothing else changed.
+nothing else changed. Each star again when it began to carry its gap
+evidence (#762): `wrongAnswers` and `starQuizLost` are new.
+The three star maps were recorded
+again when they began to carry the constellation zones (#753): `zones` and
+`zoneDependencies` are new, every other field is as it was.
 
 To record them again: `STOA_RECORD_CURRICULUM_READS=1 pytest
 tests/test_curriculum_reads.py -k responses_are_the_ones_main_gave`.

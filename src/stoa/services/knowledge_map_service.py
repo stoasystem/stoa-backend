@@ -32,6 +32,7 @@ from typing import Any
 
 from stoa.db.repositories import practice_repo
 from stoa.services import (
+    constellation_zones,
     curriculum_names,
     curriculum_service,
     knowledge_base_catalog,
@@ -451,12 +452,19 @@ def build_map(
             star["recommendation"] = {"source": "system", "reason": reason, "relatedUnitId": related}
 
     focused = [star for star in stars if _subject_of(star, subject_of_nebula) == subject_id]
+    prerequisites = _prerequisite_edges(units)
     return {
         "subjectId": subject_id,
         "galaxies": galaxies,
         "nebulae": nebulae,
         "stars": stars,
-        "prerequisites": _prerequisite_edges(units),
+        "prerequisites": prerequisites,
+        # The learning network's nodes and their order (#753).
+        **constellation_zones.for_map(
+            unit_ids=[star["unitId"] for star in stars],
+            star_years=star_years,
+            edges=prerequisites,
+        ),
         "unacknowledgedLit": list(
             knowledge_mastery_service.unacknowledged_lit(
                 facts, among=[star["unitId"] for star in stars]
