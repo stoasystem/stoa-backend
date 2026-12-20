@@ -414,6 +414,11 @@ class Settings(BaseSettings):
     # the model failed is given back.
     voice_transcription_daily_limit: int = 30
 
+    # How many replies Murmi may write a student per UTC day in the lighthouse
+    # chat (#756), counted apart from Ask. The opening line is not counted, and
+    # a reply the model failed is given back.
+    lighthouse_chat_daily_limit: int = 20
+
     # Image moderation (#138). Rekognition is not offered in Zurich, so every
     # uploaded image -- the image alone -- is shown to DetectModerationLabels in
     # Frankfurt (ADR-010). A label at or above the confidence below, whose own
