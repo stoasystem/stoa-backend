@@ -25,7 +25,8 @@ longer the prompt's English label (so only German, French and Italian changed).
 The star map and the stars around one were recorded again when each star began
 to say its `schoolYear` (#751): the same names, only the digests changed.
 The star map's digests were recorded again when it began to carry the
-constellation zones (#753); its names did not change.
+constellation zones (#753), and again for the horizon chapters (#754); its
+names did not change.
 
 To record it again (on main, before a change to names):
 `STOA_RECORD_CURRICULUM_NAMES=1 pytest tests/test_curriculum_names_unchanged.py`.
