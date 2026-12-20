@@ -229,8 +229,10 @@ def _recommendation(
        on the frontier or not: `grade` (#310).
        Else the first frontier star: `start`.
 
-    The frontier is what is not lit and has every prerequisite lit; apart
-    from rules 1 and 3 by year, only frontier stars are recommended.
+    The frontier is what is not lit and has every prerequisite of its own
+    subject lit; a prerequisite in another subject is drawn and reported
+    unlit, but keeps no star off the frontier (stoa-backend#752). Apart from
+    rules 1 and 3 by year, only frontier stars are recommended.
     """
     position = {star["unitId"]: index for index, star in enumerate(stars)}
     mine = [star for star in stars if subject_of(star) == subject_id]
@@ -244,8 +246,16 @@ def _recommendation(
         )
         return latest, "in_progress", None
 
+    def waits_here(unit_id: str) -> bool:
+        # An unlit prerequisite of another subject (stoa-backend#752) is shown,
+        # never a reason to leave this subject's course order.
+        return unit_id not in by_id or subject_of(by_id[unit_id]) == subject_id
+
     frontier = [
-        star for star in mine if star["state"] != "lit" and not star.get("unlitPrerequisiteIds")
+        star
+        for star in mine
+        if star["state"] != "lit"
+        and not any(waits_here(str(item)) for item in star.get("unlitPrerequisiteIds") or ())
     ]
     if not frontier:
         return None
