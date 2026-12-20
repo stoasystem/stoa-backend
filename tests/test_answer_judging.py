@@ -864,3 +864,179 @@ def test_the_triangle_sign_is_one_sign(submitted: str) -> None:
 def test_the_triangle_sign_still_names_its_triangle() -> None:
     assert not answer_judging.judge("ΔEFD", "△EDF")
     assert not answer_judging.judge("EDF", "△EDF")
+
+
+# Solutions in any order (#767): kb-m-222-q1 and kb-m-h050-q2 as they stand in
+# December 2026, with lists that ran into the 20-entry cap.
+QUADRATIC = {
+    "correct_answer": "2; -1/2",
+    "accepted_answers": ["2; -0.5"],
+    "answers_unordered": True,
+}
+ROOTS = {"correct_answer": "-2; 2", "accepted_answers": ["±2"], "answers_unordered": True}
+
+
+@pytest.mark.parametrize(
+    "submitted",
+    [
+        "2; -1/2",
+        "-1/2; 2",
+        "-1/2, 2",
+        "2, -1/2",
+        "2,-1/2",
+        "-1/2 / 2",
+        "2 / -0.5",
+        "2 oder -1/2",
+        "-1/2 und 2",
+        "2 and -0.5",
+        "-0.5 or 2",
+        "2 et -1/2",
+        "-1/2 ou 2",
+        "2 e -0.5",
+        "-0.5 o 2",
+        "x=-1/2; x=2",
+        "x = 2 oder x = -1/2",
+        "x1=-1/2; x2=2",
+        "x_1 = -0,5, x_2 = 2",
+        "-0,5; 2",
+        "-,5 ; 2",
+        "zwei; -1/2",
+        "-1 / 2; 2",
+        "−1/2 ; 2.",
+    ],
+)
+def test_solutions_count_in_any_order_and_with_any_separator(submitted: str) -> None:
+    for locale in ("de", "en", "fr", "it"):
+        assert answer_judging.judge_challenge(submitted, QUADRATIC, locale=locale), (
+            submitted,
+            locale,
+        )
+
+
+@pytest.mark.parametrize(
+    "submitted",
+    [
+        "2",
+        "-1/2",
+        "2; 2",
+        "-1/2; -1/2",
+        "2; -1/2; 2",
+        "2; -1/2; 3",
+        "2; 1/2",
+        "-2; 1/2",
+        "2; -1/2 / 2",
+        "2 und",
+        "2 -1/2",
+        "2; -1/4",
+        "1/2 2",
+    ],
+)
+def test_a_missing_extra_twice_given_or_other_solution_stays_wrong(submitted: str) -> None:
+    for locale in ("de", "en", "fr", "it"):
+        assert not answer_judging.judge_challenge(submitted, QUADRATIC, locale=locale), (
+            submitted,
+            locale,
+        )
+
+
+@pytest.mark.parametrize(
+    "submitted", ["2; -2", "2 oder -2", "x=2, x=-2", "±2", "x=±2", "+-2", "2,-2", "-2 / 2"]
+)
+def test_plus_minus_is_both_solutions(submitted: str) -> None:
+    assert answer_judging.judge_challenge(submitted, ROOTS, locale="de"), submitted
+
+
+@pytest.mark.parametrize("submitted", ["2", "-2", "2; 2", "±2; 2", "2; -2; -2", "±3"])
+def test_plus_minus_counts_each_solution_once(submitted: str) -> None:
+    assert not answer_judging.judge_challenge(submitted, ROOTS, locale="de"), submitted
+
+
+def test_a_decimal_comma_is_never_a_separator() -> None:
+    challenge = {"correct_answer": "1.5; -3", "answers_unordered": True}
+    for locale in ("de", "fr", "it"):
+        assert answer_judging.judge_challenge("-3; 1,5", challenge, locale=locale)
+        assert answer_judging.judge_challenge("-3 und 1,5", challenge, locale=locale)
+        assert answer_judging.judge_challenge("-3, 1,5", challenge, locale=locale)
+    # `1,5` is one number, so it is not the two solutions 1 and 5.
+    split = {"correct_answer": "1; 5", "answers_unordered": True}
+    for locale in ("de", "en", "fr", "it"):
+        assert not answer_judging.judge_challenge("1,5", split, locale=locale)
+        assert not answer_judging.judge_challenge("5,1", split, locale=locale)
+    # -2,2 is the decimal -2.2, not the roots -2 and 2.
+    assert not answer_judging.judge_challenge("-2,2", ROOTS, locale="de")
+
+
+def test_english_still_reads_a_comma_both_ways() -> None:
+    # stoa-backend#422: in English `5,094` is still also the decimal 5.094, and
+    # comma-grouped thousands still count.
+    decimal = {"correct_answer": "5.094; 2", "answers_unordered": True}
+    assert answer_judging.judge_challenge("2; 5,094", decimal, locale="en")
+    thousands = {"correct_answer": "5094; 2", "answers_unordered": True}
+    assert answer_judging.judge_challenge("2; 5,094", thousands, locale="en")
+    assert answer_judging.judge_challenge("2 and 5,094", thousands, locale="en")
+    assert not answer_judging.judge_challenge("2; 5,094", thousands, locale="de")
+
+
+def test_a_fraction_bar_is_still_a_fraction_bar() -> None:
+    challenge = {"correct_answer": "1/2; 3", "answers_unordered": True}
+    for submitted in ("3; 1/2", "1 / 2; 3", "3 und 1 / 2", "3 / 1/2"):
+        assert answer_judging.judge_challenge(submitted, challenge), submitted
+    for submitted in ("2/1; 3", "1; 2; 3", "1 / 2 / 3"):
+        assert not answer_judging.judge_challenge(submitted, challenge), submitted
+
+
+@pytest.mark.parametrize(
+    "submitted",
+    ["-1/2; 2", "2 oder -1/2", "x=-1/2, x=2", "-2; 2" , "2 und -2", "±2"],
+)
+def test_without_the_flag_the_order_still_counts(submitted: str) -> None:
+    for challenge in (
+        {"correct_answer": "2; -1/2"},
+        {"correct_answer": "-2; 2"},
+        {"correct_answer": "2; -1/2", "answers_unordered": "true"},
+        {"correct_answer": "2; -2", "answers_unordered": 1},
+    ):
+        if submitted in (challenge["correct_answer"],):
+            continue
+        assert not answer_judging.judge_challenge(submitted, challenge, locale="de"), (
+            submitted,
+            challenge,
+        )
+
+
+def test_with_the_flag_everything_that_counted_still_counts() -> None:
+    challenge = {"correct_answer": "-2, 2", "answers_unordered": True}
+    # Against a comma key `-2,2` was the list before (#422) and still is.
+    assert answer_judging.judge_challenge("-2,2", challenge, locale="de")
+    assert answer_judging.judge_challenge("x=-2; x=2", {**ROOTS, "accepted_answers": []})
+
+
+def test_a_key_of_one_solution_takes_nothing_new() -> None:
+    challenge = {"correct_answer": "4", "answers_unordered": True}
+    for submitted in ("4; 4", "4 und 4", "x=4", "vier"):
+        assert answer_judging.judge_challenge(submitted, challenge) is (
+            answer_judging.judge(submitted, "4")
+        ), submitted
+
+
+def test_the_flag_changes_no_verdict_of_a_single_answer_key() -> None:
+    # Every pair of this module's other parametrized cases keeps its verdict
+    # when the flag is set on a key that is no list.
+    cases = [
+        ("31,4", "31.4"), ("4 11/12", "4 11/12"), ("1'200", "1200"), ("2/3", "4/6"),
+        ("x - 8 = 17", "x-8=17"), ("50 Grad", "50"), ("zwölf", "12"), ("3 a b", "3ab"),
+    ]
+    for submitted, key in cases:
+        for locale in ("de", "en", "fr", "it"):
+            plain = answer_judging.judge_challenge(submitted, {"correct_answer": key}, locale=locale)
+            flagged = answer_judging.judge_challenge(
+                submitted, {"correct_answer": key, "answers_unordered": True}, locale=locale
+            )
+            assert plain is flagged, (submitted, key, locale)
+
+
+def test_a_long_answer_is_not_taken_apart() -> None:
+    key = "; ".join(str(n) for n in range(1, 15))
+    challenge = {"correct_answer": key, "answers_unordered": True}
+    assert answer_judging.judge_challenge(key, challenge)
+    assert not answer_judging.judge_challenge("; ".join(reversed(key.split("; "))), challenge)

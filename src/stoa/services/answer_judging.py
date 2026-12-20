@@ -68,7 +68,24 @@ only how it is typed: `tan A = 3/4` is `tanA=3/4`, `S5=11` is `S_5=11`, both
 ways. The value is compared as before. A key of bare values (`-11`, `20; 30`)
 also takes them each named by a variable, a letter with an optional index
 (`x=-11`, `x=20; y=30`, `x1=3; x2=-1/2`); which letter is not checked. A list of
-solutions still has to come in the key's order and number form.
+solutions still has to come in the key's order and number form, unless the
+exercise says its solutions come in any order (below).
+
+An exercise whose key is a list of solutions (both roots of a quadratic
+equation) may say so with `answers_unordered`. Then an answer that lists the
+same solutions as the key, or as one of its `accepted_answers`, counts in any
+order and with any of the separators `;`, `,`, `/` and the words `und`, `and`,
+`et`, `e`, `oder`, `or`, `ou`, `o`: `2 oder -1/2`, `x=-1/2, x=2` and `-0.5 / 2`
+all count for the key `2; -1/2` with `2; -0.5` listed. Each solution may be named
+by a variable (`x=`, `x1=`, `x_2=`; which letter is not checked), each is judged
+on its own as any answer is (`zwei` is `2`), and `±2` is the two solutions `2` and
+`-2`. Every solution has to be there exactly once: one left out, one too many or
+one written twice (`2; 2` for `2; -2`) is wrong. A comma right before a digit is
+still a decimal comma, never a separator (`1,5; 3` is two solutions, `-2,2` and
+`-,5` one), and in English it may still group thousands; a `/` parts solutions only with a
+space next to it, and an answer is also read with every `/` a fraction bar, so
+`1 / 2; 3` counts for `1/2; 3`. Without the flag nothing of this applies, and with
+it everything that counted before still counts (stoa-backend#767).
 
 Against a key that separates values with commas (`(4, 3)`, `-1, 2, 12`) a comma
 between two digits of the answer separates values too: `(4,3)` is that point
@@ -384,6 +401,89 @@ def accepted_answers(challenge: Mapping[str, Any]) -> list[str]:
     return [item for item in raw if isinstance(item, str) and item.strip()]
 
 
+#: The exercise field saying its key is a list of solutions that may come in any
+#: order (see the module docstring).
+UNORDERED_FIELD = "answers_unordered"
+
+
+def answers_unordered(challenge: Mapping[str, Any]) -> bool:
+    """Whether a challenge row's solutions may come in any order; only `True` says so."""
+    return challenge.get(UNORDERED_FIELD) is True
+
+
+# What parts the solutions of a list: `;`, a comma that is not a decimal comma
+# (not right before a digit), a word, and - only in the first reading - a `/` with a
+# space next to it.
+_SOLUTION_SEPARATOR = re.compile(
+    r"\s*(?:[;；]|[,，](?!\d))\s*"
+    r"|\s+(?:und|and|et|e|oder|or|ou|o)\s+",
+    re.IGNORECASE,
+)
+_SOLUTION_SLASH = re.compile(r"\s+/\s*|\s*/\s+")
+# One solution named by a variable: `x=2`, `x1 = 2`, `x_2=-1/2`.
+_SOLUTION_NAME = re.compile(r"[^\W\d_](?:_?\d+)?\s*=\s*(.+)", re.DOTALL)
+_PLUS_MINUS = re.compile(r"(?:±|\+-|\+/-)\s*(.+)", re.DOTALL)
+#: More solutions than any exercise lists; a longer answer is not taken apart.
+_MAX_SOLUTIONS = 12
+
+
+def _solutions(text: str, *, slash: bool) -> list[str]:
+    """The solutions a list names, each without its variable, `±a` as `a` and `-a`."""
+    parts = _SOLUTION_SEPARATOR.split(text.strip())
+    if slash:
+        parts = [piece for part in parts for piece in _SOLUTION_SLASH.split(part)]
+    solutions: list[str] = []
+    for part in parts:
+        part = part.strip()
+        named = _SOLUTION_NAME.fullmatch(part)
+        if named:
+            part = named.group(1).strip()
+        both = _PLUS_MINUS.fullmatch(part)
+        if both:
+            solutions.extend([both.group(1).strip(), f"-{both.group(1).strip()}"])
+        elif part:
+            solutions.append(part)
+    return solutions
+
+
+def _same_solutions(given: list[str], wanted: list[str]) -> bool:
+    """Whether every given solution pairs off with one wanted solution, each once."""
+    if len(given) != len(wanted) or len(wanted) < 2:
+        return False
+    paired: dict[int, int] = {}
+
+    def pair(index: int, seen: set[int]) -> bool:
+        for slot, solution in enumerate(wanted):
+            if slot in seen or not judge(given[index], solution):
+                continue
+            seen.add(slot)
+            if slot not in paired or pair(paired[slot], seen):
+                paired[slot] = index
+                return True
+        return False
+
+    return all(pair(index, set()) for index in range(len(given)))
+
+
+def judge_unordered(submitted: Any, keys: Iterable[Any]) -> bool:
+    """Whether a submission names the same solutions as one of the keys, in any
+    order and with any separator (see the module docstring)."""
+    if not isinstance(submitted, str):
+        return False
+    texts = [key for key in keys if isinstance(key, str)]
+    for slash in (True, False):
+        given = _solutions(submitted, slash=slash)
+        if len(given) > _MAX_SOLUTIONS:
+            continue
+        for key in texts:
+            if any(
+                _same_solutions(given, _solutions(key, slash=key_slash))
+                for key_slash in (True, False)
+            ):
+                return True
+    return False
+
+
 # 1,200 / 12,500.5 / -4,000: thousands grouped with commas, every group after the
 # first exactly three digits, not touching another digit, comma or point.
 _COMMA_THOUSANDS = re.compile(r"(?<![\d.,])\d{1,3}(?:,\d{3})+(?:\.\d+)?(?![\d,.])")
@@ -406,9 +506,16 @@ def judge_challenge(
     """
     key = challenge.get("correct_answer", challenge.get("answer_key", ""))
     alternatives = accepted_answers(challenge)
-    if judge(submitted, key, alternatives):
+    unordered = answers_unordered(challenge)
+
+    def right(answer: Any) -> bool:
+        return judge(answer, key, alternatives) or (
+            unordered and judge_unordered(answer, (key, *alternatives))
+        )
+
+    if right(submitted):
         return True
     if locale == "en":
         english = _without_comma_thousands(submitted)
-        return english != submitted and judge(english, key, alternatives)
+        return english != submitted and right(english)
     return False

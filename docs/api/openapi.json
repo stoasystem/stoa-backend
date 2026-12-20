@@ -3078,6 +3078,11 @@
             ],
             "title": "Answerkey"
           },
+          "answersUnordered": {
+            "default": false,
+            "title": "Answersunordered",
+            "type": "boolean"
+          },
           "checks": {
             "items": {
               "additionalProperties": true,
