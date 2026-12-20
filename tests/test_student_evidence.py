@@ -21,6 +21,7 @@ from actor_helpers import install_actor_overrides
 from fakes import student_evidence as fake_evidence
 from fakes.dynamodb import FakeTable
 from stoa.db import table as db_table
+from stoa.db.repositories import practice_repo
 from stoa.routers import practice
 from stoa.security import declared_authorization
 from stoa.services import (
@@ -199,7 +200,7 @@ def test_rollups_that_agree_with_every_answer_get_their_marker(monkeypatch) -> N
     assert client.get("/practice/knowledge-map").status_code == 200
     marker = _marker(table)
     assert marker is not None
-    assert marker["rollup_version"] == 1
+    assert marker["rollup_version"] == practice_repo.ATTEMPT_ROLLUP_VERSION
     assert marker["owner_id"] == STUDENT
 
     table.requests.clear()

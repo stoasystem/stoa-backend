@@ -291,8 +291,15 @@ def build_map(
     star_quiz_retry_at: Mapping[str, str] | None = None,
     last_evidence_by_unit: Mapping[str, str] | None = None,
     student_grade: str | None = None,
+    wrong_answers_by_unit: Mapping[str, int] | None = None,
+    star_quiz_lost: frozenset[str] | None = None,
 ) -> dict[str, Any]:
     """One sky from facts already read. Pure; no I/O.
+
+    ``wrong_answers_by_unit`` is how many of each star's exercises were last
+    answered wrong; ``star_quiz_lost`` the stars whose quiz was ever lost. A
+    star carries them as `wrongAnswers` and `starQuizLost` (#762): the second
+    only while the star is not lit.
 
     ``last_evidence_by_unit`` is when the student last did something in each
     knowledge point (an answer, a finished lesson); the recommendation reads it.
@@ -301,6 +308,8 @@ def build_map(
     """
     facts = lit_facts or {}
     retry_at = star_quiz_retry_at or {}
+    wrong = wrong_answers_by_unit or {}
+    lost = star_quiz_lost or frozenset()
     subjects = [item for item in catalog.get("subjects") or () if isinstance(item, Mapping)]
     topics = [item for item in catalog.get("topics") or () if isinstance(item, Mapping)]
     units = [item for item in catalog.get("units") or () if isinstance(item, Mapping)]
@@ -372,6 +381,10 @@ def build_map(
                 "unlitPrerequisiteIds": list(judged.unlit_prerequisite_ids),
                 # When a lost star quiz can be taken again; None when it can now (#165).
                 "starQuizRetryAt": retry_at.get(unit_id),
+                # Evidence of a gap, for the learning network's root fold (#762).
+                "wrongAnswers": int(wrong.get(unit_id, 0)),
+                "starQuizLost": unit_id in lost
+                and judged.state is not knowledge_mastery_service.LearningState.LIT,
                 "litAt": fact.lit_at if fact else None,
                 "litAtSource": fact.source.value if fact else None,
                 "progress": round(judged.progress, 4),
@@ -487,6 +500,15 @@ def _last_evidence_by_unit(evidence: StudentEvidence) -> dict[str, str]:
         return {}
 
 
+def _wrong_answers(evidence: StudentEvidence) -> dict[str, int]:
+    """Open wrong answers per star, or none counted if they cannot be read."""
+    try:
+        return evidence.wrong_answers_by_unit
+    except Exception:  # noqa: BLE001
+        logger.warning("Wrong answers unavailable for the star map", exc_info=True)
+        return {}
+
+
 def _lit_facts(
     evidence: StudentEvidence, states: Mapping[str, knowledge_mastery_service.UnitMastery]
 ) -> dict[str, knowledge_mastery_service.LitFact]:
@@ -596,6 +618,8 @@ def knowledge_map(
         | frozenset(curriculum_service.subject_key(item) for item in chosen_subject_ids),
         lit_facts=_lit_facts(evidence, states),
         star_quiz_retry_at=evidence.star_quiz_retry_at,
+        star_quiz_lost=evidence.star_quiz_lost,
+        wrong_answers_by_unit=_wrong_answers(evidence),
         last_evidence_by_unit=_last_evidence_by_unit(evidence),
         student_grade=student_grade,
         skill_states=(
@@ -669,6 +693,8 @@ def neighbourhood(
         skill_states=knowledge_mastery_service.skill_states(evidence),
         locale=evidence.content.locale,
         star_quiz_retry_at=evidence.star_quiz_retry_at,
+        star_quiz_lost=evidence.star_quiz_lost,
+        wrong_answers_by_unit=_wrong_answers(evidence),
     )
     done = evidence.completed_lesson_ids
     stars = []

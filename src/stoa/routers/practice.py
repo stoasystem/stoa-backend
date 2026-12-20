@@ -399,6 +399,13 @@ async def get_knowledge_map(
     whose quiz was lost can be taken again - None when it can now (#165).
     A star's `schoolYear` is the HarmoS year it belongs to: that of its
     earliest practice set, else its topic's, else None (#751).
+    Two facts are evidence of a gap, in both views and in `/knowledge-map/stars`
+    (#762). `wrongAnswers` is how many of the star's exercises were answered
+    wrong and not answered right since - their last judged answer was wrong -
+    counted over every answer, not a page of them; self-reported answers and
+    quiz answers are not counted, and a lit star keeps its count. `starQuizLost`
+    is true when the star's quiz was lost at any time and the star is not lit
+    now: it outlasts the cooldown, and lighting the star ends it.
     A recommended star's `recommendation` is `{source, reason, relatedUnitId}`:
     `reason` is `in_progress`, `after_lit` (then `relatedUnitId` is the star
     whose lighting it follows), `grade` (nothing begun yet: the first star of
