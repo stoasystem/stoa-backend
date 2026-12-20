@@ -99,6 +99,8 @@ EXERCISE_FIELD_ALIASES = {
     "correctAnswer": "answer_key",
     "accepted_answers": "accepted_answers",
     "acceptedAnswers": "accepted_answers",
+    "answers_unordered": "answers_unordered",
+    "answersUnordered": "answers_unordered",
     "correct_options": "correct_options",
     "correctOptions": "correct_options",
     "grid": "grid",
@@ -634,6 +636,12 @@ def _exercise_payloads(public_id: str, exercises: list[dict[str, Any]]) -> list[
             item["accepted_answers"] = accepted
         else:
             item.pop("accepted_answers", None)
+        # A key whose solutions may come in any order (`answer_judging`); only
+        # `true` says so, and a row that does not say so carries no field.
+        if item.get(answer_judging.UNORDERED_FIELD) is True:
+            item[answer_judging.UNORDERED_FIELD] = True
+        else:
+            item.pop(answer_judging.UNORDERED_FIELD, None)
         options = _options(exercise.get("options", exercise.get("choices")))
         if options:
             item["options"] = options

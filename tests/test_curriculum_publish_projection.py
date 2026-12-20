@@ -170,6 +170,25 @@ def test_accepted_answers_reach_the_runtime_row_and_count(table: FakeTable) -> N
     assert "4 11/12" not in str(preview)
 
 
+def test_solutions_in_any_order_reach_the_runtime_row_and_count(table: FakeTable) -> None:
+    _publish(
+        _payload(
+            _exercise(1, answer="2; -1/2", answersUnordered=True),
+            _exercise(2, answer="2; -1/2", answersUnordered=False),
+            _exercise(3, answer="2; -1/2"),
+        )
+    )
+
+    unordered = practice_repo.get_challenge(f"{LESSON_ID}-q01")
+    assert unordered is not None and unordered["answers_unordered"] is True
+    assert answer_judging.judge_challenge("-1/2 oder 2", unordered)
+    assert "answers_unordered" not in str(practice_projection_service.build_challenge_preview(unordered))
+    for number in (2, 3):
+        ordered = practice_repo.get_challenge(f"{LESSON_ID}-q0{number}")
+        assert ordered is not None and "answers_unordered" not in ordered
+        assert not answer_judging.judge_challenge("-1/2 oder 2", ordered)
+
+
 def test_free_text_hints_never_reach_the_runtime_row(table: FakeTable) -> None:
     _publish(_payload(_exercise(1, hint="Zähler addieren", hints=["Nenner bleibt"])))
 
