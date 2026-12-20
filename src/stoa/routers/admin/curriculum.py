@@ -96,7 +96,7 @@ class CurriculumExerciseDraftRequest(BaseModel):
         max_length=answer_judging.MAX_ACCEPTED_ANSWERS,
     )
     # The key is a list of solutions that may come in any order and with any
-    # separator (`answer_judging`, #767).
+    # separator (`answer_judging`, #766).
     answers_unordered: bool = Field(default=False, alias="answersUnordered")
     explanation: str | None = Field(default=None, max_length=2000)
     options: list[_ExerciseOption] = Field(default_factory=list, max_length=multi_select.MAX_OPTIONS)

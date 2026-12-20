@@ -866,7 +866,7 @@ def test_the_triangle_sign_still_names_its_triangle() -> None:
     assert not answer_judging.judge("EDF", "△EDF")
 
 
-# Solutions in any order (#767): kb-m-222-q1 and kb-m-h050-q2 as they stand in
+# Solutions in any order (#766): kb-m-222-q1 and kb-m-h050-q2 as they stand in
 # December 2026, with lists that ran into the 20-entry cap.
 QUADRATIC = {
     "correct_answer": "2; -1/2",

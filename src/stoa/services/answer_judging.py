@@ -85,7 +85,7 @@ still a decimal comma, never a separator (`1,5; 3` is two solutions, `-2,2` and
 `-,5` one), and in English it may still group thousands; a `/` parts solutions only with a
 space next to it, and an answer is also read with every `/` a fraction bar, so
 `1 / 2; 3` counts for `1/2; 3`. Without the flag nothing of this applies, and with
-it everything that counted before still counts (stoa-backend#767).
+it everything that counted before still counts (stoa-backend#766).
 
 Against a key that separates values with commas (`(4, 3)`, `-1, 2, 12`) a comma
 between two digits of the answer separates values too: `(4,3)` is that point
