@@ -412,6 +412,14 @@ async def get_knowledge_map(
     the year group on the student's profile, #310) or `start`; only subjects
     the student takes carry one (#164) - those with progress, and those ticked
     on the profile (#321).
+
+    `zones` are the constellation zones of the learning network (#753), every
+    one in map order whatever is published: `{zoneId, subjectId, names (de, en,
+    fr, it), unitIds, years}`. `unitIds` are the zone's stars on this map in the
+    order they are learnt; `years` is `{from, to}`, the HarmoS years of its
+    earliest and latest star (a star is the year of its earliest practice set),
+    or None when none says. `zoneDependencies` are `{from, to}` zone pairs: some
+    star in `from` is a prerequisite of some star in `to`.
     """
     profile = authorized_student.value or {}
     if not isinstance(profile, Mapping):
