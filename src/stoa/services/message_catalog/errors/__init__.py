@@ -15,6 +15,7 @@ from stoa.services.message_catalog.errors import (
     classroom,
     curriculum,
     help_request,
+    lighthouse_chat,
     moderation,
     notification,
     parent_link,
@@ -47,6 +48,7 @@ _DOMAINS = (
     report_recovery,
     classroom,
     voice_question,
+    lighthouse_chat,
     server,
 )
 
