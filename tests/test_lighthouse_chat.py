@@ -151,13 +151,13 @@ def test_the_opening_line_is_written_without_the_model_or_a_count(table, candida
 def test_the_opening_line_names_the_lighthouses_the_profile_holds(table, monkeypatch) -> None:
     """Read through the #755 seam: `lighthouses` on the profile, when it is there."""
     monkeypatch.setattr(
-        user_repo, "get_user", lambda _user_id, **_kw: {**PROFILE, "lighthouses": ["math-counting"]}
+        user_repo, "get_user", lambda _user_id, **_kw: {**PROFILE, "lighthouses": ["math-probability"]}
     )
     _model()
 
     body = _post([]).json()
 
-    assert "Zählen und Kombinatorik" in body["reply"]
+    assert "Wahrscheinlichkeit und Verteilungen" in body["reply"]
     assert body["source"] == "opening"
 
 
@@ -398,20 +398,20 @@ def _catalog(years: dict[str, str]) -> dict[str, Any]:
     }
 
 
-INTEGERS = "zahlen-zahlenraum-bis-20"          # math-integers
-COUNTING = "daten-zaehlprinzipien-und-variationen"  # math-counting
-COUNTING_2 = "daten-kombinationen-und-binomischer-lehrsatz"
-FRACTIONS = "brueche-u1"                         # math-fractions
+INTEGERS = "zahlen-zahlenraum-bis-20"          # math-counting-to-1000
+PROBABILITY = "daten-kombinationen-und-binomischer-lehrsatz"  # math-probability
+PROBABILITY_2 = "daten-zufallsvariablen-und-verteilungen"
+FRACTIONS = "brueche-u1"                         # math-fractions-decimals
 
 
 def test_candidates_are_far_unlit_zones_that_are_not_lighthouses_yet() -> None:
     catalog = _catalog({
         INTEGERS: "grade_1_primary",       # HarmoS 3: below the student
-        COUNTING: "grade_7_secondary",     # HarmoS 9: 9 > 5 + 2, far
-        COUNTING_2: "grade_9_secondary",
+        PROBABILITY: "grade_7_secondary",     # HarmoS 9: 9 > 5 + 2, far
+        PROBABILITY_2: "grade_9_secondary",
         FRACTIONS: "grade_5_primary",      # HarmoS 7: 7 = 5 + 2, still in view
     })
-    states = {unit_id: _unit(unit_id) for unit_id in (INTEGERS, COUNTING, COUNTING_2, FRACTIONS)}
+    states = {unit_id: _unit(unit_id) for unit_id in (INTEGERS, PROBABILITY, PROBABILITY_2, FRACTIONS)}
 
     found = star_map_candidates.lighthouses_from(
         catalog, states, student_year=5, lighthouses=[], locale="en"
@@ -419,37 +419,37 @@ def test_candidates_are_far_unlit_zones_that_are_not_lighthouses_yet() -> None:
 
     assert found == [
         {
-            "ref": "l1", "kind": "zone", "id": "math-counting", "subjectId": "math",
-            "name": "Counting and combinatorics", "years": {"from": 9, "to": 11},
+            "ref": "l1", "kind": "zone", "id": "math-probability", "subjectId": "math",
+            "name": "Probability and distributions", "years": {"from": 9, "to": 11},
         }
     ]
     assert star_map_candidates.lighthouses_from(
-        catalog, states, student_year=5, lighthouses=["math-counting"], locale="en"
+        catalog, states, student_year=5, lighthouses=["math-probability"], locale="en"
     ) == []
 
 
 def test_a_fully_lit_far_zone_is_no_candidate() -> None:
-    catalog = _catalog({COUNTING: "grade_7_secondary", COUNTING_2: "grade_9_secondary"})
+    catalog = _catalog({PROBABILITY: "grade_7_secondary", PROBABILITY_2: "grade_9_secondary"})
     lit = mastery.LearningState.LIT
 
-    partly = {COUNTING: _unit(COUNTING, lit), COUNTING_2: _unit(COUNTING_2)}
-    wholly = {COUNTING: _unit(COUNTING, lit), COUNTING_2: _unit(COUNTING_2, lit)}
+    partly = {PROBABILITY: _unit(PROBABILITY, lit), PROBABILITY_2: _unit(PROBABILITY_2)}
+    wholly = {PROBABILITY: _unit(PROBABILITY, lit), PROBABILITY_2: _unit(PROBABILITY_2, lit)}
 
     assert [c["id"] for c in star_map_candidates.lighthouses_from(
-        catalog, partly, student_year=5, lighthouses=[], locale="de")] == ["math-counting"]
+        catalog, partly, student_year=5, lighthouses=[], locale="de")] == ["math-probability"]
     assert star_map_candidates.lighthouses_from(
         catalog, wholly, student_year=5, lighthouses=[], locale="de") == []
 
 
 def test_without_a_school_year_every_unlit_zone_is_a_candidate() -> None:
-    catalog = _catalog({INTEGERS: "grade_1_primary", COUNTING: "grade_7_secondary"})
-    states = {unit_id: _unit(unit_id) for unit_id in (INTEGERS, COUNTING)}
+    catalog = _catalog({INTEGERS: "grade_1_primary", PROBABILITY: "grade_7_secondary"})
+    states = {unit_id: _unit(unit_id) for unit_id in (INTEGERS, PROBABILITY)}
 
     found = star_map_candidates.lighthouses_from(
         catalog, states, student_year=None, lighthouses=[], locale="de"
     )
 
-    assert [c["id"] for c in found] == ["math-integers", "math-counting"]
+    assert [c["id"] for c in found] == ["math-counting-to-1000", "math-probability"]
     assert [c["ref"] for c in found] == ["l1", "l2"]
 
 
