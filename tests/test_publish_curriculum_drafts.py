@@ -80,7 +80,7 @@ def _lesson(public_id: str, *, prompt: str = "Berechne 1/4 + 3/4.", **exercise: 
         "objective": "Gleichnamige Brüche addieren.",
         "subjectId": "math",
         "topicId": "brueche",
-        "unitId": "brueche-u2",
+        "unitId": "brueche-brueche-kuerzen-addieren-und-subtrahieren",
         "gradeLevel": "grade_6_primary",
         "language": "de",
         "difficulty": "practice",

@@ -319,10 +319,10 @@ def _published_table(monkeypatch: pytest.MonkeyPatch) -> Any:
 
 def _practice_set_ids() -> list[str]:
     response = _client("student").get(
-        "/practice/knowledge-map/stars", params={"subjectId": "math", "around": "brueche-u2"}
+        "/practice/knowledge-map/stars", params={"subjectId": "math", "around": "brueche-brueche-kuerzen-addieren-und-subtrahieren"}
     )
     assert response.status_code == 200, response.text
-    focus = next(star for star in response.json()["stars"] if star["unitId"] == "brueche-u2")
+    focus = next(star for star in response.json()["stars"] if star["unitId"] == "brueche-brueche-kuerzen-addieren-und-subtrahieren")
     return [item["lessonId"] for item in focus["practiceSets"]]
 
 
@@ -376,11 +376,18 @@ def test_the_skeleton_reads_every_stars_gap_evidence_in_the_same_queries(
     already reads, so the count does not grow with the stars that carry them.
     """
     table, _lesson = _table(monkeypatch, SMALL)
+    retired = {
+        row["unit_id"]
+        for row in table.rows.values()
+        if str(row.get("SK", "")).startswith("UNIT#") and row.get("rollout_state") == "archived"
+    }
     lessons = sorted(
         (
             row
             for row in table.rows.values()
-            if str(row.get("SK", "")).startswith("LESSON#") and row.get("unit_id")
+            if str(row.get("SK", "")).startswith("LESSON#")
+            and row.get("unit_id")
+            and row["unit_id"] not in retired
         ),
         key=lambda row: str(row["lesson_id"]),
     )

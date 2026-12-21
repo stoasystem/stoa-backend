@@ -16,8 +16,7 @@
         "zahlen-stellenwerte-und-zahlensysteme",
         "zahlen-addition-und-subtraktion-bis-20",
         "zahlen-plus-und-minus-bis-100",
-        "zahlen-plus-und-minus-bis-1000",
-        "zahlen-u2"
+        "zahlen-plus-und-minus-bis-1000"
       ]
     },
     {
@@ -33,8 +32,7 @@
         "zahlen-einmaleins-und-teilen",
         "zahlen-rechengesetze-und-rechenreihenfolge",
         "zahlen-mehrstellig-multiplizieren-und-dividieren",
-        "gleichungen-ersetzen-und-groessenbeziehungen",
-        "zahlen-u1"
+        "gleichungen-ersetzen-und-groessenbeziehungen"
       ]
     },
     {
@@ -49,9 +47,7 @@
       "units": [
         "zahlen-muster-und-knobelaufgaben",
         "daten-zaehlprinzipien-und-variationen",
-        "zahlen-mengenoperationen-und-logik",
-        "daten-u2",
-        "zahlen-u4"
+        "zahlen-mengenoperationen-und-logik"
       ]
     },
     {
@@ -66,10 +62,7 @@
       "units": [
         "groessen-gewicht-hohlmasse-und-geld",
         "groessen-laengen-und-flaechen",
-        "groessen-zeit-uhrzeit-und-zeitdauer",
-        "groessen-u1",
-        "groessen-u2",
-        "groessen-u3"
+        "groessen-zeit-uhrzeit-und-zeitdauer"
       ]
     },
     {
@@ -86,9 +79,7 @@
         "zahlen-rechnen-mit-dezimalzahlen",
         "zahlen-dezimalstellen-runden-und-ueberschlagen",
         "zahlen-teilbarkeit-primzahlen-ggt-kgv",
-        "brueche-brueche-kuerzen-addieren-und-subtrahieren",
-        "brueche-u1",
-        "zahlen-u3"
+        "brueche-brueche-kuerzen-addieren-und-subtrahieren"
       ]
     },
     {
@@ -102,10 +93,7 @@
       },
       "units": [
         "brueche-brueche-multiplizieren-und-dividieren",
-        "brueche-u2",
         "prozentrechnung-prozente-und-prozentrechnung",
-        "prozentrechnung-u1",
-        "prozentrechnung-u2",
         "prozentrechnung-verhaeltnisse-und-proportionalitaet"
       ]
     },
@@ -122,8 +110,6 @@
         "gleichungen-terme-aufstellen-und-berechnen",
         "gleichungen-lineare-gleichungen-loesen",
         "gleichungen-sachaufgaben-mit-gleichungen",
-        "gleichungen-u1",
-        "gleichungen-u2",
         "gleichungen-lineare-gleichungssysteme",
         "gleichungen-ungleichungen-und-ihre-eigenschaften",
         "gleichungen-lineare-ungleichungen-loesen-und-anwenden"
@@ -257,9 +243,7 @@
         "geometrie-verschiebung-und-drehung",
         "geometrie-winkel-messen-und-berechnen",
         "geometrie-achsen-und-punktsymmetrie",
-        "geometrie-dreiecke-und-winkelsummen",
-        "geometrie-u1",
-        "geometrie-u3"
+        "geometrie-dreiecke-und-winkelsummen"
       ]
     },
     {
@@ -273,9 +257,7 @@
       },
       "units": [
         "geometrie-volumen-und-oberflaeche-von-koerpern",
-        "geometrie-koerper-darstellen-projektionen-schraegbilder",
-        "geometrie-u2",
-        "geometrie-u4"
+        "geometrie-koerper-darstellen-projektionen-schraegbilder"
       ]
     },
     {
@@ -357,8 +339,7 @@
         "daten-daten-ordnen-und-darstellen",
         "daten-mittelwert-median-und-modalwert",
         "daten-diagramme-und-histogramme-lesen",
-        "daten-zufall-und-wahrscheinlichkeit-einschaetzen",
-        "daten-u1"
+        "daten-zufall-und-wahrscheinlichkeit-einschaetzen"
       ]
     },
     {

@@ -127,7 +127,7 @@ def fixture_lesson(monkeypatch: pytest.MonkeyPatch) -> Iterator[dict[str, Any]]:
             "lesson_id": "brueche-l1",
             "subject_id": "mathematics",
             "topic_id": "brueche",
-            "unit_id": "brueche-u1",
+            "unit_id": "brueche-brueche-kuerzen-addieren-und-subtrahieren",
             "title": "Brüche kürzen (damals)",
             "status": "completed",
             "completed_at": "2026-11-20T10:00:00+00:00",

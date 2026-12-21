@@ -26,12 +26,12 @@ CATALOG = {
         {"id": "two-units", "subjectId": "math", "title": "Zwei Sterne"},
     ],
     "units": [
-        {"id": "brueche-u1", "subjectId": "math", "topicId": "brueche", "title": "Brüche verstehen"},
+        {"id": "brueche-brueche-kuerzen-addieren-und-subtrahieren", "subjectId": "math", "topicId": "brueche", "title": "Brüche verstehen"},
         {"id": "two-a", "subjectId": "math", "topicId": "two-units", "title": "Erster"},
         {"id": "two-b", "subjectId": "math", "topicId": "two-units", "title": "Zweiter"},
     ],
     "lessons": [
-        {"id": "brueche-l1", "unitId": "brueche-u1", "title": "Brüche lesen"},
+        {"id": "brueche-l1", "unitId": "brueche-brueche-kuerzen-addieren-und-subtrahieren", "title": "Brüche lesen"},
         {"id": "orphan-lesson", "unitId": "gone", "title": "Verwaist"},
     ],
 }
@@ -44,7 +44,7 @@ def test_a_stored_row_is_named_by_the_names_it_carries() -> None:
     titles = {"de": "Brüche lesen", "en": "Reading fractions", "fr": "Lire", "it": "Leggere"}
     row = {
         "lesson_id": "brueche-l1",
-        "unit_id": "brueche-u1",
+        "unit_id": "brueche-brueche-kuerzen-addieren-und-subtrahieren",
         "topic_id": "brueche",
         "title": "Brüche lesen",
         "titles": titles,
@@ -53,7 +53,7 @@ def test_a_stored_row_is_named_by_the_names_it_carries() -> None:
     for locale, name in titles.items():
         assert curriculum_names.for_reader(locale, rows=[row]).name("brueche-l1") == name
     # A lesson row is named under its own id, not the unit or topic it carries.
-    assert curriculum_names.for_reader("de", rows=[row]).name("brueche-u1") is None
+    assert curriculum_names.for_reader("de", rows=[row]).name("brueche-brueche-kuerzen-addieren-und-subtrahieren") is None
 
 
 def test_an_untranslated_row_keeps_its_german_title_in_every_language() -> None:
@@ -66,7 +66,7 @@ def test_an_untranslated_row_keeps_its_german_title_in_every_language() -> None:
 def test_the_catalog_title_is_the_name_it_shows() -> None:
     names = curriculum_names.for_reader("de", catalog=CATALOG)
 
-    assert names.name("brueche-u1") == "Brüche verstehen"
+    assert names.name("brueche-brueche-kuerzen-addieren-und-subtrahieren") == "Brüche verstehen"
     assert names.name("two-units") == "Zwei Sterne"
     assert names.name("brueche-l1") == "Brüche lesen"
 
@@ -105,7 +105,7 @@ def test_a_blank_title_is_no_name() -> None:
 @pytest.mark.parametrize(
     "spelling",
     [
-        "brueche-u1",  # the unit id
+        "brueche-brueche-kuerzen-addieren-und-subtrahieren",  # the unit id
         "brueche-l1",  # a lesson of it
         "brueche",  # its topic, which has only this unit
         "Brüche verstehen",  # its German title
@@ -117,18 +117,18 @@ def test_a_blank_title_is_no_name() -> None:
 def test_every_spelling_of_a_knowledge_point_resolves_to_its_unit(spelling: str) -> None:
     names = curriculum_names.for_reader("de", catalog=CATALOG)
 
-    assert names.resolve(spelling) == "brueche-u1"
+    assert names.resolve(spelling) == "brueche-brueche-kuerzen-addieren-und-subtrahieren"
 
 
 def test_a_translated_title_resolves_whatever_the_reader_reads() -> None:
     row = {
-        "unit_id": "brueche-u1",
+        "unit_id": "brueche-brueche-kuerzen-addieren-und-subtrahieren",
         "title": "Brüche verstehen",
         "titles": {"de": "Brüche verstehen", "en": "Understanding fractions"},
     }
 
     names = curriculum_names.for_reader("fr", catalog=CATALOG, rows=[row])
-    assert names.resolve("Understanding fractions") == "brueche-u1"
+    assert names.resolve("Understanding fractions") == "brueche-brueche-kuerzen-addieren-und-subtrahieren"
     # The catalog alone shows one language; the rows tell the others.
     assert curriculum_names.for_reader("fr", catalog=CATALOG).resolve("Understanding fractions") is None
 
@@ -146,14 +146,14 @@ def test_what_the_curriculum_does_not_know_does_not_resolve() -> None:
     assert names.resolve("Freies Thema") is None
     assert names.resolve("orphan-lesson") is None
     assert names.resolve("", None, 3) is None
-    assert curriculum_names.for_reader("de").resolve("brueche-u1") is None
+    assert curriculum_names.for_reader("de").resolve("brueche-brueche-kuerzen-addieren-und-subtrahieren") is None
 
 
 def test_the_ids_a_row_recorded_count_before_its_spellings_when_the_catalog_has_them() -> None:
     names = curriculum_names.for_reader("de", catalog=CATALOG)
 
     assert names.resolve("two-units", unit_id="two-b") == "two-b"
-    assert names.resolve("two-units", lesson_id="brueche-l1") == "brueche-u1"
+    assert names.resolve("two-units", lesson_id="brueche-l1") == "brueche-brueche-kuerzen-addieren-und-subtrahieren"
     # An id the catalog does not have as a unit or a unit's lesson is passed over.
     assert names.resolve("two-units", unit_id="brueche", lesson_id="orphan-lesson") == "two-units"
 
