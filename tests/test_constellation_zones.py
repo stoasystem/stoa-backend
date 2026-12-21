@@ -20,10 +20,11 @@ from stoa.services import knowledge_mastery_service as mastery
 
 
 def _seeded_units() -> list[dict[str, Any]]:
-    """Every live star the seed writes: the ZAP stars and the knowledge base's."""
-    units = [unit for build in seed_practice.TOPIC_BUILDERS for unit in build()[1]]
-    units.extend(seed_practice.knowledge_base_rows(live=True)[2])
-    return units
+    """Every live star the seed writes."""
+    return [
+        row for row in seed_practice.seed_rows(knowledge_base="live")
+        if row["SK"].startswith("UNIT#") and row.get("rollout_state") != seed_practice.RETIRED
+    ]
 
 
 def _seeded_edges() -> list[dict[str, str]]:
@@ -36,24 +37,15 @@ def _seeded_edges() -> list[dict[str, str]]:
 
 #: The loops the seed's prerequisites make between zones today. The goal is none.
 #: Mathematics was re-cut on #753 (one idea per zone, at most three school years)
-#: and has one loop left, closed only by the placeholder stars (`brueche-u2` ->
-#: `gleichungen-u1`, `geometrie-u1`) that are to be merged into real stars; it
-#: goes with them. English and physics are not re-cut yet. This pins the loops,
-#: so a new one fails here and so does one that is gone.
+#: and has none; English and physics are not re-cut yet. This pins the loops, so
+#: a new one fails here and so does one that is gone.
 LOOPS_AWAITING_DECISION = [
-    ["math-ratio-percent", "math-linear-equations", "math-plane-shapes"],
     [
         "english-food", "english-verbs", "english-word-classes", "english-daily-school",
         "english-me-health", "english-nature-science", "english-sentences",
     ],
     ["physics-forces", "physics-motion-energy", "physics-heat"],
 ]
-
-#: The placeholder stars of the first seed (ZAP), to be merged into the real stars
-#: with the same content (#753). Their school year says nothing about their content.
-PLACEHOLDER_STARS = frozenset(
-    unit["unit_id"] for unit in _seeded_units() if unit["unit_id"].rsplit("-", 1)[-1] in {"u1", "u2", "u3", "u4"}
-)
 
 #: How many school years a zone may span (#753: one idea per zone).
 MOST_YEARS_IN_A_ZONE = 3
@@ -67,7 +59,7 @@ def test_no_math_zone_spans_more_than_three_school_years() -> None:
     for zone in zones.zones():
         if zone["subjectId"] != "math":
             continue
-        known = [years[unit_id] for unit_id in zone["units"] if unit_id in years and unit_id not in PLACEHOLDER_STARS]
+        known = [years[unit_id] for unit_id in zone["units"] if unit_id in years]
         assert known, zone["id"]
         if max(known) - min(known) > MOST_YEARS_IN_A_ZONE:
             wide[zone["id"]] = (min(known), max(known))
@@ -75,13 +67,11 @@ def test_no_math_zone_spans_more_than_three_school_years() -> None:
     assert wide == {}
 
 
-def test_the_loop_left_in_mathematics_is_the_placeholder_stars_own() -> None:
-    real = [
-        edge for edge in _seeded_edges()
-        if edge["from"] not in PLACEHOLDER_STARS and edge["to"] not in PLACEHOLDER_STARS
-    ]
+def test_no_placeholder_star_is_left_on_the_map() -> None:
+    live = {unit["unit_id"] for unit in _seeded_units()}
 
-    assert [loop for loop in zones.cycles(zones.dependencies(real)) if loop[0].startswith("math-")] == []
+    assert live & set(seed_practice.MERGED_STARS) == set()
+    assert set(seed_practice.MERGED_STARS.values()) <= live
 
 
 def test_every_seeded_star_is_in_exactly_one_zone() -> None:
@@ -126,11 +116,11 @@ def test_the_zone_order_has_no_loops_but_the_ones_awaiting_a_decision() -> None:
 def test_a_zone_comes_before_another_when_one_of_its_stars_is_a_prerequisite() -> None:
     edges = [
         # numbers to 1000 -> fractions and decimals, twice: one zone edge.
-        {"from": "zahlen-zahlenraum-bis-20", "to": "brueche-u1"},
-        {"from": "zahlen-u2", "to": "zahlen-rechnen-mit-dezimalzahlen"},
+        {"from": "zahlen-zahlenraum-bis-20", "to": "zahlen-rechnen-mit-dezimalzahlen"},
+        {"from": "zahlen-stellenwerte-und-zahlensysteme", "to": "zahlen-rechnen-mit-dezimalzahlen"},
         # Inside one zone, and to a star in no zone: no zone edge.
-        {"from": "zahlen-zahlenraum-bis-20", "to": "zahlen-u2"},
-        {"from": "zahlen-u2", "to": "not-a-star"},
+        {"from": "zahlen-zahlenraum-bis-20", "to": "zahlen-stellenwerte-und-zahlensysteme"},
+        {"from": "zahlen-stellenwerte-und-zahlensysteme", "to": "not-a-star"},
     ]
 
     assert zones.dependencies(edges) == [{"from": "math-counting-to-1000", "to": "math-fractions-decimals"}]
@@ -169,22 +159,22 @@ def test_the_star_map_sends_every_zone_with_its_stars_years_and_order() -> None:
             ],
             "units": [
                 {"id": "zahlen-zahlenraum-bis-20", "topicId": "zahlen", "order": 0},
-                {"id": "zahlen-u1", "topicId": "zahlen", "order": 1},
+                {"id": "zahlen-einmaleins-und-teilen", "topicId": "zahlen", "order": 1},
                 {
-                    "id": "brueche-u1", "topicId": "brueche", "order": 0,
-                    "prerequisiteUnitIds": ["zahlen-u1"],
+                    "id": "brueche-brueche-und-dezimalzahlen-verstehen", "topicId": "brueche", "order": 0,
+                    "prerequisiteUnitIds": ["zahlen-einmaleins-und-teilen"],
                 },
             ],
             "lessons": [
                 {"unitId": "zahlen-zahlenraum-bis-20", "gradeLevel": "grade_1_primary"},
-                {"unitId": "zahlen-u1", "gradeLevel": "grade_4_primary"},
-                {"unitId": "zahlen-u1", "gradeLevel": "grade_6_primary"},
+                {"unitId": "zahlen-einmaleins-und-teilen", "gradeLevel": "grade_4_primary"},
+                {"unitId": "zahlen-einmaleins-und-teilen", "gradeLevel": "grade_6_primary"},
             ],
         },
         unit_states={
             "zahlen-zahlenraum-bis-20": _ready("zahlen-zahlenraum-bis-20", "zahlen"),
-            "zahlen-u1": _ready("zahlen-u1", "zahlen"),
-            "brueche-u1": _ready("brueche-u1", "brueche"),
+            "zahlen-einmaleins-und-teilen": _ready("zahlen-einmaleins-und-teilen", "zahlen"),
+            "brueche-brueche-und-dezimalzahlen-verstehen": _ready("brueche-brueche-und-dezimalzahlen-verstehen", "brueche"),
         },
         review_due_by_unit={},
         streak_days=0,
@@ -207,10 +197,10 @@ def test_the_star_map_sends_every_zone_with_its_stars_years_and_order() -> None:
         "years": {"from": 3, "to": 3},
     }
     # A star's year is its earliest practice set's.
-    assert by_id["math-times-divide"]["unitIds"] == ["zahlen-u1"]
+    assert by_id["math-times-divide"]["unitIds"] == ["zahlen-einmaleins-und-teilen"]
     assert by_id["math-times-divide"]["years"] == {"from": 6, "to": 6}
     # A star with no year of its own takes none; a zone with no star on the map is empty.
-    assert by_id["math-fractions-decimals"]["unitIds"] == ["brueche-u1"]
+    assert by_id["math-fractions-decimals"]["unitIds"] == ["brueche-brueche-und-dezimalzahlen-verstehen"]
     assert by_id["math-fractions-decimals"]["years"] is None
     assert by_id["physics-heat"]["unitIds"] == []
     assert sky["zoneDependencies"] == [{"from": "math-times-divide", "to": "math-fractions-decimals"}]

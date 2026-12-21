@@ -198,7 +198,7 @@ def test_an_exercise_whose_text_is_not_the_seeds_is_left_alone(table: FakeTable)
         for reason in planned.refused
     )
     assert "brueche-l3-c1" not in {row["challenge_id"] for row, _, _ in planned.challenges}
-    assert planned.untranslated == {"brueche-u2": 1}
+    assert planned.untranslated == {"brueche-brueche-kuerzen-addieren-und-subtrahieren": 1}
 
 
 def test_an_exercise_taken_out_of_the_table_is_left_alone(table: FakeTable) -> None:

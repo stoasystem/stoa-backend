@@ -51,7 +51,7 @@ def _card(knowledge_id: str, skill_id: str | None, proposed: str | None = None) 
         "platform_refs": {
             "subject_id": "math",
             "topic_id": "brueche",
-            "unit_id": "brueche-u2",
+            "unit_id": "brueche-brueche-multiplizieren-und-dividieren",
             "skill_id": skill_id,
             "proposed_skill_id": proposed,
         },
@@ -164,7 +164,7 @@ def test_one_lesson_per_card_and_never_a_publish_intent() -> None:
 
     anteil = manifest["lessons"][0]
     assert anteil["lesson"]["title"] == "Karte KP-ANTEIL"
-    assert anteil["lesson"]["unitId"] == "brueche-u2"
+    assert anteil["lesson"]["unitId"] == "brueche-brueche-multiplizieren-und-dividieren"
     assert anteil["lesson"]["gradeLevel"] == "grade_6_primary"
     first = anteil["exercises"][0]
     assert first == {
@@ -202,7 +202,7 @@ def test_one_lesson_per_card_and_never_a_publish_intent() -> None:
         (_question("EX-O", options=[{"id": "a", "text": "1/2"}]), "choice options"),
         (_question("EX-F", assets=[{"path": "figure.png"}]), "figures"),
         (_question("EX-U", "KP-UNBEKANNT"), "not registered"),
-        (_question("EX-W", "KP-FREMD"), "belongs to gleichungen-u1"),
+        (_question("EX-W", "KP-FREMD"), "belongs to gleichungen-lineare-gleichungen-loesen"),
         (_question("EX-N", answer={"canonical": " "}), "no canonical answer"),
         (_question("EX-S", solution=[]), "no solution steps"),
         (_question("EX-L", prompt="x" * 2001), "prompt is 2001 characters"),
@@ -484,7 +484,7 @@ def test_a_small_card_stays_one_lesson_and_lessons_of_a_star_number_on() -> None
         ("zap-anteil", "Karte KP-ANTEIL"),
         ("zap-ganzes", "Karte KP-GANZES"),
     ]
-    # Both cards hang under brueche-u2, so their lessons follow one another there.
+    # Both cards hang under one star, so their lessons follow one another there.
     assert [lesson["lesson"]["order"] for lesson in manifest["lessons"]] == [101, 102]
     assert manifest["lessons"][0]["lesson"]["estimatedMinutes"] == 5
 
@@ -507,6 +507,6 @@ def test_imported_lessons_follow_the_seeded_lessons_of_their_star(table: FakeTab
     lessons = [
         lesson["id"]
         for lesson in curriculum_service.list_catalog(subject_id="math")["lessons"]
-        if lesson["unitId"] == "brueche-u2"
+        if lesson["unitId"] == "brueche-brueche-multiplizieren-und-dividieren"
     ]
-    assert lessons == ["brueche-l3", "brueche-l4", "zap-anteil"]
+    assert lessons == ["brueche-l4", "zap-anteil"]

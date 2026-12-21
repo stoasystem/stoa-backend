@@ -24,30 +24,12 @@ import pytest
 from fakes.dynamodb import FakeTable
 from scripts import seed_practice
 from stoa.db import table as db_table
-from stoa.db.repositories import practice_repo
 from stoa.services import curriculum_service, practice_projection_service
 
 
 def _seed_rows() -> list[dict[str, Any]]:
-    """The rows `seed_practice.seed` would write, assembled the way it assembles them."""
-    topics, units, lessons, challenges = [], [], [], []
-    for build in (
-        *seed_practice.TOPIC_BUILDERS,
-        *seed_practice.RETIRED_BUILDERS,
-    ):
-        topic, topic_units, topic_lessons, topic_challenges = build()
-        topics.append(topic)
-        units.extend(topic_units)
-        lessons.extend(topic_lessons)
-        challenges.extend(topic_challenges)
-    subject = seed_practice.SUBJECT
-    rows: list[dict[str, Any]] = [{"PK": "PRACTICE", "SK": f"SUBJECT#{subject['subject_id']}", **subject}]
-    rows += [{"PK": "PRACTICE", "SK": f"TOPIC#{t['topic_id']}", **t} for t in topics]
-    rows += [{"PK": "PRACTICE", "SK": f"UNIT#{u['unit_id']}", **u} for u in units]
-    rows += [{"PK": "PRACTICE", "SK": f"LESSON#{lesson['lesson_id']}", **lesson} for lesson in lessons]
-    rows += seed_practice.prepare_challenge_items(challenges)
-    # On their topic's shelf, as `seed_practice.seed_rows` puts them (#513).
-    return [{**row, **practice_repo.topic_shelf_fields(row)} for row in rows]
+    """The rows `seed_practice.seed` writes without the knowledge base."""
+    return seed_practice.seed_rows()
 
 
 def _seeded_table(monkeypatch: pytest.MonkeyPatch, *extra: dict[str, Any]) -> FakeTable:
@@ -67,8 +49,8 @@ def test_every_seeded_topic_is_in_the_student_catalog(monkeypatch: pytest.Monkey
     live = [topic for topic in seeded_topics if topic.get("rollout_state") != "archived"]
     assert len(catalog["subjects"]) == 1
     assert len(catalog["topics"]) == 7
-    assert len(catalog["units"]) == 19
-    assert len(catalog["lessons"]) == 19
+    assert len(catalog["units"]) == 18
+    assert len(catalog["lessons"]) == 17
     assert {topic["rolloutState"] for topic in catalog["topics"]} == {"active"}
     assert sorted(topic["id"] for topic in catalog["topics"]) == sorted(
         topic["topic_id"] for topic in live
@@ -88,13 +70,13 @@ def test_the_retired_word_problem_topic_is_hidden_and_its_lessons_moved(
     assert "textaufgaben" not in {topic["id"] for topic in catalog["topics"]}
     assert not {"textaufgaben-u1", "textaufgaben-u2"} & {unit["id"] for unit in catalog["units"]}
     lessons = {lesson["id"]: lesson for lesson in catalog["lessons"]}
-    assert lessons["textaufgaben-l1"]["unitId"] == "groessen-u2"
-    assert lessons["textaufgaben-l2"]["unitId"] == "groessen-u3"
+    assert lessons["textaufgaben-l1"]["unitId"] == "groessen-gewicht-hohlmasse-und-geld"
+    assert lessons["textaufgaben-l2"]["unitId"] == "groessen-zeit-uhrzeit-und-zeitdauer"
     assert not {"textaufgaben-l3", "textaufgaben-l4"} & set(lessons)
     moved = {
-        "geometrie-l5": "geometrie-u1",
-        "prozentrechnung-l4": "prozentrechnung-u2",
-        "gleichungen-l4": "gleichungen-u2",
+        "geometrie-l5": "geometrie-umfang-und-flaeche-ebener-figuren",
+        "prozentrechnung-l4": "prozentrechnung-verhaeltnisse-und-proportionalitaet",
+        "gleichungen-l4": "gleichungen-sachaufgaben-mit-gleichungen",
     }
     for lesson_id, unit_id in moved.items():
         assert lessons[lesson_id]["unitId"] == unit_id

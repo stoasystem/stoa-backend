@@ -78,7 +78,7 @@ def _lesson(public_id: str, *, title: str = "Brüche addieren", answer: str = "1
         "objective": "Gleichnamige Brüche addieren.",
         "subjectId": "math",
         "topicId": "brueche",
-        "unitId": "brueche-u2",
+        "unitId": "brueche-brueche-kuerzen-addieren-und-subtrahieren",
         "gradeLevel": "grade_6_primary",
         "language": "de",
         "difficulty": "practice",

@@ -126,11 +126,11 @@ def _app_for_user(user: dict) -> FastAPI:
     return app
 
 
-# The draft these tests build names `brueche-u1`, and since #56 a lesson must
+# The draft these tests build names `brueche-brueche-kuerzen-addieren-und-subtrahieren`, and since #56 a lesson must
 # belong to a unit that exists and share its topic and subject. The shared
 # installer only knows the one unit its own file uses.
 LESSON_UNIT = {
-    "unit_id": "brueche-u1",
+    "unit_id": "brueche-brueche-kuerzen-addieren-und-subtrahieren",
     "topic_id": "brueche",
     "subject_id": "math",
     "title": "Brüche verstehen und kürzen",
@@ -182,7 +182,7 @@ def _draft_payload(skills: list[str] | None = None) -> dict:
         "objective": "Brüche auf die einfachste Form bringen.",
         "subjectId": "math",
         "topicId": "brueche",
-        "unitId": "brueche-u1",
+        "unitId": "brueche-brueche-kuerzen-addieren-und-subtrahieren",
         "gradeLevel": "grade_6_primary",
         "exercises": [exercise],
     }
@@ -260,8 +260,8 @@ def test_a_skill_in_no_vocabulary_at_all_is_refused_by_name(monkeypatch) -> None
 def test_a_draft_patched_with_a_skill_of_another_unit_is_refused(monkeypatch) -> None:
     """#9 point 12: the skill must belong to the unit the exercise sits in.
 
-    `brueche-multiplizieren` is a real skill, but it hangs under brueche-u2 and
-    this lesson is in brueche-u1. Accepting it would put the same skill under
+    `brueche-multiplizieren` is a real skill, but it hangs under brueche-brueche-multiplizieren-und-dividieren and
+    this lesson is in brueche-brueche-kuerzen-addieren-und-subtrahieren. Accepting it would put the same skill under
     two stars, which is the one thing the decision rules out.
     """
     _install_repo(monkeypatch)
@@ -361,8 +361,8 @@ def test_a_wrong_answer_after_a_right_one_does_not_put_a_skill_out(monkeypatch) 
         ),
     )
     catalog = {
-        "units": [{"id": "brueche-u1", "topicId": "brueche", "subjectId": "math"}],
-        "lessons": [{"id": "brueche-l1", "unitId": "brueche-u1"}],
+        "units": [{"id": "brueche-brueche-kuerzen-addieren-und-subtrahieren", "topicId": "brueche", "subjectId": "math"}],
+        "lessons": [{"id": "brueche-l1", "unitId": "brueche-brueche-kuerzen-addieren-und-subtrahieren"}],
     }
 
     states = mastery.skill_states(
@@ -403,11 +403,11 @@ def test_the_backfill_reissues_the_version_and_the_hint_decision() -> None:
 
 def test_the_backfill_refuses_a_row_whose_skill_is_not_its_units() -> None:
     row = dict(_seeded()[2][0])
-    row["unit_id"] = "geometrie-u2"
+    row["unit_id"] = "geometrie-volumen-und-oberflaeche-von-koerpern"
 
     _skills, reason = backfill.planned_skills(row)
 
-    assert reason is not None and "geometrie-u2" in reason
+    assert reason is not None and "geometrie-volumen-und-oberflaeche-von-koerpern" in reason
 
 
 def test_the_backfill_reads_past_the_first_page_of_the_table() -> None:

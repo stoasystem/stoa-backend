@@ -25,23 +25,39 @@ from stoa.services import curriculum_service
 
 
 def _seed_rows() -> list[dict[str, Any]]:
-    """The rows `seed_practice.seed` would write, assembled the way it assembles them."""
-    topics, units, lessons = [], [], []
-    for build in (
-        *seed_practice.TOPIC_BUILDERS,
-        *seed_practice.RETIRED_BUILDERS,
-    ):
-        topic, topic_units, topic_lessons, _challenges = build()
-        topics.append(topic)
-        units.extend(topic_units)
-        lessons.extend(topic_lessons)
-    subject = seed_practice.SUBJECT
-    rows: list[dict[str, Any]] = [
-        {"PK": "PRACTICE", "SK": f"SUBJECT#{subject['subject_id']}", **subject}
+    """The rows `seed_practice.seed` writes without the knowledge base."""
+    return seed_practice.seed_rows()
+
+
+#: The ten stars the ZAP lessons hung under until #753, by the lessons' numbers.
+_ZAP_STARS = {
+    **{
+        f"{topic}-l{number}": f"{topic}-u{(number + 1) // 2}"
+        for topic in ("brueche", "gleichungen", "geometrie", "prozentrechnung")
+        for number in range(1, 5)
+    },
+    "geometrie-l5": "geometrie-u1",
+    "textaufgaben-l1": "groessen-u2",
+    "textaufgaben-l2": "groessen-u3",
+}
+
+
+def _zap_rows() -> list[dict[str, Any]]:
+    """The seed as it was before #753, for the tests whose geometry was taken from it:
+    the ZAP stars live, with the prerequisites and lessons they had."""
+    rows = [
+        {"PK": "PRACTICE", "SK": f"SUBJECT#{seed_practice.SUBJECT['subject_id']}"}
+        | seed_practice.SUBJECT
     ]
-    rows += [{"PK": "PRACTICE", "SK": f"TOPIC#{t['topic_id']}", **t} for t in topics]
-    rows += [{"PK": "PRACTICE", "SK": f"UNIT#{u['unit_id']}", **u} for u in units]
-    rows += [{"PK": "PRACTICE", "SK": f"LESSON#{le['lesson_id']}", **le} for le in lessons]
+    for build in (*seed_practice.TOPIC_BUILDERS, *seed_practice.RETIRED_BUILDERS):
+        topic, units, lessons, _challenges = build()
+        rows.append({"PK": "PRACTICE", "SK": f"TOPIC#{topic['topic_id']}", **topic})
+        rows += [{"PK": "PRACTICE", "SK": f"UNIT#{u['unit_id']}", **u} for u in units]
+        rows += [
+            {"PK": "PRACTICE", "SK": f"LESSON#{le['lesson_id']}", **le}
+            | {"unit_id": _ZAP_STARS.get(le["lesson_id"], le["unit_id"])}
+            for le in lessons
+        ]
     return rows
 
 
@@ -490,7 +506,7 @@ _NEW_STARS = {"brueche": 2, "geometrie": 1, "gleichungen": 1, "prozentrechnung":
 
 def _placed_seed_table(monkeypatch: pytest.MonkeyPatch) -> FakeTable:
     """The ten ZAP stars placed and written, plus new stars with lessons and no place."""
-    table = _table(monkeypatch, _seed_rows())
+    table = _table(monkeypatch, _zap_rows())
     placed = layout_starmap.run("math", apply=True)
     assert placed.problems == [] and len(placed.layout.stars) == 10
     for topic_id, count in sorted(_NEW_STARS.items()):
@@ -634,7 +650,7 @@ def test_relayout_matches_what_it_computed_before_376(monkeypatch: pytest.Monkey
     first = layout_starmap.run("math", apply=True, relayout=True)
     table.seed(*_made_up_rows({"d": 2})[1:])
     second = layout_starmap.run("math", apply=True, relayout=True)
-    _table(monkeypatch, _seed_rows())
+    _table(monkeypatch, _zap_rows())
     seed = layout_starmap.run("math", relayout=True)
 
     assert _fingerprint(first) == "c879807549e1a44d13a7fa6bae928eed6ac7c0db3a35589234721e913c4cb8aa"

@@ -48,7 +48,7 @@ CHOICE: dict[str, Any] = {
     "lesson_id": "lesson-1",
     "subject_id": "math",
     "topic_id": "brueche",
-    "unit_id": "brueche-u1",
+    "unit_id": "brueche-brueche-kuerzen-addieren-und-subtrahieren",
     "type": "multiple_choice",
     "prompt": "Berechne 1/5 + 1/5.",
     "options": ["2/5", "2/10", "1/5"],
@@ -152,7 +152,7 @@ def _manifest(causes: Any) -> dict[str, Any]:
                 "objective": "Gleichnamige Brüche addieren.",
                 "subjectId": "math",
                 "topicId": "brueche",
-                "unitId": "brueche-u2",
+                "unitId": "brueche-brueche-kuerzen-addieren-und-subtrahieren",
                 "gradeLevel": "grade_6_primary",
                 "exercises": [
                     _authored(

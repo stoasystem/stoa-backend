@@ -49,14 +49,14 @@ def test_normalized_titles_keeps_each_languages_name_and_german_is_the_title() -
 
 def test_a_row_is_named_by_its_own_names_and_in_german_where_it_has_none() -> None:
     row = {
-        "unit_id": "brueche-u1",
+        "unit_id": "brueche-brueche-kuerzen-addieren-und-subtrahieren",
         "topic_id": "brueche",
         "title": "Brüche verstehen",
         "titles": {"de": "Brüche verstehen", "en": "Fractions, understood"},
     }
 
     def name(locale: str) -> str | None:
-        return curriculum_names.for_reader(locale, rows=[row]).name("brueche-u1")
+        return curriculum_names.for_reader(locale, rows=[row]).name("brueche-brueche-kuerzen-addieren-und-subtrahieren")
 
     assert name("en") == "Fractions, understood"
     assert name("fr") == "Brüche verstehen"

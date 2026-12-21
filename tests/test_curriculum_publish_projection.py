@@ -45,26 +45,8 @@ OPERATOR = {
 
 
 def _seed_rows() -> list[dict[str, Any]]:
-    topics, units, lessons, challenges = [], [], [], []
-    for build in (
-        *seed_practice.TOPIC_BUILDERS,
-        *seed_practice.RETIRED_BUILDERS,
-    ):
-        topic, topic_units, topic_lessons, topic_challenges = build()
-        topics.append(topic)
-        units.extend(topic_units)
-        lessons.extend(topic_lessons)
-        challenges.extend(topic_challenges)
-    subject = seed_practice.SUBJECT
-    rows: list[dict[str, Any]] = [
-        {"PK": "PRACTICE", "SK": f"SUBJECT#{subject['subject_id']}", **subject}
-    ]
-    rows += [{"PK": "PRACTICE", "SK": f"TOPIC#{t['topic_id']}", **t} for t in topics]
-    rows += [{"PK": "PRACTICE", "SK": f"UNIT#{u['unit_id']}", **u} for u in units]
-    rows += [{"PK": "PRACTICE", "SK": f"LESSON#{row['lesson_id']}", **row} for row in lessons]
-    rows += seed_practice.prepare_challenge_items(challenges)
-    # On their topic's shelf, as `seed_practice.seed_rows` puts them (#513).
-    return [{**row, **practice_repo.topic_shelf_fields(row)} for row in rows]
+    """The rows `seed_practice.seed` writes without the knowledge base."""
+    return seed_practice.seed_rows()
 
 
 def install_seeded_table(monkeypatch: pytest.MonkeyPatch) -> FakeTable:
@@ -101,7 +83,7 @@ def _payload(*exercises: dict[str, Any]) -> dict[str, Any]:
         "objective": "Gleichnamige Brüche addieren.",
         "subjectId": "math",
         "topicId": "brueche",
-        "unitId": "brueche-u2",
+        "unitId": "brueche-brueche-kuerzen-addieren-und-subtrahieren",
         "gradeLevel": "grade_6_primary",
         "language": "de",
         "difficulty": "practice",
@@ -146,7 +128,7 @@ def test_a_published_lesson_is_readable_and_answerable(table: FakeTable) -> None
 
     challenge = practice_repo.get_challenge(f"{LESSON_ID}-q01")
     assert challenge is not None
-    assert challenge["unit_id"] == "brueche-u2"
+    assert challenge["unit_id"] == "brueche-brueche-kuerzen-addieren-und-subtrahieren"
     assert challenge["grade_level"] == "grade_6_primary"
     assert answer_judging.judge(" 1 ", challenge["correct_answer"])
 

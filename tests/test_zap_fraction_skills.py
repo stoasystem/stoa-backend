@@ -3,7 +3,7 @@ until an exercise trains them.
 
 The batch (#106) maps three of its five knowledge cards to skills the vocabulary did
 not have, so a lesson carrying them failed draft validation. They hang under
-`brueche-u2`, the unit the batch maps all five cards to.
+`brueche-brueche-multiplizieren-und-dividieren`, the unit the batch maps all five cards to.
 
 The star map draws a speck for every skill of a unit. Registered ahead of the
 exercises, each new skill would have been a speck no student could light; a skill
@@ -45,9 +45,12 @@ def table(monkeypatch: pytest.MonkeyPatch) -> FakeTable:
 
 def test_the_batch_skills_belong_to_the_unit_the_batch_maps_them_to() -> None:
     owners = curriculum_service.skill_unit_ids(subject_id="math")
-    assert {skill: owners.get(skill) for skill in NEW_SKILLS} == dict.fromkeys(
-        NEW_SKILLS, "brueche-u2"
-    )
+    # The share written as a fraction is shortened, not multiplied (#753).
+    assert {skill: owners.get(skill) for skill in NEW_SKILLS} == {
+        "brueche-ganzes-bestimmen": "brueche-brueche-multiplizieren-und-dividieren",
+        "brueche-anteilsbruch-bestimmen": "brueche-brueche-kuerzen-addieren-und-subtrahieren",
+        "brueche-rechenreihenfolge": "brueche-brueche-multiplizieren-und-dividieren",
+    }
     for locale in ("de", "en", "fr", "it"):
         names = {
             item["id"]: item["name"]
@@ -58,7 +61,7 @@ def test_the_batch_skills_belong_to_the_unit_the_batch_maps_them_to() -> None:
 
 def _skill_points(table: FakeTable) -> dict[str, bool]:
     states = knowledge_mastery_service.skill_states(student_evidence.for_student("student-1"))
-    return {skill: state.lit for skill, state in states.items() if state.unit_id == "brueche-u2"}
+    return {skill: state.lit for skill, state in states.items() if state.unit_id.startswith("brueche-")}
 
 
 def test_a_skill_point_appears_once_an_exercise_trains_it_and_lights_when_answered(
@@ -70,7 +73,8 @@ def test_a_skill_point_appears_once_an_exercise_trains_it_and_lights_when_answer
     assert "brueche-addieren" in before
     assert not set(NEW_SKILLS) & set(before)
 
-    _publish(_payload(_exercise(1, skills=["brueche-ganzes-bestimmen"])))
+    star = "brueche-brueche-multiplizieren-und-dividieren"
+    _publish({**_payload(_exercise(1, skills=["brueche-ganzes-bestimmen"])), "unitId": star})
     # The clock stands still: the publish's catalog stamp alone makes the new exercise seen.
 
     after = _skill_points(table)
