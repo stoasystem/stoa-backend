@@ -1,4 +1,208 @@
 {
-  "note": "Horizon chapters of the learning network (#754): far chapters with names and dependencies, no exercises. Empty until the list drafted on #754 is approved.",
-  "chapters": []
+  "note": "Horizon chapters of the learning network (#754): far chapters with names and dependencies, no exercises. The list drafted on #754, approved 2026-12-21: mathematics and physics only (no English for now), integral calculus in until it has stars of its own, no dependencies between chapters.",
+  "chapters": [
+    {
+      "id": "horizon-math-integral-calculus",
+      "subjectId": "math",
+      "names": {
+        "de": "Integralrechnung",
+        "en": "Integral calculus",
+        "fr": "Calcul intégral",
+        "it": "Calcolo integrale"
+      },
+      "zoneIds": [
+        "math-calculus",
+        "math-sequences"
+      ]
+    },
+    {
+      "id": "horizon-math-differential-equations",
+      "subjectId": "math",
+      "names": {
+        "de": "Differentialgleichungen",
+        "en": "Differential equations",
+        "fr": "Équations différentielles",
+        "it": "Equazioni differenziali"
+      },
+      "zoneIds": [
+        "math-calculus"
+      ]
+    },
+    {
+      "id": "horizon-math-fourier-analysis",
+      "subjectId": "math",
+      "names": {
+        "de": "Fourier-Analyse",
+        "en": "Fourier analysis",
+        "fr": "Analyse de Fourier",
+        "it": "Analisi di Fourier"
+      },
+      "zoneIds": [
+        "math-calculus",
+        "math-trig-functions",
+        "math-sequences"
+      ]
+    },
+    {
+      "id": "horizon-math-complex-numbers",
+      "subjectId": "math",
+      "names": {
+        "de": "Komplexe Zahlen",
+        "en": "Complex numbers",
+        "fr": "Nombres complexes",
+        "it": "Numeri complessi"
+      },
+      "zoneIds": [
+        "math-sets-complex",
+        "math-trig-functions",
+        "math-vectors"
+      ]
+    },
+    {
+      "id": "horizon-math-linear-algebra",
+      "subjectId": "math",
+      "names": {
+        "de": "Lineare Algebra",
+        "en": "Linear algebra",
+        "fr": "Algèbre linéaire",
+        "it": "Algebra lineare"
+      },
+      "zoneIds": [
+        "math-vectors",
+        "math-linear-equations"
+      ]
+    },
+    {
+      "id": "horizon-math-inferential-statistics",
+      "subjectId": "math",
+      "names": {
+        "de": "Beurteilende Statistik",
+        "en": "Statistical inference",
+        "fr": "Statistique inférentielle",
+        "it": "Statistica inferenziale"
+      },
+      "zoneIds": [
+        "math-statistics",
+        "math-probability"
+      ]
+    },
+    {
+      "id": "horizon-math-number-theory-cryptography",
+      "subjectId": "math",
+      "names": {
+        "de": "Zahlentheorie und Kryptografie",
+        "en": "Number theory and cryptography",
+        "fr": "Théorie des nombres et cryptographie",
+        "it": "Teoria dei numeri e crittografia"
+      },
+      "zoneIds": [
+        "math-fractions-decimals",
+        "math-probability"
+      ]
+    },
+    {
+      "id": "horizon-physics-signal-processing",
+      "subjectId": "physics",
+      "names": {
+        "de": "Signalverarbeitung",
+        "en": "Signal processing",
+        "fr": "Traitement du signal",
+        "it": "Elaborazione dei segnali"
+      },
+      "zoneIds": [
+        "physics-waves-sound-light",
+        "physics-circuits-magnetism",
+        "math-trig-functions",
+        "math-sequences"
+      ]
+    },
+    {
+      "id": "horizon-physics-electrodynamics",
+      "subjectId": "physics",
+      "names": {
+        "de": "Elektrodynamik",
+        "en": "Electrodynamics",
+        "fr": "Électrodynamique",
+        "it": "Elettrodinamica"
+      },
+      "zoneIds": [
+        "physics-circuits-magnetism",
+        "physics-fields-modern",
+        "math-vectors"
+      ]
+    },
+    {
+      "id": "horizon-physics-quantum-mechanics",
+      "subjectId": "physics",
+      "names": {
+        "de": "Quantenmechanik",
+        "en": "Quantum mechanics",
+        "fr": "Mécanique quantique",
+        "it": "Meccanica quantistica"
+      },
+      "zoneIds": [
+        "physics-fields-modern",
+        "physics-waves-sound-light",
+        "math-calculus"
+      ]
+    },
+    {
+      "id": "horizon-physics-general-relativity",
+      "subjectId": "physics",
+      "names": {
+        "de": "Allgemeine Relativitätstheorie",
+        "en": "General relativity",
+        "fr": "Relativité générale",
+        "it": "Relatività generale"
+      },
+      "zoneIds": [
+        "physics-fields-modern",
+        "physics-motion-energy",
+        "math-vectors"
+      ]
+    },
+    {
+      "id": "horizon-physics-astrophysics",
+      "subjectId": "physics",
+      "names": {
+        "de": "Astrophysik und Kosmologie",
+        "en": "Astrophysics and cosmology",
+        "fr": "Astrophysique et cosmologie",
+        "it": "Astrofisica e cosmologia"
+      },
+      "zoneIds": [
+        "physics-motion-energy",
+        "physics-waves-sound-light",
+        "physics-fields-modern"
+      ]
+    },
+    {
+      "id": "horizon-physics-statistical-physics",
+      "subjectId": "physics",
+      "names": {
+        "de": "Statistische Physik",
+        "en": "Statistical physics",
+        "fr": "Physique statistique",
+        "it": "Fisica statistica"
+      },
+      "zoneIds": [
+        "physics-heat",
+        "math-probability"
+      ]
+    },
+    {
+      "id": "horizon-physics-semiconductors",
+      "subjectId": "physics",
+      "names": {
+        "de": "Halbleiter und Elektronik",
+        "en": "Semiconductors and electronics",
+        "fr": "Semi-conducteurs et électronique",
+        "it": "Semiconduttori ed elettronica"
+      },
+      "zoneIds": [
+        "physics-circuits-magnetism",
+        "physics-fields-modern"
+      ]
+    }
+  ]
 }
