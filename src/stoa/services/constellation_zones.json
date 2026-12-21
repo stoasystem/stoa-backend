@@ -1,256 +1,343 @@
 {
-  "source": "stoasystem/stoa-frontend src/features/starmap/constellation/constellationSky.data.ts REGIONS_137 at 14c0024e",
+  "source": "stoasystem/stoa-frontend src/features/starmap/constellation/constellationSky.data.ts REGIONS_137 at 14c0024e; mathematics re-cut on #753 (2026-12-21): one idea per zone, at most three school years",
   "zones": [
     {
-      "id": "math-integers",
+      "id": "math-counting-to-1000",
       "subjectId": "math",
       "names": {
-        "de": "Zahlen, Rechnen und Logik",
-        "en": "Numbers, arithmetic and logic",
-        "fr": "Nombres, calcul et logique",
-        "it": "Numeri, calcolo e logica"
+        "de": "Zahlen bis 1000: Stellenwert, Plus und Minus",
+        "en": "Numbers to 1000: place value, adding and subtracting",
+        "fr": "Nombres jusqu'à 1000 : valeur de position, addition et soustraction",
+        "it": "Numeri fino a 1000: valore posizionale, addizione e sottrazione"
       },
       "units": [
         "zahlen-zahlenraum-bis-20",
         "zahlen-plus-und-minus-bis-10",
-        "zahlen-einmaleins-und-teilen",
         "zahlen-stellenwerte-und-zahlensysteme",
         "zahlen-addition-und-subtraktion-bis-20",
         "zahlen-plus-und-minus-bis-100",
-        "zahlen-mengenoperationen-und-logik",
         "zahlen-plus-und-minus-bis-1000",
-        "zahlen-rechengesetze-und-rechenreihenfolge",
-        "zahlen-mehrstellig-multiplizieren-und-dividieren",
-        "zahlen-rechnen-mit-dezimalzahlen",
-        "zahlen-muster-und-knobelaufgaben",
-        "zahlen-u1",
         "zahlen-u2"
       ]
     },
     {
-      "id": "math-counting",
+      "id": "math-times-divide",
       "subjectId": "math",
       "names": {
-        "de": "Zählen und Kombinatorik",
-        "en": "Counting and combinatorics",
-        "fr": "Dénombrement et combinatoire",
-        "it": "Conteggio e combinatoria"
+        "de": "Mal, geteilt und Rechengesetze",
+        "en": "Multiplying, dividing and the rules of arithmetic",
+        "fr": "Multiplication, division et règles de calcul",
+        "it": "Moltiplicazione, divisione e regole di calcolo"
       },
       "units": [
+        "zahlen-einmaleins-und-teilen",
+        "zahlen-rechengesetze-und-rechenreihenfolge",
+        "zahlen-mehrstellig-multiplizieren-und-dividieren",
+        "gleichungen-ersetzen-und-groessenbeziehungen",
+        "zahlen-u1"
+      ]
+    },
+    {
+      "id": "math-patterns-logic",
+      "subjectId": "math",
+      "names": {
+        "de": "Muster, Logik und Zählen",
+        "en": "Patterns, logic and counting",
+        "fr": "Régularités, logique et dénombrement",
+        "it": "Regolarità, logica e conteggio"
+      },
+      "units": [
+        "zahlen-muster-und-knobelaufgaben",
         "daten-zaehlprinzipien-und-variationen",
-        "daten-kombinationen-und-binomischer-lehrsatz",
-        "daten-u2"
+        "zahlen-mengenoperationen-und-logik",
+        "daten-u2",
+        "zahlen-u4"
       ]
     },
     {
-      "id": "math-measures",
+      "id": "math-quantities",
       "subjectId": "math",
       "names": {
-        "de": "Grössen, Umfang und Fläche",
-        "en": "Measures, perimeter and area",
-        "fr": "Grandeurs, périmètre et aire",
-        "it": "Grandezze, perimetro e area"
+        "de": "Grössen: Länge, Gewicht, Zeit und Geld",
+        "en": "Quantities: length, weight, time and money",
+        "fr": "Grandeurs : longueur, masse, temps et argent",
+        "it": "Grandezze: lunghezza, peso, tempo e denaro"
       },
       "units": [
-        "groessen-u2",
-        "groessen-u1",
-        "groessen-u3",
-        "groessen-laengen-und-flaechen",
-        "geometrie-u1",
         "groessen-gewicht-hohlmasse-und-geld",
-        "groessen-zeit-uhrzeit-und-zeitdauer"
+        "groessen-laengen-und-flaechen",
+        "groessen-zeit-uhrzeit-und-zeitdauer",
+        "groessen-u1",
+        "groessen-u2",
+        "groessen-u3"
       ]
     },
     {
-      "id": "math-shapes",
+      "id": "math-fractions-decimals",
       "subjectId": "math",
       "names": {
-        "de": "Figuren, Lage und Abbildungen",
-        "en": "Shapes, position and transformations",
-        "fr": "Figures, position et transformations",
-        "it": "Figure, posizione e trasformazioni"
+        "de": "Brüche und Dezimalzahlen",
+        "en": "Fractions and decimals",
+        "fr": "Fractions et nombres décimaux",
+        "it": "Frazioni e numeri decimali"
       },
       "units": [
-        "geometrie-lage-richtung-und-koordinaten",
-        "geometrie-verschiebung-und-drehung",
-        "geometrie-achsen-und-punktsymmetrie",
-        "geometrie-u3"
-      ]
-    },
-    {
-      "id": "math-fractions",
-      "subjectId": "math",
-      "names": {
-        "de": "Brüche, Dezimalzahlen und Prozente",
-        "en": "Fractions, decimals and percentages",
-        "fr": "Fractions, décimaux et pourcentages",
-        "it": "Frazioni, decimali e percentuali"
-      },
-      "units": [
-        "brueche-u1",
-        "brueche-u2",
-        "prozentrechnung-u1",
-        "prozentrechnung-u2",
         "brueche-brueche-und-dezimalzahlen-verstehen",
+        "zahlen-rechnen-mit-dezimalzahlen",
         "zahlen-dezimalstellen-runden-und-ueberschlagen",
         "zahlen-teilbarkeit-primzahlen-ggt-kgv",
         "brueche-brueche-kuerzen-addieren-und-subtrahieren",
+        "brueche-u1",
+        "zahlen-u3"
+      ]
+    },
+    {
+      "id": "math-ratio-percent",
+      "subjectId": "math",
+      "names": {
+        "de": "Bruchrechnen, Verhältnisse und Prozente",
+        "en": "Fraction arithmetic, ratios and percentages",
+        "fr": "Calcul de fractions, proportions et pourcentages",
+        "it": "Calcolo con frazioni, proporzioni e percentuali"
+      },
+      "units": [
         "brueche-brueche-multiplizieren-und-dividieren",
+        "brueche-u2",
         "prozentrechnung-prozente-und-prozentrechnung",
+        "prozentrechnung-u1",
+        "prozentrechnung-u2",
         "prozentrechnung-verhaeltnisse-und-proportionalitaet"
       ]
     },
     {
-      "id": "math-number-systems",
+      "id": "math-linear-equations",
       "subjectId": "math",
       "names": {
-        "de": "Teilbarkeit und Zahlbereiche",
-        "en": "Divisibility and number systems",
-        "fr": "Divisibilité et ensembles de nombres",
-        "it": "Divisibilità e insiemi numerici"
+        "de": "Terme und lineare Gleichungen",
+        "en": "Expressions and linear equations",
+        "fr": "Expressions et équations du premier degré",
+        "it": "Espressioni ed equazioni di primo grado"
+      },
+      "units": [
+        "gleichungen-terme-aufstellen-und-berechnen",
+        "gleichungen-lineare-gleichungen-loesen",
+        "gleichungen-sachaufgaben-mit-gleichungen",
+        "gleichungen-u1",
+        "gleichungen-u2",
+        "gleichungen-lineare-gleichungssysteme",
+        "gleichungen-ungleichungen-und-ihre-eigenschaften",
+        "gleichungen-lineare-ungleichungen-loesen-und-anwenden"
+      ]
+    },
+    {
+      "id": "math-rational-powers",
+      "subjectId": "math",
+      "names": {
+        "de": "Negative Zahlen, Potenzen und Wurzeln",
+        "en": "Negative numbers, powers and roots",
+        "fr": "Nombres négatifs, puissances et racines",
+        "it": "Numeri negativi, potenze e radici"
       },
       "units": [
         "zahlen-negative-und-rationale-zahlen",
         "zahlen-rechnen-mit-rationalen-zahlen",
         "zahlen-potenzen-und-potenzgesetze",
-        "zahlen-wurzeln-und-reelle-zahlen",
-        "zahlen-mengen-und-teilmengen",
-        "zahlen-komplexe-zahlen",
-        "zahlen-rechnen-mit-quadratwurzeln",
-        "zahlen-u3"
+        "zahlen-wurzeln-und-reelle-zahlen"
       ]
     },
     {
-      "id": "math-equations",
+      "id": "math-quadratics",
       "subjectId": "math",
       "names": {
-        "de": "Terme, Gleichungen und Ungleichungen",
-        "en": "Expressions, equations and inequalities",
-        "fr": "Expressions, équations et inéquations",
-        "it": "Espressioni, equazioni e disequazioni"
+        "de": "Polynome und quadratische Gleichungen",
+        "en": "Polynomials and quadratic equations",
+        "fr": "Polynômes et équations du second degré",
+        "it": "Polinomi ed equazioni di secondo grado"
       },
       "units": [
-        "gleichungen-u1",
-        "gleichungen-u2",
-        "gleichungen-ersetzen-und-groessenbeziehungen",
-        "gleichungen-terme-aufstellen-und-berechnen",
-        "gleichungen-lineare-gleichungen-loesen",
-        "gleichungen-sachaufgaben-mit-gleichungen",
-        "gleichungen-lineare-gleichungssysteme",
-        "gleichungen-ungleichungen-und-ihre-eigenschaften",
-        "gleichungen-lineare-ungleichungen-loesen-und-anwenden",
         "gleichungen-rechnen-mit-polynomen",
         "gleichungen-binomische-formeln-und-faktorisieren",
         "gleichungen-bruchterme-und-bruchgleichungen",
+        "zahlen-rechnen-mit-quadratwurzeln",
         "gleichungen-quadratische-gleichungen"
       ]
     },
     {
-      "id": "math-plane-geometry",
+      "id": "math-functions-basics",
       "subjectId": "math",
       "names": {
-        "de": "Linien, Winkel, Dreiecke und Kreise",
-        "en": "Lines, angles, triangles and circles",
-        "fr": "Droites, angles, triangles et cercles",
-        "it": "Rette, angoli, triangoli e cerchi"
+        "de": "Funktionen: linear, quadratisch, umgekehrt proportional",
+        "en": "Functions: linear, quadratic and inverse proportion",
+        "fr": "Fonctions : affines, carrées et inverses",
+        "it": "Funzioni: lineari, quadratiche e di proporzionalità inversa"
       },
       "units": [
-        "geometrie-ebene-figuren-und-vielecke",
-        "geometrie-strecken-geraden-senkrechte-und-parallelen",
-        "geometrie-dreiecke-und-winkelsummen",
-        "geometrie-umfang-und-flaeche-ebener-figuren",
-        "geometrie-winkel-messen-und-berechnen",
-        "geometrie-kreis-umfang-flaeche-und-sektor",
-        "geometrie-winkel-an-parallelen-und-beweise",
-        "geometrie-kongruenz-und-gleichschenklige-dreiecke",
-        "geometrie-besondere-linien-inkreis-und-umkreis",
-        "geometrie-rechtwinklige-dreiecke-und-pythagoras",
-        "geometrie-kreissaetze-sehnen-tangenten-umfangswinkel",
-        "geometrie-parallelogramme-und-besondere-vierecke",
-        "geometrie-aehnlichkeit-und-zentrische-streckung",
-        "geometrie-trigonometrie"
+        "gleichungen-funktionsbegriff-und-darstellungen",
+        "gleichungen-lineare-funktionen",
+        "gleichungen-quadratische-funktionen",
+        "gleichungen-umgekehrt-proportionale-funktionen"
       ]
     },
     {
-      "id": "math-lines-circles",
+      "id": "math-sets-complex",
       "subjectId": "math",
       "names": {
-        "de": "Geraden- und Kreisgleichungen",
-        "en": "Equations of lines and circles",
-        "fr": "Équations de droites et de cercles",
-        "it": "Equazioni di rette e circonferenze"
+        "de": "Mengen und komplexe Zahlen",
+        "en": "Sets and complex numbers",
+        "fr": "Ensembles et nombres complexes",
+        "it": "Insiemi e numeri complessi"
       },
       "units": [
-        "geometrie-geraden-in-der-koordinatenebene",
-        "geometrie-kreisgleichungen-und-lage-zum-kreis"
+        "zahlen-mengen-und-teilmengen",
+        "zahlen-komplexe-zahlen"
+      ]
+    },
+    {
+      "id": "math-calculus",
+      "subjectId": "math",
+      "names": {
+        "de": "Funktionsuntersuchung und Ableitung",
+        "en": "Analysing functions and derivatives",
+        "fr": "Étude de fonctions et dérivées",
+        "it": "Studio di funzione e derivate"
+      },
+      "units": [
+        "gleichungen-funktionen-und-funktionsmodelle",
+        "gleichungen-eigenschaften-von-funktionen",
+        "gleichungen-ableitung-und-ableitungsregeln",
+        "gleichungen-exponential-und-logarithmusfunktionen",
+        "gleichungen-monotonie-und-extremwerte"
+      ]
+    },
+    {
+      "id": "math-trig-functions",
+      "subjectId": "math",
+      "names": {
+        "de": "Trigonometrische Funktionen",
+        "en": "Trigonometric functions",
+        "fr": "Fonctions trigonométriques",
+        "it": "Funzioni trigonometriche"
+      },
+      "units": [
+        "gleichungen-bogenmass-und-einheitskreis",
+        "gleichungen-trigonometrische-formeln",
+        "gleichungen-trigonometrische-funktionen"
+      ]
+    },
+    {
+      "id": "math-sequences",
+      "subjectId": "math",
+      "names": {
+        "de": "Folgen",
+        "en": "Sequences",
+        "fr": "Suites",
+        "it": "Successioni"
+      },
+      "units": [
+        "zahlen-folgen-rekursion-und-induktion",
+        "zahlen-arithmetische-folgen",
+        "zahlen-geometrische-folgen"
+      ]
+    },
+    {
+      "id": "math-plane-shapes",
+      "subjectId": "math",
+      "names": {
+        "de": "Ebene Figuren: Linien, Winkel, Fläche und Symmetrie",
+        "en": "Flat shapes: lines, angles, area and symmetry",
+        "fr": "Figures planes : droites, angles, aire et symétrie",
+        "it": "Figure piane: rette, angoli, area e simmetria"
+      },
+      "units": [
+        "geometrie-ebene-figuren-und-vielecke",
+        "geometrie-koerper-ansichten-und-netze",
+        "geometrie-lage-richtung-und-koordinaten",
+        "geometrie-strecken-geraden-senkrechte-und-parallelen",
+        "geometrie-umfang-und-flaeche-ebener-figuren",
+        "geometrie-verschiebung-und-drehung",
+        "geometrie-winkel-messen-und-berechnen",
+        "geometrie-achsen-und-punktsymmetrie",
+        "geometrie-dreiecke-und-winkelsummen",
+        "geometrie-u1",
+        "geometrie-u3"
       ]
     },
     {
       "id": "math-solids",
       "subjectId": "math",
       "names": {
-        "de": "Körper und Raum",
-        "en": "Solids and space",
-        "fr": "Solides et espace",
-        "it": "Solidi e spazio"
+        "de": "Körper: Volumen und Darstellung",
+        "en": "Solids: volume and drawing",
+        "fr": "Solides : volume et représentation",
+        "it": "Solidi: volume e rappresentazione"
       },
       "units": [
-        "geometrie-koerper-ansichten-und-netze",
-        "geometrie-koerper-darstellen-projektionen-schraegbilder",
-        "geometrie-geraden-und-ebenen-im-raum",
         "geometrie-volumen-und-oberflaeche-von-koerpern",
-        "geometrie-u4",
-        "geometrie-u2"
+        "geometrie-koerper-darstellen-projektionen-schraegbilder",
+        "geometrie-u2",
+        "geometrie-u4"
       ]
     },
     {
-      "id": "math-conics",
+      "id": "math-triangles-proof",
       "subjectId": "math",
       "names": {
-        "de": "Kegelschnitte",
-        "en": "Conic sections",
-        "fr": "Coniques",
-        "it": "Coniche"
+        "de": "Dreiecke und Beweise: Kongruenz und Pythagoras",
+        "en": "Triangles and proof: congruence and Pythagoras",
+        "fr": "Triangles et démonstrations : congruence et Pythagore",
+        "it": "Triangoli e dimostrazioni: congruenza e Pitagora"
       },
       "units": [
+        "geometrie-winkel-an-parallelen-und-beweise",
+        "geometrie-kongruenz-und-gleichschenklige-dreiecke",
+        "geometrie-besondere-linien-inkreis-und-umkreis",
+        "geometrie-rechtwinklige-dreiecke-und-pythagoras",
+        "geometrie-parallelogramme-und-besondere-vierecke"
+      ]
+    },
+    {
+      "id": "math-circles-similarity-trig",
+      "subjectId": "math",
+      "names": {
+        "de": "Kreis, Ähnlichkeit und Trigonometrie",
+        "en": "Circles, similarity and trigonometry",
+        "fr": "Cercle, similitude et trigonométrie",
+        "it": "Cerchio, similitudine e trigonometria"
+      },
+      "units": [
+        "geometrie-kreis-umfang-flaeche-und-sektor",
+        "geometrie-aehnlichkeit-und-zentrische-streckung",
+        "geometrie-kreissaetze-sehnen-tangenten-umfangswinkel",
+        "geometrie-trigonometrie"
+      ]
+    },
+    {
+      "id": "math-analytic-geometry",
+      "subjectId": "math",
+      "names": {
+        "de": "Analytische Geometrie: Geraden, Kreise, Kegelschnitte",
+        "en": "Coordinate geometry: lines, circles and conics",
+        "fr": "Géométrie analytique : droites, cercles et coniques",
+        "it": "Geometria analitica: rette, circonferenze e coniche"
+      },
+      "units": [
+        "geometrie-geraden-in-der-koordinatenebene",
         "geometrie-ellipse",
-        "geometrie-hyperbel-und-parabel"
-      ]
-    },
-    {
-      "id": "math-functions",
-      "subjectId": "math",
-      "names": {
-        "de": "Funktionen, Trigonometrie und Ableitung",
-        "en": "Functions, trigonometry and derivatives",
-        "fr": "Fonctions, trigonométrie et dérivées",
-        "it": "Funzioni, trigonometria e derivate"
-      },
-      "units": [
-        "gleichungen-funktionsbegriff-und-darstellungen",
-        "gleichungen-lineare-funktionen",
-        "gleichungen-quadratische-funktionen",
-        "gleichungen-funktionen-und-funktionsmodelle",
-        "gleichungen-bogenmass-und-einheitskreis",
-        "gleichungen-trigonometrische-formeln",
-        "gleichungen-trigonometrische-funktionen",
-        "gleichungen-umgekehrt-proportionale-funktionen",
-        "gleichungen-eigenschaften-von-funktionen",
-        "gleichungen-ableitung-und-ableitungsregeln",
-        "gleichungen-monotonie-und-extremwerte",
-        "gleichungen-exponential-und-logarithmusfunktionen"
+        "geometrie-hyperbel-und-parabel",
+        "geometrie-kreisgleichungen-und-lage-zum-kreis"
       ]
     },
     {
       "id": "math-vectors",
       "subjectId": "math",
       "names": {
-        "de": "Vektoren",
-        "en": "Vectors",
-        "fr": "Vecteurs",
-        "it": "Vettori"
+        "de": "Vektoren und Raum",
+        "en": "Vectors and space",
+        "fr": "Vecteurs et espace",
+        "it": "Vettori e spazio"
       },
       "units": [
+        "geometrie-geraden-und-ebenen-im-raum",
         "geometrie-vektoren-in-der-ebene",
         "geometrie-vektoren-und-koordinaten-im-raum",
         "geometrie-skalarprodukt-und-geometrie-mit-vektoren",
@@ -258,56 +345,53 @@
       ]
     },
     {
-      "id": "math-sequences",
+      "id": "math-data-chance",
       "subjectId": "math",
       "names": {
-        "de": "Muster und Folgen",
-        "en": "Patterns and sequences",
-        "fr": "Régularités et suites",
-        "it": "Regolarità e successioni"
+        "de": "Daten, Mittelwerte und Zufall",
+        "en": "Data, averages and chance",
+        "fr": "Données, moyennes et hasard",
+        "it": "Dati, medie e caso"
       },
       "units": [
-        "zahlen-folgen-rekursion-und-induktion",
-        "zahlen-arithmetische-folgen",
-        "zahlen-geometrische-folgen",
-        "zahlen-u4"
+        "daten-daten-ordnen-und-darstellen",
+        "daten-mittelwert-median-und-modalwert",
+        "daten-diagramme-und-histogramme-lesen",
+        "daten-zufall-und-wahrscheinlichkeit-einschaetzen",
+        "daten-u1"
       ]
     },
     {
       "id": "math-statistics",
       "subjectId": "math",
       "names": {
-        "de": "Statistik",
-        "en": "Statistics",
-        "fr": "Statistique",
-        "it": "Statistica"
+        "de": "Statistik: Erhebung, Streuung und Regression",
+        "en": "Statistics: surveys, spread and regression",
+        "fr": "Statistique : enquêtes, dispersion et régression",
+        "it": "Statistica: indagini, dispersione e regressione"
       },
       "units": [
         "daten-stichproben-und-stichprobenverfahren",
-        "daten-daten-ordnen-und-darstellen",
-        "daten-mittelwert-median-und-modalwert",
-        "daten-diagramme-und-histogramme-lesen",
         "daten-statistische-untersuchungen-durchfuehren",
-        "daten-korrelation-und-lineare-regression",
         "daten-streuung-quartile-und-boxplots",
-        "daten-zufallsvariablen-und-verteilungen",
-        "daten-u1"
+        "daten-korrelation-und-lineare-regression"
       ]
     },
     {
       "id": "math-probability",
       "subjectId": "math",
       "names": {
-        "de": "Wahrscheinlichkeit",
-        "en": "Probability",
-        "fr": "Probabilités",
-        "it": "Probabilità"
+        "de": "Wahrscheinlichkeit und Verteilungen",
+        "en": "Probability and distributions",
+        "fr": "Probabilités et lois",
+        "it": "Probabilità e distribuzioni"
       },
       "units": [
-        "daten-zufall-und-wahrscheinlichkeit-einschaetzen",
         "daten-wahrscheinlichkeiten-berechnen",
         "daten-ereignisse-und-mehrstufige-zufallsexperimente",
-        "daten-bedingte-wahrscheinlichkeit-und-bayes"
+        "daten-bedingte-wahrscheinlichkeit-und-bayes",
+        "daten-kombinationen-und-binomischer-lehrsatz",
+        "daten-zufallsvariablen-und-verteilungen"
       ]
     },
     {

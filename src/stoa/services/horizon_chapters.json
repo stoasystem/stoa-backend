@@ -11,7 +11,7 @@
         "it": "Calcolo integrale"
       },
       "zoneIds": [
-        "math-functions",
+        "math-calculus",
         "math-sequences"
       ]
     },
@@ -25,7 +25,7 @@
         "it": "Equazioni differenziali"
       },
       "zoneIds": [
-        "math-functions"
+        "math-calculus"
       ]
     },
     {
@@ -38,7 +38,8 @@
         "it": "Analisi di Fourier"
       },
       "zoneIds": [
-        "math-functions",
+        "math-calculus",
+        "math-trig-functions",
         "math-sequences"
       ]
     },
@@ -52,8 +53,8 @@
         "it": "Numeri complessi"
       },
       "zoneIds": [
-        "math-number-systems",
-        "math-functions",
+        "math-sets-complex",
+        "math-trig-functions",
         "math-vectors"
       ]
     },
@@ -68,7 +69,7 @@
       },
       "zoneIds": [
         "math-vectors",
-        "math-equations"
+        "math-linear-equations"
       ]
     },
     {
@@ -95,8 +96,8 @@
         "it": "Teoria dei numeri e crittografia"
       },
       "zoneIds": [
-        "math-number-systems",
-        "math-counting"
+        "math-fractions-decimals",
+        "math-probability"
       ]
     },
     {
@@ -111,7 +112,7 @@
       "zoneIds": [
         "physics-waves-sound-light",
         "physics-circuits-magnetism",
-        "math-functions",
+        "math-trig-functions",
         "math-sequences"
       ]
     },
@@ -142,7 +143,7 @@
       "zoneIds": [
         "physics-fields-modern",
         "physics-waves-sound-light",
-        "math-functions"
+        "math-calculus"
       ]
     },
     {

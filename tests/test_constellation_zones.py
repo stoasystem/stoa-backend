@@ -8,6 +8,8 @@ out from the stars' prerequisites, and it is meant to have no loop.
 from __future__ import annotations
 
 from collections import Counter
+import json
+from pathlib import Path
 from typing import Any
 
 from scripts import seed_practice
@@ -32,21 +34,54 @@ def _seeded_edges() -> list[dict[str, str]]:
     ]
 
 
-#: The loops the seed's prerequisites make between zones today, listed on #753
-#: for a decision on how to cut them. The goal is none; until it is decided this
-#: pins them, so a new loop fails here and so does a loop that is gone.
+#: The loops the seed's prerequisites make between zones today. The goal is none.
+#: Mathematics was re-cut on #753 (one idea per zone, at most three school years)
+#: and has one loop left, closed only by the placeholder stars (`brueche-u2` ->
+#: `gleichungen-u1`, `geometrie-u1`) that are to be merged into real stars; it
+#: goes with them. English and physics are not re-cut yet. This pins the loops,
+#: so a new one fails here and so does one that is gone.
 LOOPS_AWAITING_DECISION = [
-    [
-        "math-integers", "math-measures", "math-shapes", "math-fractions",
-        "math-number-systems", "math-equations", "math-plane-geometry",
-    ],
-    ["math-statistics", "math-probability"],
+    ["math-ratio-percent", "math-linear-equations", "math-plane-shapes"],
     [
         "english-food", "english-verbs", "english-word-classes", "english-daily-school",
         "english-me-health", "english-nature-science", "english-sentences",
     ],
     ["physics-forces", "physics-motion-energy", "physics-heat"],
 ]
+
+#: The placeholder stars of the first seed (ZAP), to be merged into the real stars
+#: with the same content (#753). Their school year says nothing about their content.
+PLACEHOLDER_STARS = frozenset(
+    unit["unit_id"] for unit in _seeded_units() if unit["unit_id"].rsplit("-", 1)[-1] in {"u1", "u2", "u3", "u4"}
+)
+
+#: How many school years a zone may span (#753: one idea per zone).
+MOST_YEARS_IN_A_ZONE = 3
+
+
+def test_no_math_zone_spans_more_than_three_school_years() -> None:
+    years = json.loads(
+        (Path(__file__).parent / "fixtures" / "math_star_school_years_753.json").read_text(encoding="utf-8")
+    )["starSchoolYears"]
+    wide = {}
+    for zone in zones.zones():
+        if zone["subjectId"] != "math":
+            continue
+        known = [years[unit_id] for unit_id in zone["units"] if unit_id in years and unit_id not in PLACEHOLDER_STARS]
+        assert known, zone["id"]
+        if max(known) - min(known) > MOST_YEARS_IN_A_ZONE:
+            wide[zone["id"]] = (min(known), max(known))
+
+    assert wide == {}
+
+
+def test_the_loop_left_in_mathematics_is_the_placeholder_stars_own() -> None:
+    real = [
+        edge for edge in _seeded_edges()
+        if edge["from"] not in PLACEHOLDER_STARS and edge["to"] not in PLACEHOLDER_STARS
+    ]
+
+    assert [loop for loop in zones.cycles(zones.dependencies(real)) if loop[0].startswith("math-")] == []
 
 
 def test_every_seeded_star_is_in_exactly_one_zone() -> None:
@@ -77,7 +112,7 @@ def test_a_zone_holds_only_stars_of_its_own_subject() -> None:
 def test_every_zone_has_a_unique_id_and_a_name_in_each_language() -> None:
     ids = [zone["id"] for zone in zones.zones()]
 
-    assert len(ids) == len(set(ids)) == 41
+    assert len(ids) == len(set(ids)) == 48
     for zone in zones.zones():
         assert {locale: bool(zone["names"].get(locale)) for locale in zones.LOCALES} == {
             locale: True for locale in zones.LOCALES
@@ -90,23 +125,23 @@ def test_the_zone_order_has_no_loops_but_the_ones_awaiting_a_decision() -> None:
 
 def test_a_zone_comes_before_another_when_one_of_its_stars_is_a_prerequisite() -> None:
     edges = [
-        # integers -> fractions, twice: one zone edge.
+        # numbers to 1000 -> fractions and decimals, twice: one zone edge.
         {"from": "zahlen-zahlenraum-bis-20", "to": "brueche-u1"},
-        {"from": "zahlen-u1", "to": "brueche-u2"},
+        {"from": "zahlen-u2", "to": "zahlen-rechnen-mit-dezimalzahlen"},
         # Inside one zone, and to a star in no zone: no zone edge.
-        {"from": "zahlen-u1", "to": "zahlen-u2"},
-        {"from": "zahlen-u1", "to": "not-a-star"},
+        {"from": "zahlen-zahlenraum-bis-20", "to": "zahlen-u2"},
+        {"from": "zahlen-u2", "to": "not-a-star"},
     ]
 
-    assert zones.dependencies(edges) == [{"from": "math-integers", "to": "math-fractions"}]
+    assert zones.dependencies(edges) == [{"from": "math-counting-to-1000", "to": "math-fractions-decimals"}]
 
 
 def test_a_loop_between_zones_is_found_and_a_chain_is_not() -> None:
-    chain = [{"from": "math-integers", "to": "math-fractions"}]
-    loop = [*chain, {"from": "math-fractions", "to": "math-integers"}]
+    chain = [{"from": "math-counting-to-1000", "to": "math-fractions-decimals"}]
+    loop = [*chain, {"from": "math-fractions-decimals", "to": "math-counting-to-1000"}]
 
     assert zones.cycles(chain) == []
-    assert zones.cycles(loop) == [["math-integers", "math-fractions"]]
+    assert zones.cycles(loop) == [["math-counting-to-1000", "math-fractions-decimals"]]
 
 
 def _ready(unit_id: str, topic_id: str) -> mastery.UnitMastery:
@@ -159,21 +194,23 @@ def test_the_star_map_sends_every_zone_with_its_stars_years_and_order() -> None:
 
     by_id = {zone["zoneId"]: zone for zone in sky["zones"]}
     assert [zone["zoneId"] for zone in sky["zones"]] == [zone["id"] for zone in zones.zones()]
-    assert by_id["math-integers"] == {
-        "zoneId": "math-integers",
+    assert by_id["math-counting-to-1000"] == {
+        "zoneId": "math-counting-to-1000",
         "subjectId": "math",
         "names": {
-            "de": "Zahlen, Rechnen und Logik",
-            "en": "Numbers, arithmetic and logic",
-            "fr": "Nombres, calcul et logique",
-            "it": "Numeri, calcolo e logica",
+            "de": "Zahlen bis 1000: Stellenwert, Plus und Minus",
+            "en": "Numbers to 1000: place value, adding and subtracting",
+            "fr": "Nombres jusqu'à 1000 : valeur de position, addition et soustraction",
+            "it": "Numeri fino a 1000: valore posizionale, addizione e sottrazione",
         },
-        # In the table's order; a star's year is its earliest practice set's.
-        "unitIds": ["zahlen-zahlenraum-bis-20", "zahlen-u1"],
-        "years": {"from": 3, "to": 6},
+        "unitIds": ["zahlen-zahlenraum-bis-20"],
+        "years": {"from": 3, "to": 3},
     }
+    # A star's year is its earliest practice set's.
+    assert by_id["math-times-divide"]["unitIds"] == ["zahlen-u1"]
+    assert by_id["math-times-divide"]["years"] == {"from": 6, "to": 6}
     # A star with no year of its own takes none; a zone with no star on the map is empty.
-    assert by_id["math-fractions"]["unitIds"] == ["brueche-u1"]
-    assert by_id["math-fractions"]["years"] is None
+    assert by_id["math-fractions-decimals"]["unitIds"] == ["brueche-u1"]
+    assert by_id["math-fractions-decimals"]["years"] is None
     assert by_id["physics-heat"]["unitIds"] == []
-    assert sky["zoneDependencies"] == [{"from": "math-integers", "to": "math-fractions"}]
+    assert sky["zoneDependencies"] == [{"from": "math-times-divide", "to": "math-fractions-decimals"}]
