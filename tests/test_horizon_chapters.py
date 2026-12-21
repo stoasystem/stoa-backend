@@ -34,7 +34,7 @@ TABLE: dict[str, Any] = {
             "id": "horizon-math-fourier-analysis",
             "subjectId": "math",
             "names": NAMES,
-            "zoneIds": ["math-functions", "math-sequences"],
+            "zoneIds": ["math-calculus", "math-sequences"],
         },
         {
             "id": "horizon-physics-signal-processing",
@@ -45,7 +45,7 @@ TABLE: dict[str, Any] = {
                 "fr": "Traitement du signal",
                 "it": "Elaborazione dei segnali",
             },
-            "zoneIds": ["physics-waves-sound-light", "math-functions"],
+            "zoneIds": ["physics-waves-sound-light", "math-calculus"],
         },
     ]
 }
@@ -55,13 +55,13 @@ SENT = [
         "chapterId": "horizon-math-fourier-analysis",
         "subjectId": "math",
         "names": NAMES,
-        "zoneIds": ["math-functions", "math-sequences"],
+        "zoneIds": ["math-calculus", "math-sequences"],
     },
     {
         "chapterId": "horizon-physics-signal-processing",
         "subjectId": "physics",
         "names": TABLE["chapters"][1]["names"],
-        "zoneIds": ["physics-waves-sound-light", "math-functions"],
+        "zoneIds": ["physics-waves-sound-light", "math-calculus"],
     },
 ]
 
@@ -98,8 +98,8 @@ def test_a_chapter_is_sent_with_its_names_and_the_zones_it_sits_on(
         ({"subjectId": "chemistry"}, "no zone has subject"),
         ({"names": {**NAMES, "it": ""}}, "no name in it"),
         ({"zoneIds": []}, "one or more distinct zones"),
-        ({"zoneIds": ["math-functions", "math-functions"]}, "one or more distinct zones"),
-        ({"zoneIds": ["math-calculus"]}, "'math-calculus' is no zone"),
+        ({"zoneIds": ["math-calculus", "math-calculus"]}, "one or more distinct zones"),
+        ({"zoneIds": ["math-integers"]}, "'math-integers' is no zone"),
         # Across subjects only between mathematics and physics.
         ({"zoneIds": ["english-culture"]}, "'english-culture' is a zone of 'english'"),
     ],

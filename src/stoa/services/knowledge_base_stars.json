@@ -1560,8 +1560,7 @@
    "description": "Winkel erkennen, einteilen, messen, umrechnen und mit Neben-, Scheitel-, Komplement- und Supplementwinkeln rechnen.",
    "order": 10,
    "prerequisites": [
-    "geometrie-strecken-geraden-senkrechte-und-parallelen",
-    "gleichungen-lineare-gleichungen-loesen"
+    "geometrie-strecken-geraden-senkrechte-und-parallelen"
    ]
   },
   "geometrie-verschiebung-und-drehung": {
