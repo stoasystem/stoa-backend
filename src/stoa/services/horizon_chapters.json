@@ -1,5 +1,5 @@
 {
-  "note": "Horizon chapters of the learning network (#754): far chapters with names and dependencies, no exercises. The list drafted on #754, approved 2026-12-21: mathematics and physics only (no English for now), integral calculus in until it has stars of its own, no dependencies between chapters.",
+  "note": "Horizon chapters of the learning network (#754): far chapters with names and dependencies, no exercises. The list drafted on #754, approved 2026-12-21: mathematics and physics only (no English for now), integral calculus in until it has stars of its own, no dependencies between chapters. Six zone ids moved to the finer zones that now hold what the chapter builds on (2026-12-22).",
   "chapters": [
     {
       "id": "horizon-math-integral-calculus",
@@ -83,7 +83,7 @@
       },
       "zoneIds": [
         "math-statistics",
-        "math-probability"
+        "math-distributions"
       ]
     },
     {
@@ -111,7 +111,7 @@
       },
       "zoneIds": [
         "physics-waves-sound-light",
-        "physics-circuits-magnetism",
+        "physics-ac-radio",
         "math-trig-functions",
         "math-sequences"
       ]
@@ -126,7 +126,7 @@
         "it": "Elettrodinamica"
       },
       "zoneIds": [
-        "physics-circuits-magnetism",
+        "physics-ac-radio",
         "physics-fields-modern",
         "math-vectors"
       ]
@@ -157,7 +157,7 @@
       },
       "zoneIds": [
         "physics-fields-modern",
-        "physics-motion-energy",
+        "physics-throws-orbits",
         "math-vectors"
       ]
     },
@@ -171,7 +171,7 @@
         "it": "Astrofisica e cosmologia"
       },
       "zoneIds": [
-        "physics-motion-energy",
+        "physics-throws-orbits",
         "physics-waves-sound-light",
         "physics-fields-modern"
       ]
@@ -187,7 +187,7 @@
       },
       "zoneIds": [
         "physics-heat",
-        "math-probability"
+        "math-distributions"
       ]
     },
     {
