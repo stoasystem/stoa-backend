@@ -103,6 +103,9 @@ term of a number and letters is compared without spaces (`3 a b` is `3ab`);
 prompt asks for: the counted noun or the unit (`5 Personen`, `13 Zentimeter`,
 `18 °C`, `CHF 12`), the asked quantity (`AB = 5`), and a number in scientific notation for a
 plain one (`5·10^3` for `5000`). `asked_form` has the rules (stoa-backend#772).
+It also takes the answer said in words where the prompt asks for it (`keine` for 0,
+`drei Viertel`, `etwa 1900`, `das Zweifache`, `1 1/4` for `5/4`); `worded_form` has
+those rules.
 
 It does not make different values equal. `4/6` is not `2/3`: several exercises ask
 for the reduced fraction, so which equivalent forms count is the author's call,
@@ -119,7 +122,7 @@ import re
 import unicodedata
 from typing import Any
 
-from stoa.services import asked_form
+from stoa.services import asked_form, worded_form
 
 #: How many alternative answers one exercise may list, and how long each may be.
 MAX_ACCEPTED_ANSWERS = 20
@@ -518,7 +521,8 @@ def judge_challenge(
     `locale` is the language the student reads the exercise in; in English a
     comma may also group thousands (see the module docstring). An answer that names
     what the prompt asks for (`5 Personen`, `AB = 5`) or is in scientific notation is
-    also judged as the bare number (`asked_form`).
+    also judged as the bare number (`asked_form`), and one said in words as the value
+    it says (`worded_form`).
     """
     key = challenge.get("correct_answer", challenge.get("answer_key", ""))
     alternatives = accepted_answers(challenge)
@@ -540,13 +544,15 @@ def judge_challenge(
     if challenge.get("options") or not isinstance(submitted, str):
         return False
     prompts = _prompts(challenge)
-    return any(
-        right(reading)
-        for answer in written
-        for reading in asked_form.readings(
-            normalize_answer(answer), prompts, challenge.get("figure")
-        )
-    )
+    figure = challenge.get("figure")
+    for answer in map(normalize_answer, written):
+        said = worded_form.readings(answer, prompts)
+        if any(right(reading) for reading in said):
+            return True
+        for form in (answer, *said):
+            if any(right(reading) for reading in asked_form.readings(form, prompts, figure)):
+                return True
+    return False
 
 
 def _prompts(challenge: Mapping[str, Any]) -> list[str]:

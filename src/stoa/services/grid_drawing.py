@@ -36,7 +36,8 @@ Anything else is not an answer (`submitted_drawing` raises `ValueError`).
 - `{kind: "polygon", shape?, area?, perimeter?}`: one of the student's polygons
   is a `triangle`, `rectangle` or `square` (a square is a rectangle too) and
   has this area and this perimeter. A perimeter is rational only when every
-  side is, so a side along a diagonal never matches one.
+  side is, so a side along a diagonal never matches one. Segments that join into
+  one closed outline, every corner on exactly two of them, are a polygon too.
 - `{kind: "image", of: [labels of given points], rotate: {center: [x, y],
   angle: 90 | 180 | 270}}`, or `reflect: {through: [[x, y], [x, y]]}`, or
   `translate: [dx, dy]`: the student drew the image of those given points, as
@@ -419,6 +420,38 @@ def _edges(corners: list[Point]) -> set[frozenset[Point]]:
     return {frozenset((corners[index], corners[(index + 1) % len(corners)])) for index in range(len(corners))}
 
 
+def _outlines(segments: list[frozenset[Point]]) -> list[list[Point]]:
+    """The closed outlines a drawing's segments form, each as a polygon's corners in order.
+
+    Only segments that go round once: where a corner has a third segment, or an end is
+    open, that part of the drawing is no outline.
+    """
+    ends: dict[Point, set[Point]] = {}
+    for segment in segments:
+        if len(segment) == 2:
+            a, b = segment
+            ends.setdefault(a, set()).add(b)
+            ends.setdefault(b, set()).add(a)
+    outlines: list[list[Point]] = []
+    seen: set[Point] = set()
+    for start in ends:
+        if start in seen:
+            continue
+        part = [start]
+        seen.add(start)
+        for corner in part:
+            for other in ends[corner] - seen:
+                seen.add(other)
+                part.append(other)
+        if any(len(ends[corner]) != 2 for corner in part) or len(part) > MAX_POLYGON_CORNERS:
+            continue
+        corners = [start, next(iter(ends[start]))]
+        while (following := next(iter(ends[corners[-1]] - {corners[-2]}))) != start:
+            corners.append(following)
+        outlines.append(corners)
+    return outlines
+
+
 class _Placed:
     """A drawing with its labels resolved to where they lie."""
 
@@ -547,7 +580,7 @@ def _holds(check: Mapping[str, Any], placed: _Placed, grid: Grid) -> bool:
         mirrored_edges = {frozenset(_reflect(point, line) for point in edge) for edge in edges}
         return mirrored_points == points and mirrored_edges == edges
     drawing = placed.drawing
-    actual = {"points": len(drawing.points), "segments": len(drawing.segments), "polygons": len(drawing.polygons)}
+    actual = {"points": len(drawing.points), "segments": len(drawing.segments), "polygons": len(placed.polygons)}
     return all(_whole(check[name]) == actual[name] for name in actual if name in check)
 
 
@@ -560,6 +593,12 @@ def judge(drawing: Drawing, challenge: Mapping[str, Any]) -> bool:
     if any(check_issue(check, grid) is not None for check in checks):
         return False
     placed = _Placed(drawing, grid.given)
+    if all(_holds(check, placed, grid) for check in checks):
+        return True
+    outlines = _outlines(placed.segments)
+    if not outlines:
+        return False
+    placed.polygons += outlines
     return all(_holds(check, placed, grid) for check in checks)
 
 

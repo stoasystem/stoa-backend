@@ -140,9 +140,25 @@ def test_any_rectangle_of_area_12_is_right(published, corners: list[tuple[int, i
         {"points": _points(P=(1, 1), Q=(5, 1), R=(5, 4), S=(1, 5)), "polygons": [["P", "Q", "R", "S"]]},
         # A rectangle of area 15.
         {"points": _points(P=(1, 1), Q=(6, 1), R=(6, 4), S=(1, 4)), "polygons": [["P", "Q", "R", "S"]]},
-        # The four sides drawn as segments, but no polygon.
+        # Three sides drawn as segments: the outline is open.
         {"points": _points(P=(1, 1), Q=(5, 1), R=(5, 4), S=(1, 4)),
+         "segments": [["P", "Q"], ["Q", "R"], ["R", "S"]]},
+        # Four segments, closed, of area 15.
+        {"points": _points(P=(1, 1), Q=(6, 1), R=(6, 4), S=(1, 4)),
          "segments": [["P", "Q"], ["Q", "R"], ["R", "S"], ["S", "P"]]},
+        # Four segments that make a parallelogram of area 12, no rectangle.
+        {"points": _points(P=(1, 1), Q=(5, 1), R=(6, 4), S=(2, 4)),
+         "segments": [["P", "Q"], ["Q", "R"], ["R", "S"], ["S", "P"]]},
+        # Four sides of a rectangle that cross instead of going round.
+        {"points": _points(P=(1, 1), Q=(5, 1), R=(5, 4), S=(1, 4)),
+         "segments": [["P", "R"], ["R", "Q"], ["Q", "S"], ["S", "P"]]},
+        # A diagonal drawn as well: the segments go round more than once.
+        {"points": _points(P=(1, 1), Q=(5, 1), R=(5, 4), S=(1, 4)),
+         "segments": [["P", "Q"], ["Q", "R"], ["R", "S"], ["S", "P"], ["P", "R"]]},
+        # Two rectangles, one of them of segments.
+        {"points": _points(P=(1, 1), Q=(5, 1), R=(5, 4), S=(1, 4), T=(6, 0), U=(8, 0), V=(8, 5), W=(6, 5)),
+         "segments": [["P", "Q"], ["Q", "R"], ["R", "S"], ["S", "P"]],
+         "polygons": [["T", "U", "V", "W"]]},
         # One side missing: three corners make a triangle.
         {"points": _points(P=(1, 1), Q=(5, 1), R=(5, 4)), "polygons": [["P", "Q", "R"]]},
         # Two rectangles where one is asked for.
@@ -152,6 +168,15 @@ def test_any_rectangle_of_area_12_is_right(published, corners: list[tuple[int, i
 )
 def test_a_wrong_rectangle_is_wrong(published, drawing: dict[str, Any]) -> None:
     assert not _right(RECTANGLE, drawing)
+
+
+def test_segments_that_close_are_the_rectangle_too(published) -> None:
+    corners = _points(P=(1, 1), Q=(5, 1), R=(5, 4), S=(1, 4))
+    # In any order and either way round (the user's decision on #772).
+    assert _right(RECTANGLE, {"points": corners,
+                              "segments": [["P", "Q"], ["Q", "R"], ["R", "S"], ["S", "P"]]})
+    assert _right(RECTANGLE, {"points": corners,
+                              "segments": [["S", "R"], ["P", "Q"], ["P", "S"], ["R", "Q"]]})
 
 
 def test_the_rotated_triangle_is_right_however_it_is_drawn(published) -> None:

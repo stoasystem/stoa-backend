@@ -548,6 +548,8 @@ class _Asked:
     counted: _Counted | None
     units: frozenset[str]
     names: frozenset[str]
+    #: Whether the question itself counts things, not units.
+    counts: bool
     #: The values the prompt itself shows as a power of ten.
     powers: frozenset[Decimal]
 
@@ -567,6 +569,12 @@ def _scientific(mantissa: str, exponent: str) -> Decimal | None:
         return None
     value = Decimal(mantissa.replace(",", ".")).scaleb(power)
     return value if value.adjusted() <= 25 else None
+
+
+def _is_the_question(text: str) -> bool:
+    """Whether the first sentence of a text is its only question, or it asks none."""
+    first = _SENTENCE_END.split(text, maxsplit=1)[0]
+    return text.count("?") == ("?" in first)
 
 
 @lru_cache(maxsize=2048)
@@ -641,6 +649,7 @@ def _read(prompt: str) -> _Asked:
     }
     return _Asked(
         counted=counted,
+        counts=counted is not None and counted.unit is None and _is_the_question(text[where:]),
         units=frozenset(units),
         names=_asked_names(asking[0]) if asking else frozenset(),
         powers=frozenset(powers),
@@ -811,6 +820,11 @@ def _without_nameless_length(asked: _Asked, figure: object) -> _Asked:
     if isinstance(figure, str) and "<svg" in figure and not _FIGURE_UNIT.search(figure):
         return asked
     return replace(asked, units=asked.units - {_LENGTH_UNIT})
+
+
+def counts_things(prompt: str) -> bool:
+    """Whether a prompt asks for a number of things (`Wie viele Kommas fehlen?`)."""
+    return _read(prompt).counts
 
 
 def readings(answer: str, prompts: Iterable[str], figure: object = None) -> list[str]:
