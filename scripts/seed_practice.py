@@ -188,7 +188,7 @@ ACCEPTED_ANSWERS: dict[str, list[str]] = {
     "gleichungen-l1-c2": ["x=14"],
     "gleichungen-l2-c1": ["x=7"],
     "gleichungen-l2-c2": ["x=7"],
-    "gleichungen-l3-c1": ["17=x-8", "17+8=x", "8+17=x", "x=17+8", "x=8+17"],
+    "gleichungen-l3-c1": ["17=x-8", "17+8=x", "8+17=x", "x=17+8", "x=8+17", "x-17=8", "8=x-17"],
     "gleichungen-l3-c2": ["x=6"],
     "gleichungen-l4-c1": ["x=8"],
     "gleichungen-l4-c2": ["12 Jahre", "12 Jahre alt"],
