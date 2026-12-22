@@ -29,7 +29,8 @@ differences in how a value is *written*, never in what it is:
 - a missing zero before the decimal point (`.6` is `0.6`, `-.5` is `-0.5`, `,25`
   is `0.25`);
 - spaces next to the separators of a list (`7 ; -7` is `7;-7`) and of a point's
-  coordinates (`P(2 | 3)`), and next to the degree sign;
+  coordinates (`P(2 | 3)`), next to the degree sign, and before a percent sign
+  (`40 %` is `40%`);
 - the typographic apostrophe an iPad types and the prime of minutes (`63°12’`
   and `63°12′` are `63°12'`).
 
@@ -44,7 +45,7 @@ still counts too, so nothing judged right before is judged wrong now.
 
 A key that is a whole number from 0 to 20 (`4`, also `4.0` or `4.–`) also takes
 that number written as a word in German, English, French or Italian (`vier`,
-`four`, `quatre`, `quattro`; `ein`, `eine`, `einer`, `un`, `une`, `uno`, `una` for
+`four`, `quatre`, `quattro`; `ein`, `eine`, `einen`, `einer`, `un`, `une`, `uno`, `una` for
 1, `zwo` for 2), in whatever language the student reads: the reading languages
 already all take the German key, so they all take the German word, and no word
 means two different numbers across the four. Up to 20 because those are words of
@@ -98,6 +99,14 @@ lists the bare noun does not ask for its article. A key that keeps the article
 term of a number and letters is compared without spaces (`3 a b` is `3ab`);
 `3(a*b)` and `3·a·b` are other writings the author lists.
 
+`judge_challenge`, which has the prompt, also takes the answer that names what the
+prompt asks for: the counted noun or the unit (`5 Personen`, `13 Zentimeter`,
+`18 °C`, `CHF 12`), the asked quantity (`AB = 5`), and a number in scientific notation for a
+plain one (`5·10^3` for `5000`). `asked_form` has the rules (stoa-backend#772).
+It also takes the answer said in words where the prompt asks for it (`keine` for 0,
+`drei Viertel`, `etwa 1900`, `das Zweifache`, `1 1/4` for `5/4`); `worded_form` has
+those rules.
+
 It does not make different values equal. `4/6` is not `2/3`: several exercises ask
 for the reduced fraction, so which equivalent forms count is the author's call,
 written down as `accepted_answers` (a mixed number, a decimal, a value with its
@@ -113,6 +122,7 @@ import re
 import unicodedata
 from typing import Any
 
+from stoa.services import asked_form, worded_form
 
 #: How many alternative answers one exercise may list, and how long each may be.
 MAX_ACCEPTED_ANSWERS = 20
@@ -140,6 +150,8 @@ _POWER_OF_UNIT = re.compile(rf"({_UNIT})\^([23])(?!\d)")
 _BRACKETED_EXPONENT = re.compile(r"\^\((-?\d+)\)")
 # `3 x 10^-29`: an x between a number and a power of ten is the times sign.
 _TIMES_X = re.compile(r"(\d) ?x ?(?=10\^)")
+# `40 %` is `40%`.
+_PERCENT_SPACING = re.compile(r"(?<=\d) %")
 # 34.– / 34.- / 34.— : Swiss prices with no centimes.
 _WHOLE_PRICE = re.compile(r"(\d)\.[-–—]+(?!\d)")
 # A number as a pupil writes it: optional thousands, optional , or . decimals.
@@ -190,7 +202,7 @@ def normalize_answer(value: object) -> str:
     text = _WHOLE_PRICE.sub(r"\1", text)
     text = _NO_LEADING_ZERO.sub(r"0\1", text)
     text = _NUMBER.sub(_canonical_number, text)
-    text = _OPERATOR_SPACING.sub(r"\1", text)
+    text = _PERCENT_SPACING.sub("%", _OPERATOR_SPACING.sub(r"\1", text))
     text = _BRACKETED_EXPONENT.sub(r"^\1", text)
     text = _TIMES_X.sub(r"\1·", text)
     text = _POWER_OF_UNIT.sub(r"\1\2", text)
@@ -238,7 +250,7 @@ _NUMBER_WORDS: dict[str, int] = {
     for number, words in enumerate(
         (
             "null zero zéro",
-            "eins ein eine einer one un une uno una",
+            "eins ein eine einen einer one un une uno una",
             "zwei zwo two deux due",
             "drei three trois tre",
             "vier four quatre quattro",
@@ -406,6 +418,11 @@ def accepted_answers(challenge: Mapping[str, Any]) -> list[str]:
 UNORDERED_FIELD = "answers_unordered"
 
 
+#: Where a localized copy of a row keeps the prompt in the language it is stored in
+#: (`exercise_localization.localized`); never stored and never sent to a client.
+STORED_PROMPT = "stored_prompt"
+
+
 def answers_unordered(challenge: Mapping[str, Any]) -> bool:
     """Whether a challenge row's solutions may come in any order; only `True` says so."""
     return challenge.get(UNORDERED_FIELD) is True
@@ -502,7 +519,10 @@ def judge_challenge(
     """Judge a submission against one stored challenge row.
 
     `locale` is the language the student reads the exercise in; in English a
-    comma may also group thousands (see the module docstring).
+    comma may also group thousands (see the module docstring). An answer that names
+    what the prompt asks for (`5 Personen`, `AB = 5`) or is in scientific notation is
+    also judged as the bare number (`asked_form`), and one said in words as the value
+    it says (`worded_form`).
     """
     key = challenge.get("correct_answer", challenge.get("answer_key", ""))
     alternatives = accepted_answers(challenge)
@@ -513,9 +533,35 @@ def judge_challenge(
             unordered and judge_unordered(answer, (key, *alternatives))
         )
 
-    if right(submitted):
-        return True
+    written = [submitted]
     if locale == "en":
         english = _without_comma_thousands(submitted)
-        return english != submitted and right(english)
+        if english != submitted:
+            written.append(english)
+    if any(right(answer) for answer in written):
+        return True
+    # An option is picked as it stands; only a typed answer has a form of its own.
+    if challenge.get("options") or not isinstance(submitted, str):
+        return False
+    prompts = _prompts(challenge)
+    figure = challenge.get("figure")
+    for answer in map(normalize_answer, written):
+        said = worded_form.readings(answer, prompts)
+        if any(right(reading) for reading in said):
+            return True
+        for form in (answer, *said):
+            if any(right(reading) for reading in asked_form.readings(form, prompts, figure)):
+                return True
     return False
+
+
+def _prompts(challenge: Mapping[str, Any]) -> list[str]:
+    """The exercise's question in every language the row has it in."""
+    translations = challenge.get("translations")
+    texts = translations.values() if isinstance(translations, Mapping) else ()
+    prompts = [
+        challenge.get("prompt"),
+        challenge.get(STORED_PROMPT),
+        *(text.get("prompt") for text in texts if isinstance(text, Mapping)),
+    ]
+    return [prompt for prompt in prompts if isinstance(prompt, str) and prompt.strip()]
