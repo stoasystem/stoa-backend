@@ -501,6 +501,9 @@ ALSO_RIGHT: list[tuple[str, dict[str, Any]]] = [
     (TRIANGLE, {"points": _points(("T", 4, 11), ("S", 10, 5), ("R", 2, 3)), "polygons": [["T", "S", "R"]]}),
     (TRIANGLE, {"points": _points(("R", 2, 3), ("S", 10, 5), ("T", 4, 11)),
                 "segments": [["T", "S"], ["R", "T"], ["S", "R"]]}),
+    # The four sides as segments that close (#772).
+    (AREA_18, {"points": _points(("P", 1, 1), ("Q", 7, 1), ("R", 7, 4), ("S", 1, 4)),
+               "segments": [["P", "Q"], ["Q", "R"], ["R", "S"], ["S", "P"]]}),
     (AREA_18, _box(0.5, 0.5, 3, 6)),  # standing
     (AREA_18, _box(0.5, 2, 9, 2)),
     (AREA_18, _box(3, 2, 4.5, 4)),
@@ -590,9 +593,9 @@ ALMOST: list[tuple[str, str, dict[str, Any]]] = [
     (AREA_18, "5 cm by 4 cm: 20 cm²", _box(1, 1, 5, 4)),
     (AREA_18, "a parallelogram of 18 cm²", _polygon([(1, 1), (7, 1), (8, 4), (2, 4)])),
     (AREA_18, "one corner half a centimetre off", _polygon([(1, 1), (7, 1), (7, 4), (1, 4.5)])),
-    (AREA_18, "the four sides as segments, no rectangle",
+    (AREA_18, "three sides as segments, the outline is open",
      {"points": _points(("P", 1, 1), ("Q", 7, 1), ("R", 7, 4), ("S", 1, 4)),
-      "segments": [["P", "Q"], ["Q", "R"], ["R", "S"], ["S", "P"]]}),
+      "segments": [["P", "Q"], ["Q", "R"], ["R", "S"]]}),
     (SQUARE_9, "3 by 3 small squares, which is 2.25 cm²", _box(1, 1, 1.5, 1.5)),
     (SQUARE_9, "a rectangle of 9 cm² that is no square", _box(1, 1, 4.5, 2)),
     (SQUARE_9, "a square with sides of 3.5 cm", _box(1, 1, 3.5, 3.5)),
@@ -682,8 +685,6 @@ def test_the_almost_right_drawings_differ_from_every_solution_by_what_is_drawn()
         for solution in EXERCISES[exercise_id]["solutions"]:
             same_points = set(_drawn(exercise_id, drawing).items()) == set(_drawn(exercise_id, solution).items())
             same_sides = _sides(exercise_id, drawing) == _sides(exercise_id, solution)
-            if exercise_id == AREA_18 and "segments" in why:
-                continue  # the same four sides, but not a rectangle drawn as one
             assert not (same_points and same_sides), (exercise_id, why)
 
 
