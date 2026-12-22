@@ -182,12 +182,13 @@ MERGED_STARS: dict[str, str] = {
 # a value with its unit or currency, an equation form, a count with its noun.
 # The judge already unifies case, spaces, a decimal comma and `34.–`.
 ACCEPTED_ANSWERS: dict[str, list[str]] = {
+    "brueche-l3-c1": ["0.75"],
     "brueche-l4-c3": ["18 Schüler:innen", "18 Schüler", "18 Kinder"],
     "gleichungen-l1-c1": ["x=27"],
     "gleichungen-l1-c2": ["x=14"],
     "gleichungen-l2-c1": ["x=7"],
     "gleichungen-l2-c2": ["x=7"],
-    "gleichungen-l3-c1": ["17=x-8"],
+    "gleichungen-l3-c1": ["17=x-8", "17+8=x", "8+17=x", "x=17+8", "x=8+17"],
     "gleichungen-l3-c2": ["x=6"],
     "gleichungen-l4-c1": ["x=8"],
     "gleichungen-l4-c2": ["12 Jahre", "12 Jahre alt"],
@@ -208,7 +209,7 @@ ACCEPTED_ANSWERS: dict[str, list[str]] = {
     "textaufgaben-l1-c1": ["CHF 10.80", "10.80 CHF", "10.80 Fr.", "Fr. 10.80", "10.80 Franken"],
     "textaufgaben-l1-c2": ["CHF 20", "20 CHF", "20 Fr.", "Fr. 20", "20 Franken"],
     "textaufgaben-l2-c1": ["90 km/h"],
-    "textaufgaben-l2-c2": ["3 h", "3 Stunden"],
+    "textaufgaben-l2-c2": ["3 h", "3 Std.", "3 Stunden"],
 }
 
 
@@ -365,7 +366,7 @@ def _brueche_data():
             "2/3 × 3/4 = 6/12 = 1/2.",
             "Korrekt! 2/3 × 3/4 = 1/2.", "Multipliziere Zähler mit Zähler und Nenner mit Nenner, dann kürzen."),
         _mc(f"{tid}-l4", tid, sid, gl, tt, "brueche-brueche-multiplizieren-und-dividieren", 2,
-            "Welches Ergebnis ist richtig für 3/5 × 5/9?",
+            "Welches Ergebnis ist richtig und vollständig gekürzt? 3/5 × 5/9 = ?",
             ["1/3", "15/45", "8/14", "2/3"], "1/3",
             "3/5 × 5/9 = 15/45. Kürze: ggT(15, 45) = 15 → 1/3.",
             "3/5 × 5/9 = 15/45 = 1/3. Du kannst auch vorher kürzen: (3×5)/(5×9) = 3/9 = 1/3.",
