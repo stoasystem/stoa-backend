@@ -19,7 +19,13 @@ from stoa.main import RequestLocaleMiddleware
 from stoa.routers import students
 from stoa.security import declared_authorization
 from stoa.security.identity import AccountStatus, Actor, CanonicalRole
-from stoa.services import lighthouse_targets, locale_service, message_catalog
+from stoa.services import (
+    constellation_zones,
+    horizon_chapters,
+    lighthouse_targets,
+    locale_service,
+    message_catalog,
+)
 
 from audit_helpers import MemoryAuthorizationAuditSink
 
@@ -210,11 +216,16 @@ def test_no_parent_teacher_or_admin_view_carries_lighthouses():
 
 # ── The targets ──────────────────────────────────────────────────────────────
 
-def test_targets_are_the_drawn_topics_until_constellation_areas_exist(monkeypatch):
-    """Interim source (#753, #754): topic ids, and no horizon chapters yet."""
-    monkeypatch.setattr(
-        lighthouse_targets.curriculum_service,
-        "list_catalog",
-        lambda: {"topics": [{"id": "algebra"}, {"id": "geometrie"}, {"title": "no id"}]},
-    )
-    assert lighthouse_targets.known_ids() == {"algebra", "geometrie"}
+def test_targets_are_the_constellation_zones_and_the_horizon_chapters():
+    known = lighthouse_targets.known_ids()
+
+    assert {zone["id"] for zone in constellation_zones.zones()} <= known
+    assert horizon_chapters.chapter_ids() <= known
+    # A topic is no place on the learning network.
+    assert "geometrie" not in known
+
+
+def test_what_the_star_map_draws_can_be_stored():
+    picked = ["math-vectors", "horizon-math-linear-algebra"]
+
+    assert lighthouse_targets.to_store(picked) == picked

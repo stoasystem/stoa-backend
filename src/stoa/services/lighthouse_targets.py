@@ -9,10 +9,11 @@ What a lighthouse may point at is decided here and nowhere else, by
 `known_ids`. That set is read from two sources, one per kind of target, so each
 can be swapped for its real table without touching the profile route:
 
-* `_constellation_area_ids` - until the constellation area table moves to the
-  backend (#753), the drawn topics (nebulae) of the student catalog, the
-  nearest thing the backend has today. Once #753 lands, the area ids.
-* `_horizon_chapter_ids` - none until horizon chapters exist (#754).
+* `_constellation_area_ids` - the zones of `constellation_zones` (#753).
+* `_horizon_chapter_ids` - the chapters of `horizon_chapters` (#754).
+
+They are the ids `star_map_candidates.lighthouses_from` recommends and the star
+map draws, so whatever a student can pick can be stored.
 
 A write is checked against the set as it stands then. A lighthouse already
 stored is read back as stored: a target that later disappears is the client's
@@ -23,7 +24,7 @@ from __future__ import annotations
 
 from collections.abc import Iterable
 
-from stoa.services import curriculum_service
+from stoa.services import constellation_zones, horizon_chapters
 from stoa.services.account_errors import AccountErrorCode, AccountViolation
 
 #: How many lighthouses a student may have at once.
@@ -34,16 +35,11 @@ FIELD = "lighthouses"
 
 
 def _constellation_area_ids() -> frozenset[str]:
-    """Interim (#753): the topics the student catalog draws, by id."""
-    topics = curriculum_service.list_catalog().get("topics") or ()
-    return frozenset(
-        str(topic["id"]) for topic in topics if isinstance(topic, dict) and topic.get("id")
-    )
+    return frozenset(zone["id"] for zone in constellation_zones.zones())
 
 
 def _horizon_chapter_ids() -> frozenset[str]:
-    """Interim (#754): there are no horizon chapters yet."""
-    return frozenset()
+    return horizon_chapters.chapter_ids()
 
 
 def known_ids() -> frozenset[str]:
