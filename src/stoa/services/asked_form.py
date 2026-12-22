@@ -105,9 +105,9 @@ _NAMES: dict[str, tuple[str, ...]] = {
            "decilitri"),
     "l": ("liter", "liters", "litern", "litre", "litres", "litro", "litri"),
     "hl": ("hektoliter", "hectolitre", "hectolitres", "ettolitro", "ettolitri"),
-    "s": ("sekunde", "sekunden", "second", "seconds", "seconde", "secondes", "secondo",
+    "s": ("secs", "sekunde", "sekunden", "second", "seconds", "seconde", "secondes", "secondo",
           "secondi"),
-    "min": ("minute", "minuten", "minutes", "minuto", "minuti"),
+    "min": ("mins", "minute", "minuten", "minutes", "minuto", "minuti"),
     "h": ("stunde", "stunden", "hour", "hours", "hr", "hrs", "hrs.", "heure", "heures", "ora", "ore"),
     "km/h": ("kilometer pro stunde", "km pro stunde", "stundenkilometer",
              "kilometres per hour", "kilometers per hour", "km per hour",
@@ -124,6 +124,9 @@ _NAMES: dict[str, tuple[str, ...]] = {
             "kilowatt-hours", "kilowattheure", "kilowattheures", "kilowatt-heure",
             "kilowatt-heures", "chilowattora", "kilowattora"),
     "v": ("volt", "volts"),
+    "mv": ("millivolt", "millivolts"),
+    "rad/s": ("radiant pro sekunde", "radians per second", "radians par seconde",
+              "radian par seconde", "radianti al secondo"),
     "a": ("ampere", "amperes", "amp", "amps"),
     "ω": ("ohm", "ohms"),
     "pa": ("pascal", "pascals"),
@@ -440,7 +443,7 @@ def _counted(language: str, text: str, *, dative: bool = False) -> _Counted | No
 
 _FORMULA = re.compile(r"\$([^$]*)\$")
 _SEGMENT = re.compile(r"\\overline\s*\{\s*([A-Z]{2})\s*\}|\|?\s*([A-Z]{2})\s*\|?")
-_ANGLE = re.compile(r"(?:\\angle|∠)\s*([A-Z]{3}|[A-Z]|\d)")
+_ANGLE = re.compile(r"(?:\\angle|∠)\s*([A-Z]{3}|[A-Z]'?|\d)")
 _GREEK = {
     "\\alpha": "α", "\\beta": "β", "\\gamma": "γ", "\\delta": "δ", "\\epsilon": "ε",
     "\\varepsilon": "ε", "\\varphi": "φ", "\\phi": "φ", "\\theta": "θ",
@@ -564,6 +567,7 @@ _ASKS_LENGTH = re.compile(
     r"(?:(?:seiten|kanten|bogen)?längen?|umfang|\w*radius|durchmesser|(?:brennpunkt)?abstand)\b"
     r"|wie lang (?:ist|sind)(?: dann)? (?:\$|(?:er|sie|es)\?|(?:der|die|das|eine?) (?:\w+ )?"
     r"\w*(?:seite|kathete|hypotenuse|sehne|achse|diagonale|strecke|kante|schenkel|höhe)\b)"
+    r"|welchen betrag hat (?:ein|der) vektor|wie gross ist der betrag (?:des|von) vektor"
     r")",
     re.IGNORECASE,
 )
@@ -726,9 +730,15 @@ def _singulars(plural: str) -> set[str]:
     return forms
 
 
+def _without_french_accents(word: str) -> str:
+    """`élèves` as many type it; an umlaut is a letter of its own."""
+    return word.translate(str.maketrans("éèêëàâçîïôûù", "eeeeaaciiouu"))
+
+
 def _same_words(given: list[str], wanted: Iterable[str], *, singular: bool) -> bool:
     return all(
-        word == other or (singular and word in _singulars(other))
+        word in (other, _without_french_accents(other))
+        or (singular and word in _singulars(other))
         for word, other in zip(given, wanted, strict=False)
     )
 
@@ -736,6 +746,11 @@ def _same_words(given: list[str], wanted: Iterable[str], *, singular: bool) -> b
 def _unit_of(words: list[str], size: int) -> str:
     written = " ".join(words[:size])
     return _UNIT_BY_WRITING.get(_plain(written), written)
+
+
+def unit_written(word: str) -> str | None:
+    """The unit a normalized answer writes in one word, symbol or name."""
+    return _UNIT_BY_WRITING.get(_plain(word))
 
 
 def _names_counted(rest: list[str], counted: _Counted, *, singular: bool) -> bool:
@@ -754,6 +769,11 @@ def _names_counted(rest: list[str], counted: _Counted, *, singular: bool) -> boo
         describing = counted.before[left_out:]
         size = len(describing) + 1
         nouns = {counted.noun, counted.noun.removesuffix("n") if counted.dative else counted.noun}
+        if counted.dative:  # `aus wie vielen kleinen Würfeln`: `3 kleine Würfel`
+            describing = tuple(
+                word.removesuffix("n") if word.endswith("en") and given == word[:-1] else word
+                for word, given in zip(describing, rest, strict=False)
+            )
         if (
             len(rest) >= size
             and any(

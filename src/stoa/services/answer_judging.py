@@ -108,7 +108,8 @@ prompt asks for: the counted noun or the unit (`5 Personen`, `13 Zentimeter`,
 plain one (`5·10^3` for `5000`). `asked_form` has the rules (stoa-backend#772).
 It also takes the answer said in words where the prompt asks for it (`keine` for 0,
 `drei Viertel`, `etwa 1900`, `das Zweifache`, `1 1/4` for `5/4`); `worded_form` has
-those rules.
+those rules. What is written around the value (`= 4`, `L={1; 2}`, `2 t = 2000 kg`,
+`noch 45 Sekunden`, `Ecken: 8; Kanten: 12`) is left out by `written_form`.
 
 It does not make different values equal. `4/6` is not `2/3`: several exercises ask
 for the reduced fraction, so which equivalent forms count is the author's call,
@@ -125,7 +126,7 @@ import re
 import unicodedata
 from typing import Any
 
-from stoa.services import asked_form, asked_name, worded_form
+from stoa.services import asked_form, asked_name, worded_form, written_form
 
 #: How many alternative answers one exercise may list, and how long each may be.
 MAX_ACCEPTED_ANSWERS = 20
@@ -194,6 +195,10 @@ def _canonical_number(match: re.Match[str]) -> str:
     return format(value.normalize(), "f")
 
 
+# `35½` is 35 and a half; NFKC alone would make it `351/2`.
+_FRACTION_AFTER_NUMBER = re.compile(r"(?<=\d)(?=[¼½¾⅐-⅞])")
+
+
 def normalize_answer(value: object) -> str:
     """One answer in the form two writings of the same value share."""
     text = _SUPERSCRIPT_ON_UNIT.sub(
@@ -202,6 +207,7 @@ def normalize_answer(value: object) -> str:
     text = _SUPERSCRIPT_POWER.sub(
         lambda match: "^" + match.group(1).translate(_SUPERSCRIPT_DIGITS), text
     )
+    text = _FRACTION_AFTER_NUMBER.sub(" ", text)
     text = unicodedata.normalize("NFKC", text).translate(_SAME_SIGNS).lower()
     text = _WHITESPACE.sub(" ", text).strip()
     text = _DASH_SIGN.sub(r"\1-", _WHOLE_PRICE.sub(r"\1", text))
@@ -593,6 +599,7 @@ def judge_challenge(
             for answer in unread
             for reading in (
                 *worded_form.readings(answer, prompts),
+                *written_form.readings(answer, prompts),
                 *asked_name.readings(answer, asked, names),
                 *asked_form.readings(answer, prompts, figure),
             )

@@ -35,7 +35,8 @@ _GREEK = {
     "omega": "ω", "rho": "ρ", "pi": "π", "eta": "η", "tau": "τ",
 }
 _USUAL_ANGLES = {"a": "α", "b": "β", "c": "γ", "d": "δ"}
-_LATEX_WORDS = {"angle": "∠", "cdot": "", "times": "", "circ": "°", "prime": "'", "Delta": "△"}
+_LATEX_WORDS = {"angle": "∠", "cdot": "", "times": "", "circ": "°", "prime": "'", "Delta": "△",
+                "cup": "∪", "cap": "∩"}
 _LATEX_DROPPED = re.compile(
     r"\\(?:left|right|overline|mathrm|text|operatorname|vec|displaystyle|quad|[,;!: ])"
 )
@@ -64,6 +65,7 @@ def _canonical(formula: str) -> str:
     text = unicodedata.normalize("NFKC", text).lower().replace("ß", "ss")
     text = text.translate(str.maketrans({"−": "-", "–": "-", "’": "'", "′": "'", ",": ".", ";": "."}))
     text = re.sub(r"[\s{}_·*×$]", "", text).replace("^°", "°").replace("△", "δ")
+    text = re.sub(r"\b(sin|cos|tan)\(([^()]+)\)", r"\1\2", text)
     if text.startswith("|") and text.endswith("|") and text.count("|") == 2:
         text = text.strip("|")
     # `omega = 20`, as a keyboard has no `ω`.
@@ -142,6 +144,7 @@ _QUANTITIES = (
     ),
     _quantity(r"\w*summe", "s σ summe sum somme somma", "x y"),
     _quantity(r"\w*wahrscheinlichkeit", "p w", strict=True),
+    _quantity(r"erwartungswert", "e μ e(x) erwartungswert expectedvalue", "x n p"),
     _quantity(r"\w*zahl", "zahl gesuchtezahl number nombre numero"),
 )
 
@@ -212,7 +215,7 @@ _ONLY_THE_VALUE = re.compile(rf"\bnur (?:den )?wert von {_FORMULA}", re.IGNORECA
 _SOLVES = re.compile(rf"\blöse\b[^$?]*{_FORMULA}(?: nach {_FORMULA} auf)?", re.IGNORECASE)
 _ASKS_NOUN = re.compile(
     rf"\b(?i:{_ASKS})\s+(?:der|die|das|den|ihr\w*|sein\w*)\s+"
-    r"((?:[a-zäöü]+\s+){0,2}[A-ZÄÖÜ]\w+)"
+    r"((?:[a-zäöü]+\s+){0,2}(?:[A-ZÄÖÜ]\w+-)?[A-ZÄÖÜ]\w+)"
     rf"(?:(\s+(?:des|der|von)\b[^$?.]{{0,40}}?)?\s+{_FORMULA})?"
 )
 _ASKS_COORDINATE = re.compile(r"\$([A-Za-z])\$-(Koordinate|Wert|Achsenabschnitt)\w*")
@@ -311,6 +314,11 @@ def _read(prompt: str) -> _Named:
         # `Wie weit ist $A$ von ...`; `Berechne $i$; ... nimm den Wert`: something else.
         and not re.match(r"wie (?:weit|hoch|breit)", match.group(0), re.IGNORECASE)
         and not re.search(r"\bnimm\b", asking[match.end() :])
+        # `Wie viele Elemente hat $A$`: a number of them, not `A`.
+        and not (
+            re.match(r"wie viele? \S+ hat", match.group(0), re.IGNORECASE)
+            and asked_form.counts_things(prompt)
+        )
     ]
     limit = _ASKS_LIMIT.search(asking)
     solves = _SOLVES.search(text)
@@ -348,7 +356,9 @@ def _read(prompt: str) -> _Named:
             (
                 found
                 for found in _QUANTITIES
-                if re.fullmatch(rf"(?:[a-zäöü]+\s+)*(?:{found.asked.pattern})", noun.group(1), re.I)
+                if re.fullmatch(
+                    rf"(?:[a-zäöü]+\s+)*(?:\w+-)?(?:{found.asked.pattern})", noun.group(1), re.I
+                )
             ),
             None,
         )
@@ -517,6 +527,52 @@ def unnamed(
     return ";".join(value for _name, value in values)
 
 
+def _in_place(answer: str, named: _Named) -> str | None:
+    """A list with a name for some of its values only (`-3;x=-1`), without the names if
+    each stands where the prompt asks for it."""
+    items = answer.split(";")
+    wanted = named.listed
+    if len(items) != len(wanted) or len(items) < 2:
+        return None
+    values = []
+    for item, name in zip(items, wanted, strict=True):
+        match = _NAMED_VALUE.fullmatch(item)
+        if match is None and "=" in item or match is not None and match.group(1) != name:
+            return None
+        values.append(item if match is None else match.group(2))
+    return ";".join(values)
+
+
+# `Wie viele Elemente hat $A\\cup B$`: the size of a set, written `|A∪B|` or `n(A∪B)`.
+_ASKS_SIZE_OF_SET = re.compile(
+    rf"\bwie viele (?:elemente|ergebnisse) (?:hat|enthält)(?: die \w+| das \w+)?\s+{_FORMULA}",
+    re.IGNORECASE,
+)
+_SIZE_OF_SET = re.compile(r"(?:\|([^|]+)\||(?:n|card|#)\(([^()]+)\))=(\d+)")
+_TRIANGLE = re.compile(r"(?:\\triangle|△|Dreiecks?)\s*\$?\s*([A-Z])([A-Z])([A-Z])(?![A-Z])")
+_ANGLE_AT = re.compile(r"∠([a-z])([a-z])([a-z])=(.+)")
+
+
+def _written_in_full(answer: str, prompt: str, named: _Named) -> str | None:
+    """The value of `|A∪B|=7` and of `∠DFE=70°` in the triangle `DEF`, where `$\\angle F$`
+    is asked for."""
+    size = _SIZE_OF_SET.fullmatch(answer)
+    if size is not None:
+        asked = [_canonical(name) for name in _ASKS_SIZE_OF_SET.findall(prompt)]
+        name = _canonical(size.group(1) or size.group(2))
+        return size.group(3) if asked and name == asked[-1] else None
+    angle = _ANGLE_AT.fullmatch(answer)
+    if angle is not None and f"∠{angle.group(2)}" in named.asked:
+        around = [
+            {corner.lower() for corner in corners}
+            for corners in set(_TRIANGLE.findall(prompt))
+            if angle.group(2).upper() in corners
+        ]
+        if around == [set(angle.groups()[:3])]:
+            return angle.group(4)
+    return None
+
+
 _IS = re.compile(
     r" (?:ist gleich|ist|beträgt|misst|heisst|is equal to|is|equals|measures|est égale? à|est"
     r"|vaut|mesure|è uguale a|è|vale|misura) "
@@ -529,7 +585,13 @@ def readings(
 ) -> Iterator[str]:
     """The value of a normalized answer that names it the way the prompt does."""
     named = _read(prompt)
+    for value in (_in_place(answer, named), _written_in_full(answer, prompt, named)):
+        if value is not None:
+            yield value
     names = named.asked
+    if named.quantity is not None and "wahrscheinlichkeit" in named.quantity.asked.pattern:
+        # The event has no name in the prompt.
+        names = names | ({"p(a)", "p(e)"} if not named.letters else set())
     if named.quantity is not None and ";" not in answer:
         names |= {name for name in named.quantity.names if not _is_given(name, named, written)}
     if not names:

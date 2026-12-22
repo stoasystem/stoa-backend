@@ -404,7 +404,7 @@ _OPERATIONS = {
 }
 
 
-def _value(text: str) -> Fraction | None:
+def value_of(text: str) -> Fraction | None:
     """What a calculation of plain numbers comes to; none where it is no calculation."""
 
     def of(node: ast.expr) -> Fraction:
@@ -429,7 +429,7 @@ def _calculated(answer: str, _prompts: list[str]) -> Iterator[str]:
     match = _CALCULATION.fullmatch(answer)
     if match is None or not re.search(r"[\d)] ?[+\-·:/x] ?[\d(]", match.group(1)):
         return
-    value = _value(match.group(1))
+    value = value_of(match.group(1))
     if value is not None and not match.group(2).endswith("/0") and value == Fraction(match.group(2)):
         yield match.group(2) + match.group(3)
 
