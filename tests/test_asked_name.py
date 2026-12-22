@@ -1,0 +1,134 @@
+"""The name an answer gives its value (`stoa.services.asked_name`, #772): the asked one
+counts, one that names something else does not, and degrees only where they can be."""
+
+from __future__ import annotations
+
+import pytest
+
+from test_asked_form import right, row
+
+SEGMENT = row("Im Dreieck ist $BC=3$. Wie lang ist $AB$?", "6")
+ANGLE = row("Es ist $\\angle B=50^{\\circ}$. Wie gross ist $\\angle ACB$ in Grad?", "130")
+
+
+@pytest.mark.parametrize("answer", ["AB=6°", "6°", "6 degrees", "6 Grad", "AB = 6 Grad"])
+def test_a_length_is_not_in_degrees(answer: str) -> None:
+    assert not right(answer, SEGMENT)
+    assert right("AB = 6", SEGMENT)
+
+
+@pytest.mark.parametrize(
+    ("prompt", "answer"),
+    [
+        ("Ein Winkel misst 120°. Wie viele Sechsecke passen um einen Punkt?", "3°"),
+        ("Der Zentriwinkel ist 60°. Wie gross ist der Radius des Kreises?", "3°"),
+        ("Im Dreieck mit $\\angle A=30^{\\circ}$: Wie gross ist der Umfang?", "3°"),
+        ("Berechne $\\sin 90^{\\circ}+2$.", "3°"),
+        ("Der Steigungswinkel ist 30°. Wie hoch ist der Mast? (Einheit: m)", "3°"),
+    ],
+)
+def test_other_values_beside_an_angle_are_not_in_degrees(prompt: str, answer: str) -> None:
+    assert not right(answer, row(prompt, "3"))
+
+
+@pytest.mark.parametrize("answer", ["130°", "130 Grad", "ACB=130°", "∠ACB = 130°", "BCA = 130", "130 deg"])
+def test_an_angle_is(answer: str) -> None:
+    assert right(answer, ANGLE)
+
+
+def test_an_angle_the_author_lists_in_degrees_counts_anywhere() -> None:
+    assert right("6 Grad", row("Wie weit dreht er sich?", "6", "6°"))
+
+
+@pytest.mark.parametrize(
+    ("prompt", "key", "good", "bad"),
+    [
+        ("$ax+by=1$, $bx-ay=7$. Berechne $a+b$.", "4", ["a+b=4", "a + b = 4"], ["a=4", "b=4", "a-b=4"]),
+        ("Löse: x + 15 = 42. Was ist x?", "27", ["x=27", "x ist 27", "x vaut 27", "27 = x"], ["y=27", "y ist 27"]),
+        ("Wie gross ist $2p$ in $y^{2}=4x$?", "4", ["2p=4", "2p is 4"], ["p=4", "x=4"]),
+        ("Berechne die Differenz $A - B$ mit $A = x+1$, $B = x+2$.", "-1", ["A-B=-1"], ["A=-1", "B=-1", "B-A=-1"]),
+        ("Bestimme den grössten Wert von $y=-x^{2}+4x+1$.", "5", ["y=5", "max = 5"], ["x=5"]),
+        ("Was ist der kleinste Wert von $x$ in $y=\\sqrt{2x-6}$?", "3", ["x=3"], ["y=3"]),
+        ("Berechne den Radius des Kreises.", "8", ["r=8", "Radius = 8", "rayon = 8"], ["d=8"]),
+        ("Berechne die Diskriminante $b^{2}-4ac$ von $x^{2}-3x-4=0$.", "25",
+         ["D=25", "Δ=25", "delta = 25", "b²-4ac=25"], ["x=25", "a=25"]),
+        ("Wie gross ist die Varianz der neuen Daten?", "12", ["V=12", "Var(X)=12", "s²=12"], ["s=12", "σ=12"]),
+        ("$f(x)=-x^{2}+4x$. Wie gross ist die Steigung der Tangente an der Stelle $x=1$?", "2",
+         ["m=2", "k=2", "f'(1)=2"], ["x=2", "y=2", "f'(2)=2"]),
+        ("$f(x)=4x^{3}-x$. Wie gross ist $f'(1)$?", "11", ["f'(1)=11", "f′(1) = 11"], ["x=11", "f(1)=11"]),
+        ("Wie viel ist $C(10,3)$?", "120", ["C(10,3)=120"], ["C(10,2)=120"]),
+        ("Wie gross ist $P(X=1)$?", "3/4", ["P(X=1)=3/4", "P=3/4"], ["P(X=0)=3/4", "X=3/4"]),
+        ("$a_{1}=3$, $a_{6}=23$. Wie gross ist die Summe der ersten 6 Glieder?", "78",
+         ["S_6=78", "S=78"], ["a_6=78", "S_5=78", "n=78"]),
+        ("Das erste Glied ist 3. Wie gross ist das 2. Glied?", "-6", ["a_2=-6"], ["a_1=-6", "q=-6"]),
+        ("Gegeben ist $y=x^{2}-1$ mit $y=8$. Bestimme $x$.", "3; -3", ["x=3; x=-3", "x1=3; x2=-3"],
+         ["y=3; y=-3", "x=3; y=-3"]),
+        ("Wie lang ist $AA'$?", "8", ["AA'=8", "A'A = 8"], ["AB=8"]),
+        ("Wie gross ist die örtliche Fallbeschleunigung?", "9.8", ["g=9.8"], ["T=9.8"]),
+    ],
+)
+def test_the_asked_name_counts_and_another_does_not(
+    prompt: str, key: str, good: list[str], bad: list[str]
+) -> None:
+    exercise = row(prompt, key)
+    for answer in good:
+        assert right(answer, exercise), answer
+    for answer in bad:
+        assert not right(answer, exercise), answer
+
+
+def test_any_letter_goes_where_the_prompt_names_nothing() -> None:
+    exercise = row("Ein Schulhaus hat 3 Stockwerke zu 9 Zimmern. Berechne die Zimmer.", "27")
+    assert right("x=27", exercise)
+    assert right("n = 27", exercise)
+
+
+def test_the_names_of_a_list_go_with_their_values() -> None:
+    quartiles = row("Bestimme das erste und das dritte Quartil.", "2.5; 6.5")
+    assert right("Q1=2.5; Q3=6.5", quartiles)
+    assert right("Q3=6.5; Q1=2.5", quartiles)
+    assert not right("Q3=2.5; Q1=6.5", quartiles)
+    line = row("Bestimme $k$ und $b$. (Zuerst $k$, dann $b$.)", "-2; 5")
+    assert right("k=-2; b=5", line)
+    assert right("b=5; k=-2", line)
+    assert not right("k=5; b=-2", line)
+    assert not right("b=-2; k=5", line)
+
+
+def test_solutions_in_any_order_have_the_asked_letter() -> None:
+    roots = {**row("Löse $x^{2}=4$. Wie gross ist $x$?", "2; -2"), "answers_unordered": True}
+    assert right("x=-2 oder x=2", roots)
+    assert not right("y=-2 oder y=2", roots)
+
+
+@pytest.mark.parametrize(
+    "answer",
+    ["21 km/h", "21 Kilometer pro Stunde", "21 km in der Stunde", "21 kilometres per hour",
+     "21 kilomètres par heure", "21 chilometri all'ora", "21 km à l'heure"],
+)
+def test_a_speed_written_out(answer: str) -> None:
+    speed = row("Wie gross ist die Geschwindigkeit in km/h?", "21")
+    assert right(answer, speed)
+    assert not right(answer, row("Wie gross ist die Geschwindigkeit in m/s?", "21"))
+    assert not right(answer, row("Wie viele km sind es?", "21"))
+
+
+@pytest.mark.parametrize(
+    "answer",
+    ["72 sq m", "72 sq. m", "72 sq metres", "72 mq", "72 qm", "72 m carrés", "72 m quadrati",
+     "72 metres squared", "72 square m"],
+)
+def test_a_square_unit_as_each_language_writes_it(answer: str) -> None:
+    assert right(answer, row("Wie viele m² misst sie?", "72"))
+    assert not right(answer, row("Wie viele m misst sie?", "72"))
+    assert not right(answer, row("Wie viele cm² misst sie?", "72"))
+
+
+@pytest.mark.parametrize(
+    "answer",
+    ["1 m/s²", "1 ms^-2", "1 m s⁻²", "1 m·s⁻²", "1 m/s/s", "1 Meter pro Sekunde im Quadrat",
+     "1 metre per second squared", "1 mètre par seconde carrée", "1 metro al secondo quadrato"],
+)
+def test_an_acceleration_as_it_is_written(answer: str) -> None:
+    assert right(answer, row("Wie gross ist die Beschleunigung in m/s²?", "1"))
+    assert not right(answer, row("Wie gross ist die Geschwindigkeit in m/s?", "1"))

@@ -58,7 +58,9 @@ not `zwölf`, as nowhere else in judging (stoa-backend#741).
 A key that is a bare number (`35.5`, `50`) also takes that number with a
 trailing degree sign or degree word (`35.5°`, `50 Grad`, `50 degrees`, `50
 degrés`, `50 gradi`): angles are keyed as the bare number, and several exercises
-listed the degree forms by hand (stoa-backend#741). A key with anything else
+listed the degree forms by hand (stoa-backend#741). In a typed answer they count only
+where the prompt asks for an angle or a temperature, or the author lists them
+(`asked_name.may_be_degrees`, #772): a length is not `6°`. A key with anything else
 around its number (`x = 50`, `50°c`) takes nothing more beyond this: a key
 written in degrees (`90°`) takes the degree words too (`90 Grad`). On a unit a
 superscript is also the plain digit, so `27 cm3` is `27 cm³` both ways.
@@ -68,7 +70,8 @@ digits and `_`), spaces in the name next to a letter and the `_` of an index are
 only how it is typed: `tan A = 3/4` is `tanA=3/4`, `S5=11` is `S_5=11`, both
 ways. The value is compared as before. A key of bare values (`-11`, `20; 30`)
 also takes them each named by a variable, a letter with an optional index
-(`x=-11`, `x=20; y=30`, `x1=3; x2=-1/2`); which letter is not checked. A list of
+(`x=-11`, `x=20; y=30`, `x1=3; x2=-1/2`); `asked_name` checks the letter against
+the prompt (#772). A list of
 solutions still has to come in the key's order and number form, unless the
 exercise says its solutions come in any order (below).
 
@@ -78,7 +81,7 @@ same solutions as the key, or as one of its `accepted_answers`, counts in any
 order and with any of the separators `;`, `,`, `/` and the words `und`, `and`,
 `et`, `e`, `oder`, `or`, `ou`, `o`: `2 oder -1/2`, `x=-1/2, x=2` and `-0.5 / 2`
 all count for the key `2; -1/2` with `2; -0.5` listed. Each solution may be named
-by a variable (`x=`, `x1=`, `x_2=`; which letter is not checked), each is judged
+by a variable (`x=`, `x1=`, `x_2=`; the letter is checked likewise), each is judged
 on its own as any answer is (`zwei` is `2`), and `±2` is the two solutions `2` and
 `-2`. Every solution has to be there exactly once: one left out, one too many or
 one written twice (`2; 2` for `2; -2`) is wrong. A comma right before a digit is
@@ -116,13 +119,13 @@ student who answered in the prompt's own notation was marked wrong.
 
 from __future__ import annotations
 
-from collections.abc import Iterable, Mapping
+from collections.abc import Callable, Iterable, Mapping
 from decimal import Decimal, InvalidOperation
 import re
 import unicodedata
 from typing import Any
 
-from stoa.services import asked_form, worded_form
+from stoa.services import asked_form, asked_name, worded_form
 
 #: How many alternative answers one exercise may list, and how long each may be.
 MAX_ACCEPTED_ANSWERS = 20
@@ -153,6 +156,8 @@ _TIMES_X = re.compile(r"(\d) ?x ?(?=10\^)")
 # `40 %` is `40%`.
 _PERCENT_SPACING = re.compile(r"(?<=\d) %")
 # 34.– / 34.- / 34.— : Swiss prices with no centimes.
+# A dash a phone puts for a minus sign: `–9`, `x = –9`. Between two numbers it stays.
+_DASH_SIGN = re.compile(r"(?:^|(?<=[=;(|]))( ?)[–—](?= ?[\d.,])")
 _WHOLE_PRICE = re.compile(r"(\d)\.[-–—]+(?!\d)")
 # A number as a pupil writes it: optional thousands, optional , or . decimals.
 # Thousands are grouped with an apostrophe (`10'000`) or a space (`10 000`; the
@@ -199,7 +204,7 @@ def normalize_answer(value: object) -> str:
     )
     text = unicodedata.normalize("NFKC", text).translate(_SAME_SIGNS).lower()
     text = _WHITESPACE.sub(" ", text).strip()
-    text = _WHOLE_PRICE.sub(r"\1", text)
+    text = _DASH_SIGN.sub(r"\1-", _WHOLE_PRICE.sub(r"\1", text))
     text = _NO_LEADING_ZERO.sub(r"0\1", text)
     text = _NUMBER.sub(_canonical_number, text)
     text = _PERCENT_SPACING.sub("%", _OPERATOR_SPACING.sub(r"\1", text))
@@ -361,7 +366,14 @@ def _without_article(answer: str) -> str | None:
 _UNARY_PLUS = re.compile(r"(?:^|(?<=[(=;,|]))\+(?=\d|\.\d)")
 
 
-def judge(submitted: Any, correct_answer: Any, accepted_answers: Iterable[Any] = ()) -> bool:
+def judge(
+    submitted: Any,
+    correct_answer: Any,
+    accepted_answers: Iterable[Any] = (),
+    *,
+    unnamed: Callable[[str], str | None] = _unnamed,
+    degrees: bool = True,
+) -> bool:
     """Compare a submission with the key and every listed alternative.
 
     A submission that is one number word is also compared as its digits, and
@@ -372,6 +384,9 @@ def judge(submitted: Any, correct_answer: Any, accepted_answers: Iterable[Any] =
     both sides. An answer with a leading article also matches a writing
     without one, and a term (`3 a b`) is compared without its spaces (see the
     module docstring).
+
+    `judge_challenge`, which knows the prompt, passes an `unnamed` that leaves out only a
+    name that can be the asked one, and `degrees` false where no angle is asked for.
     """
     answer = _normalized(submitted)
     if not answer:
@@ -385,15 +400,18 @@ def judge(submitted: Any, correct_answer: Any, accepted_answers: Iterable[Any] =
     if unsigned != answer and _comma_list(unsigned) in {_comma_list(key) for key in keys}:
         return True
     word = _number_word(answer)
-    if any(form in keys for form in ([word] if word else []) + _in_degrees(answer)):
+    in_degrees = _in_degrees(answer)
+    if not degrees and not any(_in_degrees(key) for key in keys):
+        in_degrees = []
+    if any(form in keys for form in ([word] if word else []) + in_degrees):
         return True
     # Normalized, a key keeps a comma only as a separator (a decimal comma is a
     # point by then), so against such a key `(4,3)` is the point `(4, 3)`.
     comma_keys = {_comma_list(key) for key in keys if "," in key}
     if comma_keys and _as_comma_list(submitted) in comma_keys:
         return True
-    unnamed = _unnamed(answer)
-    if unnamed is not None and unnamed in keys:
+    bare = unnamed(answer)
+    if bare is not None and bare in keys:
         return True
     noun = _without_article(answer)
     if noun is not None and noun in keys:
@@ -463,7 +481,7 @@ def _solutions(text: str, *, slash: bool) -> list[str]:
     return solutions
 
 
-def _same_solutions(given: list[str], wanted: list[str]) -> bool:
+def _same_solutions(given: list[str], wanted: list[str], *, degrees: bool = True) -> bool:
     """Whether every given solution pairs off with one wanted solution, each once."""
     if len(given) != len(wanted) or len(wanted) < 2:
         return False
@@ -471,7 +489,7 @@ def _same_solutions(given: list[str], wanted: list[str]) -> bool:
 
     def pair(index: int, seen: set[int]) -> bool:
         for slot, solution in enumerate(wanted):
-            if slot in seen or not judge(given[index], solution):
+            if slot in seen or not judge(given[index], solution, degrees=degrees):
                 continue
             seen.add(slot)
             if slot not in paired or pair(paired[slot], seen):
@@ -482,7 +500,7 @@ def _same_solutions(given: list[str], wanted: list[str]) -> bool:
     return all(pair(index, set()) for index in range(len(given)))
 
 
-def judge_unordered(submitted: Any, keys: Iterable[Any]) -> bool:
+def judge_unordered(submitted: Any, keys: Iterable[Any], *, degrees: bool = True) -> bool:
     """Whether a submission names the same solutions as one of the keys, in any
     order and with any separator (see the module docstring)."""
     if not isinstance(submitted, str):
@@ -494,7 +512,7 @@ def judge_unordered(submitted: Any, keys: Iterable[Any]) -> bool:
             continue
         for key in texts:
             if any(
-                _same_solutions(given, _solutions(key, slash=key_slash))
+                _same_solutions(given, _solutions(key, slash=key_slash), degrees=degrees)
                 for key_slash in (True, False)
             ):
                 return True
@@ -513,6 +531,10 @@ def _without_comma_thousands(value: object) -> object:
     return _COMMA_THOUSANDS.sub(lambda match: match.group(0).replace(",", ""), value)
 
 
+#: How often what a reading of an answer leaves is read again.
+_MAX_READINGS = 3
+
+
 def judge_challenge(
     submitted: Any, challenge: Mapping[str, Any], *, locale: str | None = None
 ) -> bool:
@@ -528,9 +550,22 @@ def judge_challenge(
     alternatives = accepted_answers(challenge)
     unordered = answers_unordered(challenge)
 
+    prompts = _prompts(challenge)
+    asked = prompts[0] if prompts else ""
+    # An option is picked as it stands; only a typed answer has a form of its own.
+    typed = bool(prompts) and not challenge.get("options") and isinstance(submitted, str)
+    degrees = not typed or (
+        asked_name.may_be_degrees(asked) and all(map(asked_form.takes_degrees, prompts))
+    )
+
+    def unnamed(answer: str) -> str | None:
+        return asked_name.unnamed(answer, asked) if typed else _unnamed(answer)
+
     def right(answer: Any) -> bool:
-        return judge(answer, key, alternatives) or (
-            unordered and judge_unordered(answer, (key, *alternatives))
+        return judge(answer, key, alternatives, unnamed=unnamed, degrees=degrees) or (
+            unordered
+            and (not typed or asked_name.allows(answer, asked))
+            and judge_unordered(answer, (key, *alternatives), degrees=degrees)
         )
 
     written = [submitted]
@@ -540,28 +575,36 @@ def judge_challenge(
             written.append(english)
     if any(right(answer) for answer in written):
         return True
-    # An option is picked as it stands; only a typed answer has a form of its own.
-    if challenge.get("options") or not isinstance(submitted, str):
+    if not typed:
         return False
-    prompts = _prompts(challenge)
     figure = challenge.get("figure")
-    for answer in map(normalize_answer, written):
-        said = worded_form.readings(answer, prompts)
-        if any(right(reading) for reading in said):
+    # What one reading leaves (`um 6 kinder`: `6 kinder`: `6`) is read again.
+    seen = set(map(normalize_answer, written))
+    unread = list(seen)
+    for _ in range(_MAX_READINGS):
+        found = [
+            normalize_answer(reading)
+            for answer in unread
+            for reading in (
+                *worded_form.readings(answer, prompts),
+                *asked_name.readings(answer, asked),
+                *asked_form.readings(answer, prompts, figure),
+            )
+        ]
+        unread = [reading for reading in dict.fromkeys(found) if reading and reading not in seen]
+        if any(map(right, unread)):
             return True
-        for form in (answer, *said):
-            if any(right(reading) for reading in asked_form.readings(form, prompts, figure)):
-                return True
+        seen.update(unread)
     return False
 
 
 def _prompts(challenge: Mapping[str, Any]) -> list[str]:
-    """The exercise's question in every language the row has it in."""
+    """The exercise's question in every language the row has it in, the stored German first."""
     translations = challenge.get("translations")
     texts = translations.values() if isinstance(translations, Mapping) else ()
     prompts = [
-        challenge.get("prompt"),
         challenge.get(STORED_PROMPT),
+        challenge.get("prompt"),
         *(text.get("prompt") for text in texts if isinstance(text, Mapping)),
     ]
     return [prompt for prompt in prompts if isinstance(prompt, str) and prompt.strip()]

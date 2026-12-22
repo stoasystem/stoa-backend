@@ -8,16 +8,22 @@ answer, and each needs a prompt that asks for it:
   are `0`, also with the noun (`kein Komma`). Where a value is asked for they are not;
 - **a multiple**: to `Das Wievielfache`, `das Zweifache`, `double`, `il doppio` are `2`;
 - **a fraction in words**: to `Welcher Bruchteil`, `drei Viertel`, `three quarters` are
-  `3/4`, also with what it is a part of (`3/4 des Kreises`). Not where the prompt itself
-  has the words: writing them down again is no answer;
-- **about**: where the asked value itself is an approximate one (`Wie viele Fische leben
-  ungefähr im Teich?`), `etwa 4000` is `4000`. An approximate given value does not
+  `3/4`, also with what it is a part of (`3/4 des Kreises`), and to any other prompt the
+  words alone. Not where the prompt itself has them: writing them down again is no answer;
+- **about**: where the asked value itself is an approximate or a rounded one (`Wie viele
+  Fische leben ungefähr im Teich?`), `etwa 4000` is `4000`. An approximate given value does not
   count, nor does a prompt that wants only the number;
 - **exactly, at least, at most** before a counted number: `genau einen` always, `mindestens
   einer` only where the prompt asks for the least number, `höchstens` for the most;
 - **a list joined by a word**: `8, 12 and 6` is `8, 12 und 6` and `x=5 or x=6` is
   `x=5 oder x=6`, so they count where the author lists the German one. Whether a word may
   join the values at all stays the author's call;
+- **a sign in words**: `minus 9`, `moins 9` are `-9`, `75 Prozent` is `75%`;
+- **the prompt's own preposition**: to `Um wie viele Kinder`, `um 6 Kinder`, `6 Kinder mehr`;
+- **a calculation that is true**: `2·6=12` is `12`. The result is stated and right; a false
+  one stays wrong;
+- **how it is typed**: quotation marks around the whole answer, `$\\frac{3}{4}$`, `21 Uhr 45`,
+  `drei Mal`, `55 kg und 500 g`;
 - **which column**: `6. Spalte`, `the 6th column`, `sechste` are `6`;
 - **a mixed number** where the prompt asks for a reduced fraction: `1 1/4` is `5/4`, if
   its fraction is reduced itself and the prompt does not want an improper fraction.
@@ -28,7 +34,9 @@ one space between a number and a word, no space next to `=`, `;` and brackets.
 
 from __future__ import annotations
 
+import ast
 from collections.abc import Iterable, Iterator
+from fractions import Fraction
 import math
 import re
 
@@ -147,12 +155,22 @@ def _run_together(word: str) -> list[str]:
     return []
 
 
+def _lower(prompt: str) -> str:
+    return " ".join(prompt.lower().replace("’", "'").replace("ß", "ss").split())
+
+
+def _shown_in_words(prompt: str) -> set[Fraction]:
+    """The values a prompt has as fractions in words (`3 Viertel`, `die Hälfte`)."""
+    words = re.findall(r"[\w-]+", _lower(prompt))
+    values = {_fraction_of(" ".join(words[at : at + 2])) for at in range(len(words))}
+    values |= {_fraction_of(word) for word in words}
+    return {Fraction(value) for value in values if value is not None and not value.endswith("/0")}
+
+
 def _fraction(answer: str, prompts: list[str]) -> Iterator[str]:
-    if not any(_ASKS_FRACTION.search(prompt) for prompt in prompts):
-        return
-    texts = [" ".join(prompt.lower().replace("’", "'").replace("ß", "ss").split()) for prompt in prompts]
     said = [answer]
-    for text in texts:
+    asked = any(_ASKS_FRACTION.search(prompt) for prompt in prompts)
+    for text in map(_lower, prompts) if asked else ():
         for match in _PART_OF_WHAT.finditer(text):
             words = match.group(1).split()
             for size in range(2, len(words) + 1):
@@ -164,7 +182,8 @@ def _fraction(answer: str, prompts: list[str]) -> Iterator[str]:
         if value is None:
             if form != answer and re.fullmatch(r"\d+/\d+", form):
                 yield form
-        elif not any(re.search(rf"\b{re.escape(form)}\b", text) for text in texts):
+        # Every exercise is stored in German, so its prompt tells what is only copied.
+        elif Fraction(value) not in _shown_in_words(prompts[0]):
             yield value
 
 
@@ -182,6 +201,8 @@ _ASKS_ABOUT = re.compile(
 _ASKS = re.compile(r"\b(?:wie|welche[rsnm]?)\b", re.IGNORECASE)
 _ONLY_THE_NUMBER = re.compile(r"\bnur\s+(?:die\s+|den\s+)?(?:zahl|zahlenwert)\b", re.IGNORECASE)
 _SENTENCE = re.compile(r"(?<=[.?!])(?<!ca\.)\s+")
+# A rounded result, or one worked out with a rounded value (`$\\pi \\approx 3.14$`).
+_ROUNDS = re.compile(r"\brund(?:e|en|et)\b|\bgerundet\b|\\approx|≈", re.IGNORECASE)
 
 _EXACTLY = re.compile(
     r"(?:genau|exactly|only|just|nur|exactement|seulement|esattamente|solo|soltanto) (?=\S)"
@@ -195,9 +216,12 @@ _SINGLE = re.compile(
 
 
 def _asks_about(prompt: str) -> bool:
-    return _ONLY_THE_NUMBER.search(prompt) is None and any(
-        _ASKS.search(sentence) is not None and _ASKS_ABOUT.search(sentence) is not None
-        for sentence in _SENTENCE.split(prompt)
+    return _ONLY_THE_NUMBER.search(prompt) is None and (
+        _ROUNDS.search(prompt) is not None
+        or any(
+            _ASKS.search(sentence) is not None and _ASKS_ABOUT.search(sentence) is not None
+            for sentence in _SENTENCE.split(prompt)
+        )
     )
 
 
@@ -318,11 +342,109 @@ def _mixed(answer: str, prompts: list[str]) -> Iterator[str]:
         yield f"{match.group(1)}{whole * denominator + numerator}/{denominator}"
 
 
+# --- signs, prepositions, typing ------------------------------------------------------------------
+
+_MINUS_WORD = re.compile(r"(?:^|(?<==))(?:minus|negative|moins|meno) (?=\S)")
+_PERCENT_WORD = re.compile(r"(?<=\d) (?:prozent|percent|per ?cento?|pour ?cent)$")
+_WHOLE_QUOTED = re.compile(r"«([^«»]+)»|»([^«»]+)«|[„“\"]([^„“”\"]+)[“”\"]|‹([^‹›]+)›")
+_LATEX_FRACTION = re.compile(r"\\[dt]?frac ?\{([^{}]+)\}\{([^{}]+)\}")
+_CLOCK = re.compile(r"(\d{1,2}) uhr (\d{2})")
+_AND_UNIT = re.compile(r"(?<=\d )([^\W\d_]+) (?:und|and|et|e) (?=\d+(?:\.\d+)? [^\W\d_])")
+
+
+def _typed(answer: str, _prompts: list[str]) -> Iterator[str]:
+    said = _PERCENT_WORD.sub("%", _MINUS_WORD.sub("-", answer))
+    # `minus neun`: a number word with a sign would be read as the word alone.
+    words = said.removeprefix("-").split()
+    if said.startswith("-") and words and words[0] in _NUMBERS:
+        said = " ".join((f"-{_NUMBERS[words[0]]}", *words[1:]))
+    if said != answer and not re.match(r"-[^\W\d_]", said):
+        yield said
+    quoted = _WHOLE_QUOTED.fullmatch(answer)
+    if quoted is not None:
+        yield next(filter(None, quoted.groups())).strip()
+    if "\\" in answer or re.fullmatch(r"\$[^$]+\$", answer):
+        yield _LATEX_FRACTION.sub(r"\1/\2", answer.replace("$", "")).strip()
+    clock = _CLOCK.fullmatch(answer)
+    if clock is not None:
+        yield f"{clock.group(1)}:{clock.group(2)}"
+    yield _AND_UNIT.sub(r"\1 ", answer)
+    # `drei mal`, `an acht donnerstagen`: one of the first two words is the number.
+    words = answer.split()
+    for at, word in enumerate(words[:2]):
+        if len(words) > 1 and word in _NUMBERS and _NUMBERS[word] > 1:
+            yield " ".join((*words[:at], str(_NUMBERS[word]), *words[at + 1 :]))
+            break
+
+
+_PREPOSITION = re.compile(r"(um|aus|an|in|auf|bei|by|from|on|de|di|da|en) (?=\S)")
+_ASKS_WITH = r"\b{} (?:wie ?viel|welche|how m|what|which|combien|quel|quant|quale|che )"
+_MORE = re.compile(r" (?:mehr|more|de plus|in più)$")
+_ASKS_MORE = re.compile(r"\bum wie ?viel\w*\b.*\b(?:mehr|höher|grösser|länger|älter|schwerer|teurer)\b", re.I)
+
+
+def _with_preposition(answer: str, prompts: list[str]) -> Iterator[str]:
+    said = answer
+    lead = _PREPOSITION.match(answer)
+    if lead is not None and any(
+        re.search(_ASKS_WITH.format(lead.group(1)), _lower(prompt)) for prompt in prompts
+    ):
+        said = answer[lead.end() :]
+        yield said
+    if _MORE.search(said) and any(_ASKS_MORE.search(prompt) for prompt in prompts):
+        yield _MORE.sub("", said)
+
+
+_CALCULATION = re.compile(r"([\d.+\-·:/() x]{3,60})=(-?\d+(?:\.\d+)?(?:/\d+)?)([^=]*)")
+_OPERATIONS = {
+    ast.Add: lambda a, b: a + b,
+    ast.Sub: lambda a, b: a - b,
+    ast.Mult: lambda a, b: a * b,
+    ast.Div: lambda a, b: a / b,
+}
+
+
+def _value(text: str) -> Fraction | None:
+    """What a calculation of plain numbers comes to; none where it is no calculation."""
+
+    def of(node: ast.expr) -> Fraction:
+        if isinstance(node, ast.BinOp) and type(node.op) in _OPERATIONS:
+            return _OPERATIONS[type(node.op)](of(node.left), of(node.right))
+        if isinstance(node, ast.UnaryOp) and isinstance(node.op, ast.USub):
+            return -of(node.operand)
+        if isinstance(node, ast.Constant) and isinstance(node.value, int | float):
+            return Fraction(str(node.value))
+        raise ValueError(text)
+
+    plain = re.sub(r" ?x ?", "*", text.replace("·", "*").replace(":", "/")).strip()
+    if "**" in plain or "//" in plain:
+        return None
+    try:
+        return of(ast.parse(plain, mode="eval").body)
+    except (SyntaxError, ValueError, ZeroDivisionError):
+        return None
+
+
+def _calculated(answer: str, _prompts: list[str]) -> Iterator[str]:
+    match = _CALCULATION.fullmatch(answer)
+    if match is None or not re.search(r"[\d)] ?[+\-·:/x] ?[\d(]", match.group(1)):
+        return
+    value = _value(match.group(1))
+    if value is not None and not match.group(2).endswith("/0") and value == Fraction(match.group(2)):
+        yield match.group(2) + match.group(3)
+
+
+_RULES = (
+    _none, _multiple, _fraction, _qualified, _joined, _place, _mixed, _typed,
+    _with_preposition, _calculated,
+)
+
+
 def readings(answer: str, prompts: Iterable[str]) -> list[str]:
     """What a normalized answer says, written as a key writes it; never the answer itself."""
-    asked = list(dict.fromkeys(prompts))
+    asked = list(dict.fromkeys(prompts)) or [""]
     found: dict[str, None] = {}
-    for rule in (_none, _multiple, _fraction, _qualified, _joined, _place, _mixed):
+    for rule in _RULES:
         found.update(dict.fromkeys(rule(answer, asked)))
     found.pop(answer, None)
     return list(found)
