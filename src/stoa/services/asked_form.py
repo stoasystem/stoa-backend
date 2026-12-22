@@ -20,7 +20,8 @@ be left out:
   every value may have the unit (`40 Grad; 130 Grad`), and a currency may stand
   before the number (`CHF 1200`);
 - **the name of the one quantity asked for** (`AB = 5`, `BA = 5`, `∠E = 70°`).
-  Another name of the figure stays wrong;
+  Another name of the figure stays wrong, and so does a value in degrees that is no angle
+  (`AB = 6°`);
 - **scientific notation**: `5·10^3` is read as `5000`, `10^-3` as `0.001`. Only this way round: a key
   in scientific notation still wants it. And not where the prompt itself shows
   that value as a power of ten: whoever is asked to write `5.2·10^4` as an
@@ -541,6 +542,12 @@ _IN_UNIT = {
 }
 
 
+_HAS_ANGLES = re.compile(
+    r"\\angle|∠|\\circ|°|\bgrad\b|winkel|\bdegrees?\b|\bangle|\bdegrés?\b|\bgrad[oi]\b|\bangol",
+    re.IGNORECASE,
+)
+
+
 @dataclass(frozen=True)
 class _Asked:
     """What one prompt asks for."""
@@ -552,6 +559,8 @@ class _Asked:
     counts: bool
     #: The values the prompt itself shows as a power of ten.
     powers: frozenset[Decimal]
+    #: Whether the prompt has angles, so that a letter can be one.
+    angles: bool
 
 
 # `10³` written with superscript digits, which NFKC alone would turn into `103`.
@@ -653,6 +662,7 @@ def _read(prompt: str) -> _Asked:
         units=frozenset(units),
         names=_asked_names(asking[0]) if asking else frozenset(),
         powers=frozenset(powers),
+        angles=_HAS_ANGLES.search(text) is not None,
     )
 
 
@@ -781,6 +791,7 @@ def _without_what_is_asked(answer: str, asked: _Asked) -> Iterator[str]:
 
 
 _NAMED = re.compile(r"([^=]+)=([^=;]+)")
+_IN_DEGREES = re.compile(r"\d ?(?:°|grad\b|grad[oi]\b|degrees?\b|degrés?\b)(?! ?c)")
 _ANGLE_WORD = re.compile(r"^(?:der |the |l')?(?:winkel|angle|angolo|∡|<) ?")
 
 
@@ -789,7 +800,15 @@ def _without_name(answer: str, asked: _Asked) -> str | None:
     if match is None:
         return None
     name = _ANGLE_WORD.sub("∠", match.group(1).strip()).replace(" ", "").strip("|")
-    return match.group(2).strip() if name in asked.names else None
+    if name not in asked.names:
+        return None
+    value = match.group(2).strip()
+    # A bare number also counts with a degree sign (`answer_judging`), but `AB = 6°` has
+    # a wrong unit: `AB` is a length, and `x` an angle only where the prompt has angles.
+    may_be_angle = name.startswith("∠") or name in _GREEK.values() or (
+        len(name) == 1 and asked.angles
+    )
+    return None if _IN_DEGREES.search(value) and not may_be_angle else value
 
 
 # A number in scientific notation or a power of ten, and at most its unit (`5·10^3 m2`).
