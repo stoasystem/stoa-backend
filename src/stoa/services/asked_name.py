@@ -35,7 +35,8 @@ _GREEK = {
     "omega": "ω", "rho": "ρ", "pi": "π", "eta": "η", "tau": "τ",
 }
 _USUAL_ANGLES = {"a": "α", "b": "β", "c": "γ", "d": "δ"}
-_LATEX_WORDS = {"angle": "∠", "cdot": "", "times": "", "circ": "°", "prime": "'", "Delta": "△"}
+_LATEX_WORDS = {"angle": "∠", "cdot": "", "times": "", "circ": "°", "prime": "'", "Delta": "△",
+                "cup": "∪", "cap": "∩"}
 _LATEX_DROPPED = re.compile(
     r"\\(?:left|right|overline|mathrm|text|operatorname|vec|displaystyle|quad|[,;!: ])"
 )
@@ -190,7 +191,7 @@ _ASKS_LETTER = re.compile(rf"\b{_ASKS}\s+([a-z])(?=\s*[?.]|\s+(?:für|bei)\b)", 
 _ASKS_LIMIT = re.compile(
     rf"\b(?:wie (?:gross|hoch|lang) (?:kann|darf|muss|wird)|welche werte? (?:kann|darf|hat)"
     rf"|wie viele \S+ muss|welche[rs]? (?:\w+ )?(?:wert von )?|ab welcher stelle"
-    rf"|mögliche wert von|gib den wert von|welcher wert von)\s*{_FORMULA}(?!\s*-)",
+    rf"|möglichen? werte? von|(?:für )?welche zahl (?:steht|stellt)|gib den wert von|welcher wert von)\s*{_FORMULA}(?!\s*-)",
     re.IGNORECASE,
 )
 _ASKS_ROOT = re.compile(r"(?<!summe der )(?<!anzahl der )(?<!eine )\b(?:nullstellen?|lösung(?:en)?) (?:von|der)\b", re.I)
@@ -311,6 +312,11 @@ def _read(prompt: str) -> _Named:
         # `Wie weit ist $A$ von ...`; `Berechne $i$; ... nimm den Wert`: something else.
         and not re.match(r"wie (?:weit|hoch|breit)", match.group(0), re.IGNORECASE)
         and not re.search(r"\bnimm\b", asking[match.end() :])
+        # `Wie viele Elemente hat $A$`: a number of them, not `A`.
+        and not (
+            re.match(r"wie viele? \S+ hat", match.group(0), re.IGNORECASE)
+            and asked_form.counts_things(prompt)
+        )
     ]
     limit = _ASKS_LIMIT.search(asking)
     solves = _SOLVES.search(text)
@@ -357,12 +363,12 @@ def _read(prompt: str) -> _Named:
             if quantity is _GREATEST and own and not own & quantity.names:
                 asked, quantity = own, None
             elif not noun.group(2) and own and "zahl" in quantity.names:
-                asked, quantity = own, None
+                asked, quantity = own | quantity.names, None
             elif not noun.group(2) and len(min(own, key=len, default="  ")) == 1:
                 quantity = replace(
                     quantity, names=quantity.names | own, others=quantity.others - own
                 )
-        if quantity is None and noun.group(3) and not noun.group(2):
+        if quantity is None and not asked and noun.group(3) and not noun.group(2):
             asked = _spellings(noun.group(3))  # `die Kraft $F$`
         if quantity is not None and "steigung" in quantity.names:
             quantity = _slope(quantity, formulas, _spellings(noun.group(3) or ""))
@@ -446,7 +452,10 @@ def _may_be(name: str, named: _Named, written: frozenset[str]) -> bool:
         )
     if named.quantity is not None:
         if name in named.quantity.names:
-            return not _is_given(name, named, written)
+            # `Wie viele ganze Zahlen $n$ erfüllen das?`: there `n` is one of them.
+            return not _is_given(name, named, written) and not (
+                named.quantity is _COUNT and name in named.letters
+            )
         if named.quantity.strict and name not in {"x", "y", "z"}:
             return False
         return not {name, base} & (named.quantity.others | named.letters | named.given)
@@ -531,7 +540,7 @@ def readings(
     named = _read(prompt)
     names = named.asked
     if named.quantity is not None and ";" not in answer:
-        names |= {name for name in named.quantity.names if not _is_given(name, named, written)}
+        names |= {name for name in named.quantity.names if _may_be(name, named, written)}
     if not names:
         return
     for name, value in (
