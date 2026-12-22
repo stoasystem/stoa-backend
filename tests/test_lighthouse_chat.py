@@ -151,13 +151,13 @@ def test_the_opening_line_is_written_without_the_model_or_a_count(table, candida
 def test_the_opening_line_names_the_lighthouses_the_profile_holds(table, monkeypatch) -> None:
     """Read through the #755 seam: `lighthouses` on the profile, when it is there."""
     monkeypatch.setattr(
-        user_repo, "get_user", lambda _user_id, **_kw: {**PROFILE, "lighthouses": ["math-probability"]}
+        user_repo, "get_user", lambda _user_id, **_kw: {**PROFILE, "lighthouses": ["math-distributions"]}
     )
     _model()
 
     body = _post([]).json()
 
-    assert "Wahrscheinlichkeit und Verteilungen" in body["reply"]
+    assert "Bedingte Wahrscheinlichkeit und Verteilungen" in body["reply"]
     assert body["source"] == "opening"
 
 
@@ -399,7 +399,7 @@ def _catalog(years: dict[str, str]) -> dict[str, Any]:
 
 
 INTEGERS = "zahlen-zahlenraum-bis-20"          # math-counting-to-1000
-PROBABILITY = "daten-kombinationen-und-binomischer-lehrsatz"  # math-probability
+PROBABILITY = "daten-kombinationen-und-binomischer-lehrsatz"  # math-distributions
 PROBABILITY_2 = "daten-zufallsvariablen-und-verteilungen"
 FRACTIONS = "brueche-u1"                         # math-fractions-decimals
 
@@ -419,12 +419,12 @@ def test_candidates_are_far_unlit_zones_that_are_not_lighthouses_yet() -> None:
 
     assert found == [
         {
-            "ref": "l1", "kind": "zone", "id": "math-probability", "subjectId": "math",
-            "name": "Probability and distributions", "years": {"from": 9, "to": 11},
+            "ref": "l1", "kind": "zone", "id": "math-distributions", "subjectId": "math",
+            "name": "Conditional probability and distributions", "years": {"from": 9, "to": 11},
         }
     ]
     assert star_map_candidates.lighthouses_from(
-        catalog, states, student_year=5, lighthouses=["math-probability"], locale="en"
+        catalog, states, student_year=5, lighthouses=["math-distributions"], locale="en"
     ) == []
 
 
@@ -436,7 +436,7 @@ def test_a_fully_lit_far_zone_is_no_candidate() -> None:
     wholly = {PROBABILITY: _unit(PROBABILITY, lit), PROBABILITY_2: _unit(PROBABILITY_2, lit)}
 
     assert [c["id"] for c in star_map_candidates.lighthouses_from(
-        catalog, partly, student_year=5, lighthouses=[], locale="de")] == ["math-probability"]
+        catalog, partly, student_year=5, lighthouses=[], locale="de")] == ["math-distributions"]
     assert star_map_candidates.lighthouses_from(
         catalog, wholly, student_year=5, lighthouses=[], locale="de") == []
 
@@ -449,7 +449,7 @@ def test_without_a_school_year_every_unlit_zone_is_a_candidate() -> None:
         catalog, states, student_year=None, lighthouses=[], locale="de"
     )
 
-    assert [c["id"] for c in found] == ["math-counting-to-1000", "math-probability"]
+    assert [c["id"] for c in found] == ["math-counting-to-1000", "math-distributions"]
     assert [c["ref"] for c in found] == ["l1", "l2"]
 
 

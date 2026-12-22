@@ -1,5 +1,5 @@
 {
-  "source": "stoasystem/stoa-frontend src/features/starmap/constellation/constellationSky.data.ts REGIONS_137 at 14c0024e; mathematics re-cut on #753 (2026-12-21): one idea per zone, at most three school years",
+  "source": "stoasystem/stoa-frontend src/features/starmap/constellation/constellationSky.data.ts REGIONS_137 at 14c0024e; mathematics re-cut on #753 (2026-12-21): one idea per zone, at most three school years; the big zones cut finer (2026-12-22): 70 zones, each named for what is learnt in it",
   "zones": [
     {
       "id": "math-counting-to-1000",
@@ -179,19 +179,31 @@
       ]
     },
     {
-      "id": "math-calculus",
+      "id": "math-exponentials",
       "subjectId": "math",
       "names": {
-        "de": "Funktionsuntersuchung und Ableitung",
-        "en": "Analysing functions and derivatives",
-        "fr": "Étude de fonctions et dérivées",
-        "it": "Studio di funzione e derivate"
+        "de": "Exponential und Logarithmus",
+        "en": "Exponentials and logs",
+        "fr": "Exponentielles et logarithmes",
+        "it": "Esponenziali e logaritmi"
       },
       "units": [
         "gleichungen-funktionen-und-funktionsmodelle",
         "gleichungen-eigenschaften-von-funktionen",
+        "gleichungen-exponential-und-logarithmusfunktionen"
+      ]
+    },
+    {
+      "id": "math-calculus",
+      "subjectId": "math",
+      "names": {
+        "de": "Ableitung",
+        "en": "Derivatives",
+        "fr": "Dérivées",
+        "it": "Derivate"
+      },
+      "units": [
         "gleichungen-ableitung-und-ableitungsregeln",
-        "gleichungen-exponential-und-logarithmusfunktionen",
         "gleichungen-monotonie-und-extremwerte"
       ]
     },
@@ -229,21 +241,45 @@
       "id": "math-plane-shapes",
       "subjectId": "math",
       "names": {
-        "de": "Ebene Figuren: Linien, Winkel, Fläche und Symmetrie",
-        "en": "Flat shapes: lines, angles, area and symmetry",
-        "fr": "Figures planes : droites, angles, aire et symétrie",
-        "it": "Figure piane: rette, angoli, area e simmetria"
+        "de": "Formen und Lage",
+        "en": "Shapes and position",
+        "fr": "Formes et position",
+        "it": "Forme e posizione"
       },
       "units": [
         "geometrie-ebene-figuren-und-vielecke",
         "geometrie-koerper-ansichten-und-netze",
-        "geometrie-lage-richtung-und-koordinaten",
+        "geometrie-lage-richtung-und-koordinaten"
+      ]
+    },
+    {
+      "id": "math-angles-area",
+      "subjectId": "math",
+      "names": {
+        "de": "Winkel und Fläche",
+        "en": "Angles and area",
+        "fr": "Angles et aires",
+        "it": "Angoli e aree"
+      },
+      "units": [
         "geometrie-strecken-geraden-senkrechte-und-parallelen",
         "geometrie-umfang-und-flaeche-ebener-figuren",
-        "geometrie-verschiebung-und-drehung",
         "geometrie-winkel-messen-und-berechnen",
-        "geometrie-achsen-und-punktsymmetrie",
         "geometrie-dreiecke-und-winkelsummen"
+      ]
+    },
+    {
+      "id": "math-symmetry",
+      "subjectId": "math",
+      "names": {
+        "de": "Symmetrie und Drehung",
+        "en": "Symmetry and turns",
+        "fr": "Symétrie et rotation",
+        "it": "Simmetria e rotazione"
+      },
+      "units": [
+        "geometrie-verschiebung-und-drehung",
+        "geometrie-achsen-und-punktsymmetrie"
       ]
     },
     {
@@ -297,31 +333,55 @@
       "id": "math-analytic-geometry",
       "subjectId": "math",
       "names": {
-        "de": "Analytische Geometrie: Geraden, Kreise, Kegelschnitte",
-        "en": "Coordinate geometry: lines, circles and conics",
-        "fr": "Géométrie analytique : droites, cercles et coniques",
-        "it": "Geometria analitica: rette, circonferenze e coniche"
+        "de": "Geraden- und Kreisgleichungen",
+        "en": "Line and circle equations",
+        "fr": "Équations de droite et cercle",
+        "it": "Equazioni di rette e cerchi"
       },
       "units": [
         "geometrie-geraden-in-der-koordinatenebene",
-        "geometrie-ellipse",
-        "geometrie-hyperbel-und-parabel",
         "geometrie-kreisgleichungen-und-lage-zum-kreis"
+      ]
+    },
+    {
+      "id": "math-conics",
+      "subjectId": "math",
+      "names": {
+        "de": "Kegelschnitte",
+        "en": "Conic sections",
+        "fr": "Coniques",
+        "it": "Coniche"
+      },
+      "units": [
+        "geometrie-ellipse",
+        "geometrie-hyperbel-und-parabel"
       ]
     },
     {
       "id": "math-vectors",
       "subjectId": "math",
       "names": {
-        "de": "Vektoren und Raum",
-        "en": "Vectors and space",
-        "fr": "Vecteurs et espace",
-        "it": "Vettori e spazio"
+        "de": "Vektoren in Ebene und Raum",
+        "en": "Plane and space vectors",
+        "fr": "Vecteurs : plan et espace",
+        "it": "Vettori: piano e spazio"
       },
       "units": [
-        "geometrie-geraden-und-ebenen-im-raum",
         "geometrie-vektoren-in-der-ebene",
-        "geometrie-vektoren-und-koordinaten-im-raum",
+        "geometrie-geraden-und-ebenen-im-raum",
+        "geometrie-vektoren-und-koordinaten-im-raum"
+      ]
+    },
+    {
+      "id": "math-dot-product",
+      "subjectId": "math",
+      "names": {
+        "de": "Skalarprodukt und Abstand",
+        "en": "Dot product and distances",
+        "fr": "Produit scalaire et distances",
+        "it": "Prodotto scalare e distanze"
+      },
+      "units": [
         "geometrie-skalarprodukt-und-geometrie-mit-vektoren",
         "geometrie-lage-winkel-und-abstaende-mit-vektoren"
       ]
@@ -362,14 +422,26 @@
       "id": "math-probability",
       "subjectId": "math",
       "names": {
-        "de": "Wahrscheinlichkeit und Verteilungen",
-        "en": "Probability and distributions",
-        "fr": "Probabilités et lois",
-        "it": "Probabilità e distribuzioni"
+        "de": "Chancen berechnen",
+        "en": "Working out chances",
+        "fr": "Calculer ses chances",
+        "it": "Calcolare le probabilità"
       },
       "units": [
         "daten-wahrscheinlichkeiten-berechnen",
-        "daten-ereignisse-und-mehrstufige-zufallsexperimente",
+        "daten-ereignisse-und-mehrstufige-zufallsexperimente"
+      ]
+    },
+    {
+      "id": "math-distributions",
+      "subjectId": "math",
+      "names": {
+        "de": "Bedingte Wahrscheinlichkeit und Verteilungen",
+        "en": "Conditional probability and distributions",
+        "fr": "Probabilités conditionnelles et lois",
+        "it": "Probabilità condizionata e distribuzioni"
+      },
+      "units": [
         "daten-bedingte-wahrscheinlichkeit-und-bayes",
         "daten-kombinationen-und-binomischer-lehrsatz",
         "daten-zufallsvariablen-und-verteilungen"
@@ -445,26 +517,62 @@
       "id": "english-daily-school",
       "subjectId": "english",
       "names": {
-        "de": "Alltag und Schule",
-        "en": "Daily life and school",
-        "fr": "Quotidien et école",
-        "it": "Vita quotidiana e scuola"
+        "de": "Zahlen, Datum und Uhrzeit",
+        "en": "Numbers, dates and time",
+        "fr": "Nombres, dates et heure",
+        "it": "Numeri, date e ora"
       },
       "units": [
         "englisch-alltag-zahlen-und-ordnungszahlen",
         "englisch-alltag-monate-und-datum",
-        "englisch-schule-berufe-und-arbeitsorte",
-        "englisch-schule-berufsplaene-und-bewerbung",
+        "englisch-alltag-uhrzeit-und-tagesablauf",
+        "englisch-alltag-wochentage-und-alltagstaetigkeiten"
+      ]
+    },
+    {
+      "id": "english-home",
+      "subjectId": "english",
+      "names": {
+        "de": "Zuhause und Kleidung",
+        "en": "Home and clothes",
+        "fr": "Maison et vêtements",
+        "it": "Casa e vestiti"
+      },
+      "units": [
         "englisch-alltag-farben-kleidung-und-besitz",
         "englisch-alltag-haus-zimmer-und-ortsangaben",
-        "englisch-schule-lernmethoden-und-schulabschluss",
-        "englisch-schule-orte-faecher-und-regeln-in-der-schule",
-        "englisch-gesellschaft-regeln-in-schule-und-alltag",
-        "englisch-schule-schulalltag-kurse-und-clubs",
-        "englisch-schule-schulzimmer-und-schulsachen",
-        "englisch-alltag-uhrzeit-und-tagesablauf",
-        "englisch-alltag-wochentage-und-alltagstaetigkeiten",
         "englisch-alltag-von-frueher-erzaehlen"
+      ]
+    },
+    {
+      "id": "english-school",
+      "subjectId": "english",
+      "names": {
+        "de": "In der Schule",
+        "en": "At school",
+        "fr": "À l'école",
+        "it": "A scuola"
+      },
+      "units": [
+        "englisch-schule-schulzimmer-und-schulsachen",
+        "englisch-schule-orte-faecher-und-regeln-in-der-schule",
+        "englisch-schule-schulalltag-kurse-und-clubs",
+        "englisch-gesellschaft-regeln-in-schule-und-alltag"
+      ]
+    },
+    {
+      "id": "english-jobs",
+      "subjectId": "english",
+      "names": {
+        "de": "Berufe und Pläne",
+        "en": "Jobs and plans",
+        "fr": "Métiers et projets",
+        "it": "Lavori e progetti"
+      },
+      "units": [
+        "englisch-schule-berufe-und-arbeitsorte",
+        "englisch-schule-berufsplaene-und-bewerbung",
+        "englisch-schule-lernmethoden-und-schulabschluss"
       ]
     },
     {
@@ -491,22 +599,46 @@
       "id": "english-nature-science",
       "subjectId": "english",
       "names": {
-        "de": "Natur, Wissenschaft und Zukunft",
-        "en": "Nature, science and the future",
-        "fr": "Nature, science et avenir",
-        "it": "Natura, scienza e futuro"
+        "de": "Tiere und Wetter",
+        "en": "Animals and weather",
+        "fr": "Animaux et météo",
+        "it": "Animali e meteo"
       },
       "units": [
         "englisch-natur-tiere",
-        "englisch-gesellschaft-weltraum-und-raumfahrt",
         "englisch-natur-wetter-und-jahreszeiten",
+        "englisch-natur-bauernhof-und-landwirtschaft"
+      ]
+    },
+    {
+      "id": "english-environment",
+      "subjectId": "english",
+      "names": {
+        "de": "Natur schützen",
+        "en": "Protecting nature",
+        "fr": "Protéger la nature",
+        "it": "Proteggere la natura"
+      },
+      "units": [
         "englisch-natur-umweltschutz-und-klima",
-        "englisch-natur-bauernhof-und-landwirtschaft",
-        "englisch-gesellschaft-leben-und-technik-der-zukunft",
         "englisch-natur-naturparks-und-naturschutz",
-        "englisch-gesellschaft-wissenschaftliche-forschung",
-        "englisch-natur-unwetter-und-naturkatastrophen",
-        "englisch-gesellschaft-erfindungen-und-leistungen"
+        "englisch-natur-unwetter-und-naturkatastrophen"
+      ]
+    },
+    {
+      "id": "english-space-inventions",
+      "subjectId": "english",
+      "names": {
+        "de": "Weltraum und Erfindungen",
+        "en": "Space and inventions",
+        "fr": "Espace et inventions",
+        "it": "Spazio e invenzioni"
+      },
+      "units": [
+        "englisch-gesellschaft-weltraum-und-raumfahrt",
+        "englisch-gesellschaft-erfindungen-und-leistungen",
+        "englisch-gesellschaft-leben-und-technik-der-zukunft",
+        "englisch-gesellschaft-wissenschaftliche-forschung"
       ]
     },
     {
@@ -532,22 +664,46 @@
       "id": "english-sentences",
       "subjectId": "english",
       "names": {
-        "de": "Sätze und Kommunikation",
-        "en": "Sentences and communication",
-        "fr": "Phrases et communication",
-        "it": "Frasi e comunicazione"
+        "de": "Aussagen und Fragen",
+        "en": "Statements and questions",
+        "fr": "Phrases et questions",
+        "it": "Frasi e domande"
       },
       "units": [
         "englisch-verben-be-have-und-simple-present",
-        "englisch-saetze-ja-nein-fragen-und-question-tags",
-        "englisch-saetze-satzglieder-und-satzbau",
-        "englisch-saetze-nominalsaetze-und-indirekte-rede",
-        "englisch-saetze-relativsaetze-und-appositionssaetze",
-        "englisch-woerter-praepositionen-adverbien-und-verbindungswoerter",
         "englisch-woerter-this-these-und-plural-von-nomen",
+        "englisch-woerter-praepositionen-adverbien-und-verbindungswoerter",
+        "englisch-saetze-ja-nein-fragen-und-question-tags",
         "englisch-saetze-fragen-mit-fragewoertern",
         "englisch-saetze-aussagen-aufforderungen-und-ausrufe",
-        "englisch-kommunizieren-texte-verstehen-und-im-alltag-kommunizieren",
+        "englisch-kommunizieren-texte-verstehen-und-im-alltag-kommunizieren"
+      ]
+    },
+    {
+      "id": "english-linking",
+      "subjectId": "english",
+      "names": {
+        "de": "Sätze verbinden",
+        "en": "Linking clauses",
+        "fr": "Relier les phrases",
+        "it": "Collegare le frasi"
+      },
+      "units": [
+        "englisch-saetze-satzglieder-und-satzbau",
+        "englisch-saetze-nominalsaetze-und-indirekte-rede",
+        "englisch-saetze-relativsaetze-und-appositionssaetze"
+      ]
+    },
+    {
+      "id": "english-conditionals",
+      "subjectId": "english",
+      "names": {
+        "de": "If-Sätze und Betonung",
+        "en": "If-clauses and emphasis",
+        "fr": "Condition et emphase",
+        "it": "Condizionali ed enfasi"
+      },
+      "units": [
         "englisch-saetze-bedingung-gegensatz-und-zweck",
         "englisch-saetze-irreale-bedingungen-und-konjunktiv",
         "englisch-saetze-hervorhebung-inversion-und-ellipse"
@@ -557,21 +713,45 @@
       "id": "english-leisure",
       "subjectId": "english",
       "names": {
-        "de": "Freizeit, Feste und Engagement",
-        "en": "Free time, festivals and helping out",
-        "fr": "Loisirs, fêtes et engagement",
-        "it": "Tempo libero, feste e impegno"
+        "de": "Sport und Hobbys",
+        "en": "Sport and hobbies",
+        "fr": "Sport et passe-temps",
+        "it": "Sport e hobby"
       },
       "units": [
         "englisch-freizeit-spielsachen-hobbys-und-faehigkeiten",
-        "englisch-freizeit-musik-und-auffuehrungen",
+        "englisch-freizeit-das-wochenende",
+        "englisch-freizeit-sport-und-wettkaempfe"
+      ]
+    },
+    {
+      "id": "english-media",
+      "subjectId": "english",
+      "names": {
+        "de": "Musik, Film und Bücher",
+        "en": "Music, film and books",
+        "fr": "Musique, films et livres",
+        "it": "Musica, film e libri"
+      },
+      "units": [
+        "englisch-freizeit-fernsehen-und-internet",
+        "englisch-freizeit-buecher-filme-und-science-fiction",
+        "englisch-freizeit-musik-und-auffuehrungen"
+      ]
+    },
+    {
+      "id": "english-festivals",
+      "subjectId": "english",
+      "names": {
+        "de": "Feste und Helfen",
+        "en": "Festivals and helping",
+        "fr": "Fêtes et entraide",
+        "it": "Feste e aiuto"
+      },
+      "units": [
         "englisch-freizeit-partys-und-feste",
         "englisch-freizeit-feste-und-traditionen",
-        "englisch-freizeit-fernsehen-und-internet",
-        "englisch-gesellschaft-helfen-und-sich-engagieren",
-        "englisch-freizeit-sport-und-wettkaempfe",
-        "englisch-freizeit-das-wochenende",
-        "englisch-freizeit-buecher-filme-und-science-fiction"
+        "englisch-gesellschaft-helfen-und-sich-engagieren"
       ]
     },
     {
@@ -611,22 +791,46 @@
       "id": "german-literature",
       "subjectId": "german",
       "names": {
-        "de": "Literatur und Rhetorik",
-        "en": "Literature and rhetoric",
-        "fr": "Littérature et rhétorique",
-        "it": "Letteratura e retorica"
+        "de": "Erzählungen und Mythen",
+        "en": "Stories and myths",
+        "fr": "Récits et mythes",
+        "it": "Racconti e miti"
+      },
+      "units": [
+        "deutsch-literatur-erzaehlende-texte",
+        "deutsch-literatur-antike-mythen",
+        "deutsch-literatur-erzaehler",
+        "deutsch-literatur-erzaehltechnik"
+      ]
+    },
+    {
+      "id": "german-poetry",
+      "subjectId": "german",
+      "names": {
+        "de": "Gedichte und Stilmittel",
+        "en": "Poems and style",
+        "fr": "Poèmes et style",
+        "it": "Poesie e stile"
       },
       "units": [
         "deutsch-literatur-gedichte",
         "deutsch-literatur-lyrik-formen",
-        "deutsch-literatur-erzaehlende-texte",
-        "deutsch-literatur-antike-mythen",
         "deutsch-wortschatz-redewendungen",
         "deutsch-literatur-stilmittel",
-        "deutsch-literatur-rhetorik",
+        "deutsch-literatur-rhetorik"
+      ]
+    },
+    {
+      "id": "german-epochs",
+      "subjectId": "german",
+      "names": {
+        "de": "Drama und Epochen",
+        "en": "Drama and periods",
+        "fr": "Théâtre et époques",
+        "it": "Teatro ed epoche"
+      },
+      "units": [
         "deutsch-literatur-drama",
-        "deutsch-literatur-erzaehler",
-        "deutsch-literatur-erzaehltechnik",
         "deutsch-literatur-epochen-barock-klassik",
         "deutsch-literatur-epochen-romantik-gegenwart"
       ]
@@ -721,21 +925,33 @@
       "id": "german-sentences",
       "subjectId": "german",
       "names": {
-        "de": "Sätze und Sprachsystem",
-        "en": "Sentences and the language system",
-        "fr": "Phrases et système de la langue",
-        "it": "Frasi e sistema linguistico"
+        "de": "Satzarten und Komma",
+        "en": "Sentences and commas",
+        "fr": "Phrases et virgules",
+        "it": "Frasi e virgole"
       },
       "units": [
         "deutsch-saetze-satzarten",
         "deutsch-saetze-direkte-rede",
         "deutsch-saetze-komma",
+        "deutsch-saetze-haupt-nebensatz",
+        "deutsch-sprache-sprachsystem"
+      ]
+    },
+    {
+      "id": "german-sentence-parts",
+      "subjectId": "german",
+      "names": {
+        "de": "Satzglieder",
+        "en": "Parts of a sentence",
+        "fr": "Fonctions dans la phrase",
+        "it": "Parti della frase"
+      },
+      "units": [
         "deutsch-saetze-satzglieder-proben",
         "deutsch-saetze-subjekt-objekte",
         "deutsch-saetze-praepositionalgruppen",
-        "deutsch-saetze-verbale-teile",
-        "deutsch-saetze-haupt-nebensatz",
-        "deutsch-sprache-sprachsystem"
+        "deutsch-saetze-verbale-teile"
       ]
     },
     {
@@ -756,19 +972,43 @@
       "id": "physics-motion-energy",
       "subjectId": "physics",
       "names": {
-        "de": "Bewegung, Arbeit und Energie",
-        "en": "Motion, work and energy",
-        "fr": "Mouvement, travail et énergie",
-        "it": "Moto, lavoro ed energia"
+        "de": "Bewegung und Newton",
+        "en": "Motion and Newton",
+        "fr": "Mouvement et Newton",
+        "it": "Moto e Newton"
       },
       "units": [
         "physik-praxis-messen-energiesparen-steuern",
         "physik-mechanik-bewegung-geschwindigkeit-und-beschleunigung",
         "physik-mechanik-kraefte-zusammensetzen-und-gleichgewicht",
         "physik-mechanik-kraefte-elastische-kraft-und-reibung",
+        "physik-mechanik-newtonsche-gesetze"
+      ]
+    },
+    {
+      "id": "physics-work-energy",
+      "subjectId": "physics",
+      "names": {
+        "de": "Arbeit und Energie",
+        "en": "Work and energy",
+        "fr": "Travail et énergie",
+        "it": "Lavoro ed energia"
+      },
+      "units": [
         "physik-mechanik-arbeit-leistung-und-einfache-maschinen",
-        "physik-mechanik-mechanische-energie-und-energieerhaltung",
-        "physik-mechanik-newtonsche-gesetze",
+        "physik-mechanik-mechanische-energie-und-energieerhaltung"
+      ]
+    },
+    {
+      "id": "physics-throws-orbits",
+      "subjectId": "physics",
+      "names": {
+        "de": "Würfe und Kreisbahnen",
+        "en": "Throws and orbits",
+        "fr": "Chutes et orbites",
+        "it": "Lanci e orbite"
+      },
+      "units": [
         "physik-mechanik-freier-fall-und-wurfbewegungen",
         "physik-mechanik-kreisbewegung-und-gravitation",
         "physik-mechanik-mechanische-schwingungen",
@@ -812,21 +1052,45 @@
       "id": "physics-circuits-magnetism",
       "subjectId": "physics",
       "names": {
-        "de": "Stromkreise und Magnetismus",
-        "en": "Circuits and magnetism",
-        "fr": "Circuits et magnétisme",
-        "it": "Circuiti e magnetismo"
+        "de": "Strom und Widerstand",
+        "en": "Current and resistance",
+        "fr": "Courant et résistance",
+        "it": "Corrente e resistenza"
       },
       "units": [
         "physik-elektrizitaet-ladung-strom-und-stromkreise",
-        "physik-elektrizitaet-magnetfeld-und-elektromagnet",
-        "physik-elektrizitaet-kraefte-im-magnetfeld-und-elektromotor",
         "physik-elektrizitaet-widerstand-und-ohmsches-gesetz",
         "physik-elektrizitaet-elektrische-energie-leistung-und-haushalt",
-        "physik-elektrizitaet-schaltungen-und-innenwiderstand-berechnen",
-        "physik-elektrizitaet-elektromagnetische-induktion",
-        "physik-elektrizitaet-elektromagnetische-wellen-und-nachrichtentechnik",
-        "physik-elektrizitaet-wechselstrom-transformator-und-selbstinduktion"
+        "physik-elektrizitaet-schaltungen-und-innenwiderstand-berechnen"
+      ]
+    },
+    {
+      "id": "physics-magnets",
+      "subjectId": "physics",
+      "names": {
+        "de": "Magnete und Motoren",
+        "en": "Magnets and motors",
+        "fr": "Aimants et moteurs",
+        "it": "Magneti e motori"
+      },
+      "units": [
+        "physik-elektrizitaet-magnetfeld-und-elektromagnet",
+        "physik-elektrizitaet-kraefte-im-magnetfeld-und-elektromotor",
+        "physik-elektrizitaet-elektromagnetische-induktion"
+      ]
+    },
+    {
+      "id": "physics-ac-radio",
+      "subjectId": "physics",
+      "names": {
+        "de": "Wechselstrom und Funkwellen",
+        "en": "Alternating current and radio waves",
+        "fr": "Courant alternatif et ondes radio",
+        "it": "Corrente alternata e onde radio"
+      },
+      "units": [
+        "physik-elektrizitaet-wechselstrom-transformator-und-selbstinduktion",
+        "physik-elektrizitaet-elektromagnetische-wellen-und-nachrichtentechnik"
       ]
     },
     {

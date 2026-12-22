@@ -37,14 +37,15 @@ def _seeded_edges() -> list[dict[str, str]]:
 
 #: The loops the seed's prerequisites make between zones today. The goal is none.
 #: Mathematics was re-cut on #753 (one idea per zone, at most three school years)
-#: and has none; English and physics are not re-cut yet. This pins the loops, so
+#: and has none; English and physics were only cut finer (2026-12-22). This pins the loops, so
 #: a new one fails here and so does one that is gone.
 LOOPS_AWAITING_DECISION = [
     [
-        "english-food", "english-verbs", "english-word-classes", "english-daily-school",
+        "english-food", "english-verbs", "english-word-classes", "english-daily-school", "english-home",
         "english-me-health", "english-nature-science", "english-sentences",
     ],
-    ["physics-forces", "physics-motion-energy", "physics-heat"],
+    ["physics-forces", "physics-motion-energy"],
+    ["physics-work-energy", "physics-heat"],
 ]
 
 #: How many school years a zone may span (#753: one idea per zone).
@@ -102,11 +103,29 @@ def test_a_zone_holds_only_stars_of_its_own_subject() -> None:
 def test_every_zone_has_a_unique_id_and_a_name_in_each_language() -> None:
     ids = [zone["id"] for zone in zones.zones()]
 
-    assert len(ids) == len(set(ids)) == 48
+    assert len(ids) == len(set(ids)) == 70
     for zone in zones.zones():
         assert {locale: bool(zone["names"].get(locale)) for locale in zones.LOCALES} == {
             locale: True for locale in zones.LOCALES
         }, zone["id"]
+
+
+def test_no_zone_holds_more_than_eight_stars() -> None:
+    """A zone's name can only say what is in it while it holds little (2026-12-22)."""
+    assert {zone["id"]: len(zone["units"]) for zone in zones.zones() if len(zone["units"]) > 8} == {}
+
+
+def test_a_zone_lists_a_star_after_the_ones_it_builds_on() -> None:
+    before = _seeded_edges()
+    wrong = [
+        (zone["id"], edge["from"], edge["to"])
+        for zone in zones.zones()
+        for edge in before
+        if edge["from"] in zone["units"] and edge["to"] in zone["units"]
+        and zone["units"].index(edge["from"]) > zone["units"].index(edge["to"])
+    ]
+
+    assert wrong == []
 
 
 def test_the_zone_order_has_no_loops_but_the_ones_awaiting_a_decision() -> None:
