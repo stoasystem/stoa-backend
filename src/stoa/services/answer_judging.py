@@ -101,7 +101,7 @@ term of a number and letters is compared without spaces (`3 a b` is `3ab`);
 
 `judge_challenge`, which has the prompt, also takes the answer that names what the
 prompt asks for: the counted noun or the unit (`5 Personen`, `13 Zentimeter`,
-`18 °C`), the asked quantity (`AB = 5`), and a number in scientific notation for a
+`18 °C`, `CHF 12`), the asked quantity (`AB = 5`), and a number in scientific notation for a
 plain one (`5·10^3` for `5000`). `asked_form` has the rules (stoa-backend#772).
 
 It does not make different values equal. `4/6` is not `2/3`: several exercises ask
@@ -543,7 +543,9 @@ def judge_challenge(
     return any(
         right(reading)
         for answer in written
-        for reading in asked_form.readings(normalize_answer(answer), prompts)
+        for reading in asked_form.readings(
+            normalize_answer(answer), prompts, challenge.get("figure")
+        )
     )
 
 

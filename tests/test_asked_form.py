@@ -428,3 +428,172 @@ def test_the_localized_copy_keeps_the_stored_prompt_for_judging_only() -> None:
     assert shown[answer_judging.STORED_PROMPT] == PERSONS["prompt"]
     assert answer_judging.STORED_PROMPT not in PERSONS
     assert answer_judging.STORED_PROMPT not in exercise_localization.localized(PERSONS, "de")
+
+
+# --- the forms a second audit of the bank found -----------------------------------------
+
+
+TWO_ANGLES = row(
+    "Wie gross sind der Komplementwinkel und der Supplementwinkel eines Winkels von 50°? "
+    "(In dieser Reihenfolge, durch ein Semikolon getrennt, in Grad)",
+    "40; 130",
+    en="What are the complement and the supplement of a 50° angle? (In this order, "
+    "separated by a semicolon, in degrees)",
+)
+PROFIT = row(
+    "Ein Artikel kostet im Einkauf 30 Fr. pro Stück. Berechne den grössten Tagesgewinn. "
+    "(Einheit: Fr.)",
+    "1200",
+    en="An article costs 30 francs per piece to buy. Find the maximum daily profit. "
+    "(Unit: francs)",
+)
+SEGMENT_IN_UNITS = row(
+    "Die Parabel schneidet die $x$-Achse in $A$ und $B$. Wie lang ist die Strecke $AB$? "
+    "(In Längeneinheiten)",
+    "6",
+    en="The parabola meets the $x$-axis at $A$ and $B$. How long is the segment $AB$? "
+    "(In units of length)",
+)
+LORENTZ = row(
+    "Ein Teilchen fliegt mit 400 m/s in ein Magnetfeld. Wie viele N beträgt die "
+    "Lorentzkraft auf das Teilchen? (nur Zahl)",
+    "0.001",
+)
+
+
+@pytest.mark.parametrize(
+    "answer", ["40 Grad; 130 Grad", "40 degrees; 130 degrees", "40 degrés;130 degrés", "40°; 130°"]
+)
+def test_every_value_of_a_list_may_have_the_asked_unit(answer: str) -> None:
+    assert right(answer, TWO_ANGLES)
+    assert right(answer, TWO_ANGLES, "en")
+
+
+@pytest.mark.parametrize(
+    "answer",
+    [
+        "130 Grad; 40 Grad",
+        "40 Grad; 130 cm",
+        "40 cm; 130 cm",
+        "40 Grad; 131 Grad",
+        "40 Grad",
+        "40 Grad; 130 Grad; 5 Grad",
+    ],
+)
+def test_a_list_with_another_unit_order_or_value_stays_wrong(answer: str) -> None:
+    assert not right(answer, TWO_ANGLES)
+
+
+@pytest.mark.parametrize("answer", ["CHF 1200", "CHF 1'200", "Fr. 1200", "Fr 1200.–", "1200 CHF"])
+def test_the_currency_may_stand_before_the_amount(answer: str) -> None:
+    assert right(answer, PROFIT)
+    assert right(answer, PROFIT, "en")
+
+
+@pytest.mark.parametrize("answer", ["CHF 1201", "EUR 1200", "$ 1200", "CHF", "CHF 1200 Stück"])
+def test_another_currency_or_amount_stays_wrong(answer: str) -> None:
+    assert not right(answer, PROFIT)
+
+
+def test_a_currency_before_a_number_that_is_no_amount_stays_wrong() -> None:
+    assert not right("CHF 5", PERSONS)
+    assert not right("cm 13", PERIMETER)
+
+
+def test_the_unit_named_in_a_closing_remark_is_the_asked_unit() -> None:
+    days = row("Wie lange brauchen sie zusammen? (Einheit: Tage)", "4")
+    assert right("4 Tage", days)
+    assert not right("4 Stunden", days)
+    height = row("Wie hoch ist der Mast? (durch Messen bestimmt, Einheit: m)", "12")
+    assert right("12 Meter", height)
+    assert not right("12 cm", height)
+    # A remark within the prompt is about a given quantity, not the asked one.
+    thrown = row("Die Höhe ist $h=20t-5t^{2}$ (Einheit: m). Wann ist sie am grössten?", "2")
+    assert not right("2 m", thrown)
+
+
+@pytest.mark.parametrize(
+    "answer",
+    ["6 Längeneinheiten", "6 LE", "6 units of length", "6 units", "6 unités de longueur",
+     "6 unità di lunghezza", "AB = 6 LE"],
+)
+def test_units_of_length_where_the_prompt_asks_for_them(answer: str) -> None:
+    assert right(answer, SEGMENT_IN_UNITS)
+    assert not right(answer.replace("6", "7"), SEGMENT_IN_UNITS)
+
+
+@pytest.mark.parametrize(
+    ("prompt", "key"),
+    [
+        ("Die Höhe auf $BC$ ist $AD=6$. Berechne die Länge von $BC$.", "14"),
+        ("Der Kreissektor hat den Radius 6. Berechne den Radius des Grundkreises.", "2"),
+        ("Es ist $BC=5$. Wie gross ist der Umfang des Dreiecks $ABC$?", "15"),
+        ("Eine Kathete ist 5 lang. Wie lang ist die andere Kathete?", "12"),
+    ],
+)
+def test_a_length_without_a_unit_takes_units_of_length(prompt: str, key: str) -> None:
+    exercise = row(prompt, key)
+    for unit in ("LE", "units", "unités", "unità"):
+        assert right(f"{key} {unit}", exercise)
+    for unit in ("cm", "m", "FE", "Personen"):
+        assert not right(f"{key} {unit}", exercise)
+
+
+@pytest.mark.parametrize(
+    "prompt",
+    [
+        "Ein Kreis hat den Durchmesser 10 cm. Wie gross ist der Radius?",
+        "Wie gross ist der Stichprobenumfang?",
+        "Bestimme den Quartilsabstand der Daten 1, 3, 6, 9.",
+        "Wie gross ist der Flächeninhalt des Dreiecks?",
+        "Wie lang ist die Fahrt?",
+        "Berechne $x$.",
+    ],
+)
+def test_units_of_length_only_for_a_length_without_a_unit(prompt: str) -> None:
+    assert not right("5 LE", row(prompt, "5"))
+    assert not right("5 units", row(prompt, "5"))
+
+
+@pytest.mark.parametrize("answer", ["10⁻³ N", "10^-3 N", "10^(-3) Newton", "1·10^-3 N", "10^-3"])
+def test_a_bare_power_of_ten_is_its_value(answer: str) -> None:
+    assert right(answer, LORENTZ)
+
+
+@pytest.mark.parametrize("answer", ["10⁻² N", "10^3 N", "10^-3 J", "-10^-3 N", "10-3 N"])
+def test_another_bare_power_or_unit_stays_wrong(answer: str) -> None:
+    assert not right(answer, LORENTZ)
+
+
+@pytest.mark.parametrize("prompt", ["Berechne $10^{3}$.", "Berechne 10³.", "Berechne 10^3."])
+def test_copying_the_power_the_prompt_shows_stays_wrong(prompt: str) -> None:
+    exercise = row(prompt, "1000")
+    assert not right("10^3", exercise)
+    assert not right("10³", exercise)
+    assert right("1000", exercise)
+
+
+def test_ten_to_the_zero_is_not_a_way_to_write_one() -> None:
+    assert not right("10^0", row("Wie gross ist $5:5$?", "1"))
+
+
+def test_a_figure_that_shows_a_unit_gives_the_length_that_unit() -> None:
+    exercise = row("Berechne den Umfang des Pausenplatzes.", "86", "86 m")
+    drawing = '<svg viewBox="0 0 430 270"><text x="380">16{}</text></svg>'
+    assert right("86 LE", {**exercise, "figure": drawing.format("")})
+    assert not right("86 LE", {**exercise, "figure": drawing.format(" m")})
+    assert not right("86 LE", {**exercise, "figure": "figures/platz.png"})
+    assert right("86 m", {**exercise, "figure": drawing.format(" m")})
+
+
+def test_a_unit_that_describes_the_counted_noun_is_not_asked_for() -> None:
+    prices = row(
+        "Wie viele ganzzahlige Frankenpreise sind möglich?",
+        "9",
+        fr="Combien de prix entiers en francs sont possibles ?",
+        it="Quanti prezzi interi in franchi sono possibili?",
+    )
+    for answer in ("CHF 9", "9 CHF", "9 francs", "9 Franken"):
+        assert not right(answer, prices)
+        assert not right(answer, prices, "fr")
+    assert right("9 prix", prices, "fr")

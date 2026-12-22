@@ -15,10 +15,13 @@ be left out:
 - **the unit the prompt asks for** (`Wie viele Zentimeter`, `in cm`), however it is
   written: `13 cm`, `13 Zentimeter`, `13 centimètres`. Never another unit, also not
   one that would make the value right (`0.13 m`), nor the plain unit for its
-  square. A prompt that asks for a temperature and names no unit takes `°C`;
+  square. A prompt that asks for a temperature and names no unit takes `°C`, one
+  that asks for a length and shows no unit anywhere takes `LE`, `units`. In a list
+  every value may have the unit (`40 Grad; 130 Grad`), and a currency may stand
+  before the number (`CHF 1200`);
 - **the name of the one quantity asked for** (`AB = 5`, `BA = 5`, `∠E = 70°`).
   Another name of the figure stays wrong;
-- **scientific notation**: `5·10^3` is read as `5000`. Only this way round: a key
+- **scientific notation**: `5·10^3` is read as `5000`, `10^-3` as `0.001`. Only this way round: a key
   in scientific notation still wants it. And not where the prompt itself shows
   that value as a power of ten: whoever is asked to write `5.2·10^4` as an
   ordinary number has not answered by copying it.
@@ -41,7 +44,7 @@ for `ß`, one space between a number and a word, `cm2` for `cm²`.
 from __future__ import annotations
 
 from collections.abc import Iterable, Iterator
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from decimal import Decimal
 from functools import lru_cache
 import re
@@ -153,12 +156,22 @@ def _unit_names() -> dict[str, str]:
     return names
 
 
-_UNIT_BY_NAME = _unit_names()
+#: `Längeneinheiten`, the unit of a figure drawn without one.
+_LENGTH_UNIT = "le"
+_LENGTH_UNIT_NAMES = (
+    "langeneinheit", "langeneinheiten", "unit of length", "units of length", "length unit",
+    "length units", "unite de longueur", "unites de longueur", "unita di lunghezza",
+)
+# A plain `units` names it in an answer only: a prompt may count units of anything.
+_LENGTH_UNIT_WRITINGS = (_LENGTH_UNIT, "unit", "units", "unite", "unites", "unita")
+
+_UNIT_BY_NAME = {**_unit_names(), **dict.fromkeys(_LENGTH_UNIT_NAMES, _LENGTH_UNIT)}
 _UNIT_BY_SYMBOL = {symbol: unit for unit, symbols in _SYMBOLS.items() for symbol in symbols}
 # How a normalized answer may write each unit.
 _UNIT_BY_WRITING = {
     **_UNIT_BY_NAME,
     **{symbol.lower(): unit for symbol, unit in _UNIT_BY_SYMBOL.items()},
+    **dict.fromkeys(_LENGTH_UNIT_WRITINGS, _LENGTH_UNIT),
 }
 _MAX_UNIT_WORDS = 3
 # A unit composed of symbols (`N/C`, `J/(kg·°C)`): only the same symbols name it.
@@ -502,9 +515,29 @@ _ASKS_PERCENTAGE = re.compile(
     re.IGNORECASE,
 )
 _AS_DECIMAL = re.compile(r"dezimal|decimal|décimal|bruch|fraction|frazione", re.IGNORECASE)
+# `Berechne die Länge von $BC$`: a length, in the German every exercise is stored in.
+_ASKS_LENGTH = re.compile(
+    r"\b(?:"
+    r"(?:wie gross (?:ist|sind)|berechne|bestimme|ermittle)(?: dann)? (?:der|die|den) (?:\w+ )?"
+    # Not every compound: a Stichprobenumfang or Quartilsabstand is no length.
+    r"(?:(?:seiten|kanten|bogen)?längen?|umfang|\w*radius|durchmesser|(?:brennpunkt)?abstand)\b"
+    r"|wie lang (?:ist|sind)(?: dann)? (?:\$|(?:der|die|das|eine?) (?:\w+ )?"
+    r"\w*(?:seite|kathete|hypotenuse|sehne|achse|diagonale|strecke|kante|schenkel|höhe)\b)"
+    r")",
+    re.IGNORECASE,
+)
+# Any unit in the prompt: then the length has that unit, not a nameless one.
+_SHOWS_UNIT = re.compile(
+    r"(?<![^\W\d_])(?:[μnpmcdk]?m[23]?|ha|LE|Fr|CHF)(?![^\W\d_])"
+    r"|(?i:meter|einheit|meile|zoll|kästchen|schritt|sekunde|minute|stunde|\btage?\b|franken)"
+)
+# `(Einheit: cm)` at the end of a prompt.
+_UNIT_REMARK = re.compile(
+    r"\b(?:einheit|unit|unité|unità)\s*:\s*([^,;()]+)[^()]*(?=\)\s*$)", re.IGNORECASE
+)
 _IN_UNIT = {
-    "de": re.compile(r"\bin\s+"), "en": re.compile(r"\bin\s+"),
-    "fr": re.compile(r"\ben\s+"), "it": re.compile(r"\bin\s+"),
+    "de": re.compile(r"(?:\bin|\(In)\s+"), "en": re.compile(r"(?:\bin|\(In)\s+"),
+    "fr": re.compile(r"(?:\ben|\(En)\s+"), "it": re.compile(r"(?:\bin|\(In)\s+"),
 }
 
 
@@ -519,6 +552,8 @@ class _Asked:
     powers: frozenset[Decimal]
 
 
+# `10³` written with superscript digits, which NFKC alone would turn into `103`.
+_POWER_OF_TEN = re.compile(r"(?<!\d)10([⁻⁺]?[⁰¹²³⁴⁵⁶⁷⁸⁹]+)")
 _LATEX_POWER = re.compile(
     r"(?:(-?\d+(?:[.,]\d+)?)\s*(?:\\times|\\cdot|[×·*])\s*|(?<![\d.,]))"
     r"10\s*\^\s*\{?\s*([-−]?\d{1,3})(?!\d)"
@@ -536,9 +571,15 @@ def _scientific(mantissa: str, exponent: str) -> Decimal | None:
 
 @lru_cache(maxsize=2048)
 def _read(prompt: str) -> _Asked:
-    text = unicodedata.normalize("NFKC", prompt).translate(_APOSTROPHES)
+    text = _POWER_OF_TEN.sub(
+        lambda match: "10^" + unicodedata.normalize("NFKC", match.group(1)), prompt
+    )
+    text = unicodedata.normalize("NFKC", text).translate(_APOSTROPHES)
     # What a prompt quotes is the material of the exercise, not its question.
     text = _QUOTED.sub("«»", text)
+    remark = _UNIT_REMARK.search(text)
+    if remark is not None:
+        text = text[: remark.start()] + text[remark.end() :]
     counted: _Counted | None = None
     where = -1
     for language, counting in _COUNTING.items():
@@ -564,13 +605,23 @@ def _read(prompt: str) -> _Asked:
     asking = sentences[start:]
 
     units: set[str] = set()
+    if remark is not None:
+        named = remark.group(1).strip().rstrip(".")
+        # A unit that is not in the table (`Tage`) is taken as the prompt writes it.
+        known = _unit_at(named.split())
+        units.add(known[0] if known is not None else named.lower())
     if counted is None or counted.unit is None:
         for sentence in asking:
             for inside in _IN_UNIT.values():
                 for match in inside.finditer(sentence):
                     tokens = [_core(token) for token in sentence[match.end() :].split()[:4]]
-                    unit = _unit_at([token for token in tokens if token])
-                    if unit is not None:
+                    tokens = [token for token in tokens if token]
+                    unit = _unit_at(tokens)
+                    # `Combien de prix entiers en francs` counts prices, not francs.
+                    describes_noun = counted is not None and tokens and (
+                        match.group(0).strip(" (").lower(), tokens[0].lower()
+                    ) in zip(counted.after, counted.after[1:], strict=False)
+                    if unit is not None and not describes_noun:
                         units.add(unit[0])
         if len(units) > 1:
             units = set()
@@ -580,6 +631,8 @@ def _read(prompt: str) -> _Asked:
                 units.add("°c")
             elif _ASKS_PERCENTAGE.search(question) and not _AS_DECIMAL.search(text):
                 units.add("%")
+            elif _ASKS_LENGTH.search(question) and not _SHOWS_UNIT.search(text):
+                units.add(_LENGTH_UNIT)
 
     powers = {
         value
@@ -678,10 +731,35 @@ def _follows(rest: list[str], counted: _Counted, *, singular: bool) -> bool:
 _MOST_WORDS_NAMED = 12
 # `18°c` and `40%` have no space before their sign once normalized.
 _SIGN_UNIT = re.compile(r"(?<=\d)(?=[%°])")
+# `chf 1200`, `fr. 12.5`: the currency before the amount.
+_CURRENCY_FIRST = re.compile(r"(?:chf|s?fr\.?) ?(-?\d+(?:\.\d+)?)")
+# What parts the values of a normalized list; a comma left in it is no decimal comma.
+_LIST_SEPARATOR = re.compile(r"(;|, ?)")
+
+
+def _without_each_unit(answer: str, units: frozenset[str]) -> str | None:
+    """A list without the asked unit after each of its values (`40 grad;130 grad`)."""
+    parts = _LIST_SEPARATOR.split(answer)
+    if len(parts) < 3:
+        return None
+    for index in range(0, len(parts), 2):
+        words = _SIGN_UNIT.sub(" ", parts[index]).split()
+        if len(words) < 2 or _unit_of(words[1:], len(words) - 1) not in units:
+            return None
+        parts[index] = words[0]
+    return "".join(parts)
 
 
 def _without_what_is_asked(answer: str, asked: _Asked) -> Iterator[str]:
-    """The answer without the noun or unit at its end, if it is the one asked for."""
+    """The answer without the noun or unit it names, if it is the one asked for."""
+    units = asked.units
+    if asked.counted is not None and asked.counted.unit is not None:
+        units |= {asked.counted.unit}
+    amount = _CURRENCY_FIRST.fullmatch(answer) if "chf" in units else None
+    if amount is not None:
+        yield amount.group(1)
+    if (values := _without_each_unit(answer, units)) is not None:
+        yield values
     words = _SIGN_UNIT.sub(" ", answer).split()
     for size in range(max(1, len(words) - _MOST_WORDS_NAMED), len(words)):
         bare, rest = " ".join(words[:size]), words[size:]
@@ -705,9 +783,9 @@ def _without_name(answer: str, asked: _Asked) -> str | None:
     return match.group(2).strip() if name in asked.names else None
 
 
-# A number in scientific notation and at most its unit (`5·10^3 m2`).
+# A number in scientific notation or a power of ten, and at most its unit (`5·10^3 m2`).
 _SCIENTIFIC_ANSWER = re.compile(
-    r"(-?\d+(?:\.\d+)?)·10\^(-?\d{1,3})(?![\d.^])([^\d]*(?:[23](?!\d)[^\d]*)?)"
+    r"(?:(-?\d+(?:\.\d+)?)·)?10\^(-?\d{1,3})(?![\d.^])([^\d]*(?:[23](?!\d)[^\d]*)?)"
 )
 
 
@@ -716,27 +794,42 @@ def _written_out(answer: str, asked: _Asked) -> str | None:
     match = _SCIENTIFIC_ANSWER.fullmatch(answer)
     if match is None:
         return None
-    value = _scientific(match.group(1), match.group(2))
-    if value is None or value in asked.powers:
+    value = _scientific(match.group(1) or "1", match.group(2))
+    if value is None or value in asked.powers or (match.group(1) is None and value == 1):
         return None
     return f"{value:f}{match.group(3)}"
 
 
-def readings(answer: str, prompts: Iterable[str]) -> list[str]:
+# A unit written in a drawing: `>16 m<`.
+_FIGURE_UNIT = re.compile(r"\d\s*(?:[mcdk]?m)[23²³]?(?![^\W\d_])")
+
+
+def _without_nameless_length(asked: _Asked, figure: object) -> _Asked:
+    """What is asked, without `LE` where the exercise's figure has a unit or cannot be read."""
+    if _LENGTH_UNIT not in asked.units or not figure:
+        return asked
+    if isinstance(figure, str) and "<svg" in figure and not _FIGURE_UNIT.search(figure):
+        return asked
+    return replace(asked, units=asked.units - {_LENGTH_UNIT})
+
+
+def readings(answer: str, prompts: Iterable[str], figure: object = None) -> list[str]:
     """A normalized answer without what the prompts ask for, in every way that applies.
 
     `prompts` are the same question in the languages the exercise has it in. The
     answer itself is not among the readings; an answer that names nothing asked for
-    has none.
+    has none. `figure` is the exercise's drawing, which may show the unit of a length
+    the prompts name none for.
     """
     found: dict[str, None] = {}
     asks = [_read(prompt) for prompt in dict.fromkeys(prompts)] or [_read("")]
     powers = frozenset(power for asked in asks for power in asked.powers)
     for asked in asks:
+        asked = _without_nameless_length(asked, figure)
         forms = [answer]
         if (value := _without_name(answer, asked)) is not None:
             forms.append(value)
-        shown = _Asked(asked.counted, asked.units, asked.names, powers)
+        shown = replace(asked, powers=powers)
         forms += [out for form in forms if (out := _written_out(form, shown)) is not None]
         forms += [bare for form in forms for bare in _without_what_is_asked(form, asked)]
         found.update(dict.fromkeys(forms))
