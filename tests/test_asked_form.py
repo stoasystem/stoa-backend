@@ -597,3 +597,31 @@ def test_a_unit_that_describes_the_counted_noun_is_not_asked_for() -> None:
         assert not right(answer, prices)
         assert not right(answer, prices, "fr")
     assert right("9 prix", prices, "fr")
+
+
+@pytest.mark.parametrize(
+    "answer", ["AB=6°", "AB = 6 °", "BA = 6°", "AB = 6 Grad", "AB = 6 degrees", "AB = 6 degrés", "AB = 6 gradi"]
+)
+@pytest.mark.parametrize(
+    "prompt",
+    ["Wie lang ist $AB$?", "Berechne die Länge von $AB$.", "Wie viele cm misst $\\overline{AB}$?"],
+)
+def test_a_named_length_in_degrees_stays_wrong(prompt: str, answer: str) -> None:
+    exercise = row(prompt, "6")
+    for locale in ("de", "en", "fr", "it"):
+        assert not right(answer, exercise, locale)
+    assert right("AB = 6", exercise)
+
+
+@pytest.mark.parametrize("answer", ["x=6°", "x = 6 Grad", "x = 6 degrees"])
+def test_a_letter_is_in_degrees_only_beside_angles(answer: str) -> None:
+    assert not right(answer, row("Löse $2x=12$. Wie gross ist $x$?", "6"))
+    assert right(answer, row("Es ist $\\angle A=2x$ und $\\angle B=12^{\\circ}$. Wie gross ist $x$?", "6"))
+
+
+def test_a_named_length_with_its_unit_and_an_angle_in_degrees_still_count() -> None:
+    assert right("AB = 6 cm", row("Wie viele cm misst $AB$?", "6"))
+    angle = row("Wie gross ist $\\angle ACB$ (in Grad)?", "130")
+    assert right("∠ACB = 130°", angle)
+    assert right("∠ACB = 130 Grad", angle)
+    assert right("α = 40°", row("Wie gross ist $\\alpha$?", "40"))

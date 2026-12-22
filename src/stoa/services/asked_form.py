@@ -20,7 +20,8 @@ be left out:
   every value may have the unit (`40 Grad; 130 Grad`), and a currency may stand
   before the number (`CHF 1200`);
 - **the name of the one quantity asked for** (`AB = 5`, `BA = 5`, `∠E = 70°`).
-  Another name of the figure stays wrong;
+  Another name of the figure stays wrong, and so does a value in degrees that is no angle
+  (`AB = 6°`; `asked_name.may_be_degrees` decides that for every answer);
 - **scientific notation**: `5·10^3` is read as `5000`, `10^-3` as `0.001`. Only this way round: a key
   in scientific notation still wants it. And not where the prompt itself shows
   that value as a power of ten: whoever is asked to write `5.2·10^4` as an
