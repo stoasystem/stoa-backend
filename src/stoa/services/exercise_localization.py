@@ -87,6 +87,9 @@ def localized(challenge: Mapping[str, Any], locale: str) -> dict[str, Any]:
     ):
         if _text(text.get(field)):
             shown[field] = text[field]
+    if shown.get("prompt") != challenge.get("prompt"):
+        # Judging reads what is asked in the stored language too (`asked_form`).
+        shown[answer_judging.STORED_PROMPT] = challenge.get("prompt")
     options, stored_options = text.get("options"), challenge.get("options")
     if isinstance(options, list) and isinstance(stored_options, list) and len(options) == len(stored_options):
         shown["options"] = list(options)
