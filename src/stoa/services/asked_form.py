@@ -623,7 +623,7 @@ def _read(prompt: str) -> _Asked:
     text = _POWER_OF_TEN.sub(
         lambda match: "10^" + unicodedata.normalize("NFKC", match.group(1)), prompt
     )
-    text = unicodedata.normalize("NFKC", text).translate(_APOSTROPHES)
+    text = unicodedata.normalize("NFKC", text.replace("$\\Omega$", "Ω")).translate(_APOSTROPHES)
     # What a prompt quotes is the material of the exercise, not its question.
     text = _QUOTED.sub("«»", text)
     remark = _UNIT_REMARK.search(text)
@@ -882,6 +882,14 @@ def takes_degrees(prompt: str) -> bool:
     if asked.units:
         return not asked.units.isdisjoint({"°", "°c"})
     return _ASKS_LENGTH.search(prompt) is None
+
+
+def asked_units(prompt: str) -> frozenset[str]:
+    """The unit a prompt wants its answer in; empty where it names none or several."""
+    asked = _read(prompt)
+    if asked.counted is not None and asked.counted.unit is not None:
+        return frozenset({asked.counted.unit})
+    return asked.units
 
 
 def counts_things(prompt: str) -> bool:

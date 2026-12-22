@@ -558,13 +558,19 @@ def judge_challenge(
         asked_name.may_be_degrees(asked) and all(map(asked_form.takes_degrees, prompts))
     )
 
+    by_author = asked_name.names_in(
+        normalize_answer(form) for form in (key, *alternatives) if typed and isinstance(form, str)
+    )
+
+    names = asked_name.names_as_written(submitted) if typed else frozenset()
+
     def unnamed(answer: str) -> str | None:
-        return asked_name.unnamed(answer, asked) if typed else _unnamed(answer)
+        return asked_name.unnamed(answer, asked, by_author, names) if typed else _unnamed(answer)
 
     def right(answer: Any) -> bool:
         return judge(answer, key, alternatives, unnamed=unnamed, degrees=degrees) or (
             unordered
-            and (not typed or asked_name.allows(answer, asked))
+            and (not typed or asked_name.allows(answer, asked, by_author, names))
             and judge_unordered(answer, (key, *alternatives), degrees=degrees)
         )
 
@@ -587,7 +593,7 @@ def judge_challenge(
             for answer in unread
             for reading in (
                 *worded_form.readings(answer, prompts),
-                *asked_name.readings(answer, asked),
+                *asked_name.readings(answer, asked, names),
                 *asked_form.readings(answer, prompts, figure),
             )
         ]

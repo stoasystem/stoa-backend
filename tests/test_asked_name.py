@@ -132,3 +132,54 @@ def test_a_square_unit_as_each_language_writes_it(answer: str) -> None:
 def test_an_acceleration_as_it_is_written(answer: str) -> None:
     assert right(answer, row("Wie gross ist die Beschleunigung in m/s²?", "1"))
     assert not right(answer, row("Wie gross ist die Geschwindigkeit in m/s?", "1"))
+
+
+@pytest.mark.parametrize(
+    ("prompt", "key", "good", "bad"),
+    [
+        # The function whose derivative is asked for, not the one it is made of.
+        ("$f(x)=x^{2}$, $y=f(2x)$. Wie gross ist die Ableitung von $y$ bei $x=1$?", "8",
+         ["y'(1)=8", "y'=8", "dy/dx=8"], ["f'(1)=8", "f'=8", "y=8", "x=8"]),
+        ("$f(x)=x^{2}$. Wie gross ist die Ableitung von $f$ bei $x=1$?", "2",
+         ["f'(1)=2", "f'=2"], ["y'(2)=2", "f(1)=2"]),
+        # The unit or the noun tells the quantity.
+        ("$R = 30 - 0.5F$ ($R$ in Ω). Wie viele A fliessen im Stromkreis?", "0.2",
+         ["I = 0.2 A", "I=0.2"], ["R = 0.2 A", "R=0.2", "F=0.2"]),
+        ("Wie gross ist der Flächeninhalt des Stoffstücks in cm²?", "636",
+         ["A = 636 cm²", "F=636", "S = 636", "x=636"], ["U = 636 cm²", "P=636", "V=636"]),
+        ("Ein Rechteck hat die Seiten a = 38 cm und b = 27 dm. Berechne seine Fläche in dm².",
+         "102.6", ["A = 102.6 dm²"], ["a = 102.6 dm²", "b = 102.6", "U = 102.6"]),
+        ("Wie viel Arbeit wird verrichtet, in J?", "30", ["W=30", "E = 30 J"], ["h=30", "m=30"]),
+        ("Wie viele Minuten dauerte der Unterbruch?", "9", ["t = 9 min", "x=9"], ["v=9", "s=9"]),
+        ("Wie viele $\\Omega$ beträgt der Widerstand $R_{G}$? Es ist $R_{0} = 10$ Ω.", "40",
+         ["R_G = 40 Ω", "R_{G}=40", "R=40"], ["R_0 = 40", "I=40"]),
+        # A letter of the prompt that is not asked for.
+        ("$\\angle \\alpha =55^{\\circ}$. Wie viele Grad misst der Komplementwinkel von $\\angle \\alpha$?",
+         "35", ["γ=35°", "x = 35"], ["α=35°", "α = 35", "A=35°"]),
+        ("$A$ hat 5 Elemente, $B$ hat 4. Wie viele Elemente hat $A\\cup B$?", "7", ["n=7"], ["A=7", "B=7"]),
+        ("Das System $\\{x>2, x<m\\}$ hat genau 2 Lösungen. Welchen Wert hat die ganze Zahl $m$?",
+         "5", ["m=5"], ["x=5"]),
+        ("Wie gross ist die Summe der Nullstellen von $f(x)=x^{2}-5x+6$?", "5", ["Summe = 5"], ["x=5", "y=5"]),
+        ("Wie lautet die positive Nullstelle von $f(x)=x^{2}-9$?", "3", ["x=3"], ["y=3"]),
+        ("Die Temperatur ist $y=10+8\\sin (\\omega t)$. Wie hoch ist die Höchsttemperatur?", "18",
+         ["y=18"], ["t=18", "ω=18"]),
+        ("Welchen Wert liefert das Modell $P=20+3t$ für $t=10$?", "50", ["P=50"], ["t=50"]),
+        ("Das dritte Quartil ist 68. Bestimme das erste Quartil.", "44", ["Q1=44", "Q_1 = 44"], ["Q3=44", "Q2=44"]),
+        # A list has the asked names.
+        ("Es gilt $x^{2}+px+q=(x+2)(x-5)$. Bestimme $p$ und $q$.", "-3; -10",
+         ["p=-3; q=-10", "q=-10; p=-3"], ["a=-3; b=-10", "x=-3; y=-10", "p=-3; x=-10", "p=-10; q=-3"]),
+        ("Bestimme $m$ und die $x$-Koordinate des anderen Schnittpunkts.", "-3; -1",
+         ["m=-3; x=-1", "x=-1; m=-3"], ["m=-3; y=-1", "a=-3; b=-1", "m=-1; x=-3"]),
+    ],
+)
+def test_what_the_question_does_not_name_outright(
+    prompt: str, key: str, good: list[str], bad: list[str]
+) -> None:
+    test_the_asked_name_counts_and_another_does_not(prompt, key, good, bad)
+
+
+def test_a_name_the_author_lists_always_counts() -> None:
+    exercise = row("Hyperbel mit $a=3$. Wie lang ist die Hauptachse?", "6", "2a=6")
+    assert right("2a=6", exercise)
+    assert not right("a=6", exercise)
+    assert right("s = 5", row("Wie gross ist der Flächeninhalt in cm²? ($s$ ist die Seite)", "5", "s=5.0"))

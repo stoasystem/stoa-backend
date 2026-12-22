@@ -10,7 +10,9 @@ something else in it. Read here, from the German prompt every exercise is stored
 `allows` refuses a letter that names something else: another letter where one is asked for
 (`y = 12` for `$x$`), a letter of the prompt where an expression is (`p = 4` for `$2p$`),
 the usual letter of a related quantity (`d` for a radius, `x` for a greatest value), and
-one the prompt gives a value. Where the prompt names nothing, any letter goes.
+one the prompt gives a value. Where the question names nothing, its unit may tell the
+quantity (`in A`: a current, `I`); a letter the prompt uses is then something else, and any
+other goes. A name the author lists always counts.
 
 `readings` takes the name off that is asked for: `a+b=4`, `f'(1)=11`, `P(X=1)=3/4`,
 `Radius = 8`, `x ist 27`, `x vaut 27`, `12 = x`. Other whole sentences are not read: there
@@ -19,11 +21,13 @@ is no end to them, and a wrong one cannot be told from a right one.
 
 from __future__ import annotations
 
-from collections.abc import Iterator
+from collections.abc import Iterable, Iterator
 from dataclasses import dataclass, replace
 from functools import lru_cache
 import re
 import unicodedata
+
+from stoa.services import asked_form
 
 _GREEK = {
     "alpha": "α", "beta": "β", "gamma": "γ", "delta": "δ", "epsilon": "ε", "varepsilon": "ε",
@@ -41,7 +45,7 @@ _SUPERSCRIPT = re.compile(r"[⁰¹²³⁴⁵⁶⁷⁸⁹]+")
 
 def _canonical(formula: str) -> str:
     """A formula or a name, however typed, in one writing; empty if it cannot be read."""
-    text = _LATEX_DROPPED.sub("", formula)
+    text = _LATEX_DROPPED.sub("", formula.replace("\\{", "").replace("\\}", ""))
     text = re.sub(r"\\[dt]?frac\s*\{([^{}]*)\}\s*\{([^{}]*)\}", r"\1/\2", text)
     text = re.sub(
         r"\\([A-Za-z]+)",
@@ -59,7 +63,11 @@ def _canonical(formula: str) -> str:
     text = _SUPERSCRIPT.sub(lambda match: "^" + match.group(0).translate(_SUPERSCRIPTS), text)
     text = unicodedata.normalize("NFKC", text).lower().replace("ß", "ss")
     text = text.translate(str.maketrans({"−": "-", "–": "-", "’": "'", "′": "'", ",": ".", ";": "."}))
-    return re.sub(r"[\s{}_·*×$]", "", text).strip("|")
+    text = re.sub(r"[\s{}_·*×$]", "", text).replace("^°", "°").replace("△", "δ")
+    if text.startswith("|") and text.endswith("|") and text.count("|") == 2:
+        text = text.strip("|")
+    # `omega = 20`, as a keyboard has no `ω`.
+    return _GREEK.get(text, text)
 
 
 @dataclass(frozen=True)
@@ -71,11 +79,16 @@ class _Quantity:
     names: frozenset[str]
     #: Usual letters of a related quantity it is mixed up with.
     others: frozenset[str] = frozenset()
+    #: Whether no other letter goes but an unknown: each has a meaning of its own beside it.
+    strict: bool = False
 
 
-def _quantity(asked: str, names: str, others: str = "") -> _Quantity:
+def _quantity(asked: str, names: str, others: str = "", *, strict: bool = False) -> _Quantity:
     return _Quantity(
-        re.compile(asked, re.IGNORECASE), frozenset(names.split()), frozenset(others.split())
+        re.compile(asked, re.IGNORECASE),
+        frozenset(names.split()),
+        frozenset(others.split()),
+        strict,
     )
 
 
@@ -95,18 +108,68 @@ _QUANTITIES = (
         "m k a steigung slope gradient pente pendenza", "x y b q",
     ),
     _quantity(r"\w*beschleunigung", "g a", "t v s l"),
-    _quantity(r"diskriminante", "d △ δ delta discriminant b^2-4ac diskriminante discriminante", "x"),
+    _quantity(r"diskriminante", "d δ discriminant b^2-4ac diskriminante discriminante", "x"),
     _quantity(
         r"\w*varianz",
-        "v var var(x) v(x) s^2 σ^2 varianz variance varianza", "s σ",
+        "v var var(x) v(x) s^2 σ^2 s2 σ2 varianz variance varianza", "s σ",
     ),
     _quantity(r"\w*standardabweichung", "s σ sd σ(x)", "v"),
     _quantity(r"realteil", "re re(z) a x realteil realpart partieréelle partereale", "b y"),
     _quantity(r"imaginärteil", "im im(z) b y imaginärteil", "a x"),
     _GREATEST,
+    _quantity(
+        r"\w*fläche|\w*flächeninhalt",
+        "a f s o m g fläche flächeninhalt area aire surface superficie", strict=True,
+    ),
+    _quantity(r"\w*volumen|rauminhalt", "v volumen volume", strict=True),
+    _quantity(r"\w*arbeit", "w a l arbeit work travail lavoro", strict=True),
+    _quantity(
+        r"\w*energie",
+        "e w q u δe ek ep ekin epot eges em energie energy énergie energia", strict=True,
+    ),
+    _quantity(r"\w*leistung", "p leistung power puissance potenza", strict=True),
+    _quantity(r"\w*spannung", "u v e uh uq u0 ueff uind spannung voltage tension tensione", strict=True),
+    _quantity(r"\w*(?:stromstärke|strom)", "i ieff strom current courant corrente", strict=True),
+    _quantity(
+        r"(?:\w*[^f]|)widerstand", "r z ri widerstand resistance résistance resistenza", strict=True
+    ),
+    _quantity(r"\w*frequenz", "f ν n frequenz frequency fréquence frequenza", strict=True),
+    _quantity(r"\w*(?:periode|periodendauer|umlaufzeit)", "t", strict=True),
+    _quantity(r"winkelgeschwindigkeit", "ω", strict=True),
+    _quantity(
+        r"\w*geschwindigkeit",
+        "v c u δv geschwindigkeit speed velocity vitesse velocità", strict=True,
+    ),
+    _quantity(r"\w*summe", "s σ summe sum somme somma", "x y"),
+    _quantity(r"\w*wahrscheinlichkeit", "p w", strict=True),
     _quantity(r"\w*zahl", "zahl gesuchtezahl number nombre numero"),
 )
 
+# `Wie viele Schnittpunkte`: a number is no probability, perimeter or volume.
+_COUNT = _Quantity(re.compile(""), frozenset({"n"}), frozenset("p u v".split()))
+# What the unit an answer is wanted in tells, where the question names no quantity.
+_BY_UNIT = {
+    unit: _Quantity(re.compile(""), frozenset(names.split()), strict=True)
+    for units, names in (
+        ("mm2 cm2 dm2 m2 km2 ha", "a f s o m g area"),
+        ("mm3 cm3 dm3 m3 km3", "v"),
+        ("j kj ev kwh", "e w q a l u δe δu δq ek ep ekin epot em"),
+        ("w kw", "p"),
+        ("v", "u v e uh uq u0 ueff uind"),
+        ("a", "i ieff"),
+        ("ω", "r z ri"),
+        ("hz", "f ν n"),
+        ("m/s km/h", "v c u δv"),
+        ("m/s2", "a g"),
+        ("mg g kg t", "m"),
+        ("s min h d", "t δt"),
+        ("n kn", "f fg fn fr g n t r"),
+        ("pa", "p"),
+        ("ml cl dl l hl", "v"),
+        ("°c", "t θ δt δθ"),
+    )
+    for unit in units.split()
+}
 _FORMULA = r"\$([^$]+)\$"
 _ASKS = (
     r"(?:berechne|bestimme|ermittle|was ist|wie (?:gross|lang|hoch|breit|weit|viel) (?:ist|sind|muss)"
@@ -122,7 +185,27 @@ _ASKS_FORMULA = re.compile(
     re.IGNORECASE,
 )
 # `Löse: x + 15 = 42. Was ist x?`: the letter without a formula.
-_ASKS_LETTER = re.compile(rf"\b{_ASKS}\s+([a-z])\s*[?.]", re.IGNORECASE)
+_ASKS_LETTER = re.compile(rf"\b{_ASKS}\s+([a-z])(?=\s*[?.]|\s+(?:für|bei)\b)", re.IGNORECASE)
+# `Wie gross kann $t$ höchstens sein?`, `der kleinste mögliche Wert von $p$`.
+_ASKS_LIMIT = re.compile(
+    rf"\b(?:wie (?:gross|hoch|lang) (?:kann|darf|muss|wird)|welche werte? (?:kann|darf|hat)"
+    rf"|wie viele \S+ muss|welche[rs]? (?:\w+ )?(?:wert von )?|ab welcher stelle"
+    rf"|mögliche wert von|gib den wert von|welcher wert von)\s*{_FORMULA}(?!\s*-)",
+    re.IGNORECASE,
+)
+_ASKS_ROOT = re.compile(r"(?<!summe der )(?<!anzahl der )(?<!eine )\b(?:nullstellen?|lösung(?:en)?) (?:von|der)\b", re.I)
+_ABOUT_ROOTS = re.compile(r"\b(?:summe|produkt|anzahl|wie viele|differenz|ist \S+ eine)\b", re.IGNORECASE)
+_ASKS_EXTREME = re.compile(r"\b(?:grösste|kleinste)n wert nimmt\b", re.IGNORECASE)
+_ASKS_QUARTILE = re.compile(r"(?<!und )\bdas (erste|zweite|dritte) quartil\b(?!.*\bquartil)", re.I)
+# The value of a relation the prompt writes `$y=20+3t$`.
+_ASKS_MODEL = re.compile(r"\bwert\b|temperatur|auslenkung|vorhersage", re.IGNORECASE)
+_MODEL = re.compile(r"([^\W\d_])=(?=.*[^\W\d_])(?!.*=)")
+_PLAIN_GIVES = re.compile(r"(?<![\w$])(?<!\d )([^\W\d_]\d?) ?= ?-?\d")
+# Two or more names asked for in one go: `Bestimme $a$ und $b$`, `$x$- und $y$-Koordinate`.
+_ONE = r"\$([A-Za-z])\$"
+_ASKS_LIST = re.compile(
+    rf"{_ONE}(?:-\w+)?(?:,\s*{_ONE})*,?\s*(?:und|;|,)\s*(?:die\s+)?{_ONE}(?!\s+[-+]|\s*[·:/=])"
+)
 _ASKS_TERM = re.compile(r"\bdas (\d+)\.Glied\b(?! und)")
 _ASKS_SUM = re.compile(r"\bdie Summe der ersten (\d+) Glieder")
 _ONLY_THE_VALUE = re.compile(rf"\bnur (?:den )?wert von {_FORMULA}", re.IGNORECASE)
@@ -132,7 +215,7 @@ _ASKS_NOUN = re.compile(
     r"((?:[a-zäöü]+\s+){0,2}[A-ZÄÖÜ]\w+)"
     rf"(?:(\s+(?:des|der|von)\b[^$?.]{{0,40}}?)?\s+{_FORMULA})?"
 )
-_ASKS_COORDINATE = re.compile(r"\$([A-Za-z])\$-(Koordinate|Wert|Achsenabschnitt)\b")
+_ASKS_COORDINATE = re.compile(r"\$([A-Za-z])\$-(Koordinate|Wert|Achsenabschnitt)\w*")
 _INTERCEPT = frozenset("b q c n t".split())
 _JOINED = re.compile(r"\s*(?:und|,|sowie)\s*\$|\s*[-+·:/]")
 _VARIABLE = re.compile(r"(?<![^\W\d_])([^\W\d_](?:\d+)?)(?![^\W\d_]|\d)")
@@ -150,8 +233,12 @@ class _Named:
     #: Every letter in the prompt's formulas, and those it gives a value.
     letters: frozenset[str]
     given: frozenset[str]
+    #: The latter with their capitals: `$a = 3$` gives no `A`.
+    given_as_written: frozenset[str]
     #: The formulas of each sentence in their order, for a list of values.
     orders: tuple[tuple[str, ...], ...]
+    #: The names of the values asked for together, in their order; empty for one value.
+    listed: tuple[str, ...]
 
 
 def _spellings(formula: str) -> frozenset[str]:
@@ -168,11 +255,15 @@ def _spellings(formula: str) -> frozenset[str]:
     names = {name}
     if name.startswith("p("):
         names.add("p")
+    if re.fullmatch(r"\s*[A-Za-z]_[A-Za-z]\w*\s*", re.sub(r"\\(?:text|mathrm)|[{}]", "", formula)):
+        names.add(name[0])  # `$R_{G}$`: its index may be left out
     segment = re.fullmatch(r"([a-z]'*)([a-z]'*)", name)
     if segment is not None and re.search(r"[A-Z]'*\s*[A-Z]", formula):
         names.add(segment.group(2) + segment.group(1))
     if name.startswith("∠"):
-        names |= {name[1:], name[:0:-1], f"∠{name[:0:-1]}"}
+        names.add(f"∠{name[:0:-1]}")
+        if not name[1:].isdigit():
+            names |= {name[1:], name[:0:-1]}
         if name[1:] in _USUAL_ANGLES:
             names.add(_USUAL_ANGLES[name[1:]])
     return frozenset(names)
@@ -181,6 +272,7 @@ def _spellings(formula: str) -> frozenset[str]:
 @lru_cache(maxsize=4096)
 def _read(prompt: str) -> _Named:
     text = re.sub(r"(\d)\. (?=Glied)", r"\1.", unicodedata.normalize("NFC", prompt))
+    text = re.sub(r"(?<!_)(?<!_\{)\\(?:text|mathrm)\{[^{}]*\}", " ", text)  # units
     formulas = [_canonical(match) for match in re.findall(_FORMULA, text)]
     letters = {letter for formula in formulas for letter in _VARIABLE.findall(formula)}
     # `2p`, `ab`, `3x`: letters written together with a number or each other.
@@ -191,7 +283,21 @@ def _read(prompt: str) -> _Named:
         for letter in run
         if not re.search(r"[A-Z]{2}", prompt) or len(run) == 1
     }
+    # A formula that cannot be read has letters all the same.
+    letters |= {
+        letter.lower()
+        for formula in re.findall(_FORMULA, text)
+        if not _canonical(formula)
+        for letter in re.findall(r"(?<![A-Za-z])[A-Za-z](?![A-Za-z])", re.sub(r"\\[A-Za-z]+", " ", formula))
+    }
     given = {name for formula in formulas for name in _GIVES.findall(formula)}
+    plain = _PLAIN_GIVES.findall(re.sub(_FORMULA, "$", text))
+    given |= {name.lower() for name in plain}
+    given_as_written = {
+        name
+        for formula in re.findall(_FORMULA, text)
+        for name in _GIVES.findall(re.sub(r"[\s{}_]", "", formula))
+    } | set(plain)
     asked: frozenset[str] = frozenset()
     quantity: _Quantity | None = None
     sentences = _SENTENCE.split(text)
@@ -206,12 +312,15 @@ def _read(prompt: str) -> _Named:
         and not re.match(r"wie (?:weit|hoch|breit)", match.group(0), re.IGNORECASE)
         and not re.search(r"\bnimm\b", asking[match.end() :])
     ]
+    limit = _ASKS_LIMIT.search(asking)
     solves = _SOLVES.search(text)
     noun = next(reversed(list(_ASKS_NOUN.finditer(asking))), None)
     if only:
         asked = _spellings(only[-1].group(1))
     elif direct:
         asked = _spellings(direct[-1].group(1))
+    elif limit is not None:
+        asked = _spellings(limit.group(1))
     elif (letter := _ASKS_LETTER.search(asking)) is not None:
         asked = frozenset({letter.group(1).lower()})
     elif (term := _ASKS_TERM.search(asking)) is not None:
@@ -229,6 +338,11 @@ def _read(prompt: str) -> _Named:
         asked = frozenset({coordinate.group(1).lower()})
         if coordinate.group(2) == "Achsenabschnitt":
             asked |= _INTERCEPT
+    elif (quartile := _ASKS_QUARTILE.search(asking)) is not None:
+        number = ("erste", "zweite", "dritte").index(quartile.group(1).lower()) + 1
+        asked = frozenset({f"q{number}"} | ({"m", "median"} if number == 2 else set()))
+    elif _ASKS_EXTREME.search(asking) is not None:
+        quantity = _GREATEST
     elif noun is not None:
         quantity = next(
             (
@@ -242,25 +356,82 @@ def _read(prompt: str) -> _Named:
             own = _spellings(noun.group(3))
             if quantity is _GREATEST and own and not own & quantity.names:
                 asked, quantity = own, None
+            elif not noun.group(2) and own and "zahl" in quantity.names:
+                asked, quantity = own, None
             elif not noun.group(2) and len(min(own, key=len, default="  ")) == 1:
-                quantity = _Quantity(quantity.asked, quantity.names | own, quantity.others - own)
+                quantity = replace(
+                    quantity, names=quantity.names | own, others=quantity.others - own
+                )
+        if quantity is None and noun.group(3) and not noun.group(2):
+            asked = _spellings(noun.group(3))  # `die Kraft $F$`
         if quantity is not None and "steigung" in quantity.names:
-            # The slope at `$x=1$` is `f'(1)`.
-            at = {
-                f"f'({value})"
-                for formula in formulas
-                for value in re.findall(r"^x=(-?[\d./]+)$", formula)
-            }
-            if len(at) == 1:
-                quantity = replace(quantity, names=quantity.names | at)
+            quantity = _slope(quantity, formulas, _spellings(noun.group(3) or ""))
+    units = asked_form.asked_units(prompt) if not asked and quantity is None else frozenset()
+    if not asked and quantity is None and not direct:
+        models = {match.group(1) for formula in formulas for match in _MODEL.finditer(formula)
+                  if match.start() == 0}
+        if _ASKS_ROOT.search(asking) is not None and not _ABOUT_ROOTS.search(asking):
+            asked = frozenset(letters & {"x", "t", "z"})
+        elif _ASKS_MODEL.search(re.sub(r"\([^)]*\)", "", asking)) is not None and len(models) == 1:
+            asked = frozenset(models)
+        else:
+            quantity = next((_BY_UNIT[unit] for unit in units if unit in _BY_UNIT), None)
+    if not asked and quantity is None and not units:
+        if re.search(r"\bwie vielen?\b", asking, re.IGNORECASE) is not None:
+            quantity = _COUNT
     orders = tuple(
         tuple(dict.fromkeys(_canonical(match) for match in re.findall(_FORMULA, sentence)))
         for sentence in sentences
     )
-    return _Named(asked, quantity, frozenset(letters), frozenset(given), orders)
+    return _Named(
+        asked, quantity, frozenset(letters), frozenset(given), frozenset(given_as_written),
+        orders, _listed(asking),
+    )
 
 
-def _may_be(name: str, named: _Named) -> bool:
+def _listed(asking: str) -> tuple[str, ...]:
+    """The names asked for together; empty unless the question has one such list."""
+    found = {
+        tuple(name.lower() for name in re.findall(_ONE, match.group(0)))
+        for match in _ASKS_LIST.finditer(re.sub(r"\([^)]*\)", "", asking))
+    }
+    return found.pop() if len(found) == 1 else ()
+
+
+def _slope(quantity: _Quantity, formulas: list[str], of: frozenset[str]) -> _Quantity:
+    """The derivative of the function a prompt names: `y'(1)` for `$y=f(2x)$`, where
+    `f'(1)` is another one."""
+    functions = {match.group(1) for formula in formulas
+                 for match in re.finditer(r"^([a-z])(?:\(x\))?=", formula)} - {"x"}
+    function = next((name[0] for name in of if name[0] in functions), None)
+    if function is None:
+        function = functions.pop() if len(functions) == 1 else "f"
+    at = {value for formula in formulas for value in re.findall(r"^x=(-?[\d./]+)$", formula)}
+    # `$y=x^2$` alone may be called `f` as well.
+    named = {function} | ({"f"} if not any("f(" in formula for formula in formulas) else set())
+    names = {f"{name}'" for name in named} | {f"{name}'({value})" for name in named for value in at
+                                              if len(at) == 1}
+    return replace(quantity, names=quantity.names | names | {f"d{function}/dx"})
+
+
+_NAME_AS_WRITTEN = re.compile(r"(?<![\w'])([^\W\d_](?:_?\{?\w+\}?)?)\s*=")
+
+
+def names_as_written(answer: str) -> frozenset[str]:
+    """The names in an answer before it is normalized, with their capitals."""
+    return frozenset(re.sub(r"[{}_]", "", name) for name in _NAME_AS_WRITTEN.findall(answer))
+
+
+def _is_given(name: str, named: _Named, written: frozenset[str]) -> bool:
+    """Whether a prompt gives the value of a name; `A` is not the side `a`. A small letter
+    is taken for the capital too, as phones type it."""
+    forms = {form for form in written if form.lower() == name}
+    return name in named.given and (
+        not forms or name in forms or not forms.isdisjoint(named.given_as_written)
+    )
+
+
+def _may_be(name: str, named: _Named, written: frozenset[str]) -> bool:
     base = name.rstrip("0123456789") if len(name) > 1 else name
     if named.asked:
         # `x1` is one of the solutions `x`; `a3` is not `a2`.
@@ -275,31 +446,62 @@ def _may_be(name: str, named: _Named) -> bool:
         )
     if named.quantity is not None:
         if name in named.quantity.names:
-            return name not in named.given
-        return name not in named.quantity.others and name not in named.letters
-    return name not in named.given
+            return not _is_given(name, named, written)
+        if named.quantity.strict and name not in {"x", "y", "z"}:
+            return False
+        return not {name, base} & (named.quantity.others | named.letters | named.given)
+    # `α` is the angle at `A`.
+    angles = {letter for letter, angle in _USUAL_ANGLES.items() if angle in named.letters}
+    return not {name, base} & (named.letters | named.given | angles)
 
 
 _NAMED_VALUE = re.compile(r"([^\W\d_](?:_?\d+)?)=([^=]+)")
 _ANY_NAME = re.compile(r"(?<![\w'])([^\W\d_](?:_?\d+)?)\s*=")
 
 
-def allows(answer: str, prompt: str) -> bool:
-    """Whether every letter an answer names a value by can be what the prompt asks for."""
+def names_in(answers: Iterable[str]) -> frozenset[frozenset[str]]:
+    """The letters each of some normalized answers names its values by; not of an answer
+    that names a value by more (`a+b=4`)."""
+    found = set()
+    for answer in answers:
+        items = [_NAMED_VALUE.fullmatch(item.strip()) for item in answer.split(";")]
+        if all(items):
+            found.add(frozenset(item.group(1).replace("_", "") for item in items if item))
+    return frozenset(found)
+
+
+def allows(
+    answer: str,
+    prompt: str,
+    by_author: frozenset[frozenset[str]] = frozenset(),
+    written: frozenset[str] = frozenset(),
+) -> bool:
+    """Whether every letter an answer names a value by can be what the prompt asks for,
+    or is one the author lists. `written` are the names as the pupil typed them."""
     named = _read(prompt)
     names = [name.replace("_", "") for name in _ANY_NAME.findall(answer.lower())]
+    if frozenset(names) in by_author:
+        return True
     if len({name.rstrip("0123456789") for name in names}) > 1:
         # `k=2;b=-1`: each value has a name of its own.
-        return named.given.isdisjoint(names)
-    return all(_may_be(name, named) for name in names)
+        if named.listed:
+            return all(name in named.listed for name in names)
+        if not named.asked:
+            return named.given.isdisjoint(names)
+    return all(_may_be(name, named, written) for name in names)
 
 
-def unnamed(answer: str, prompt: str) -> str | None:
+def unnamed(
+    answer: str,
+    prompt: str,
+    by_author: frozenset[frozenset[str]] = frozenset(),
+    written: frozenset[str] = frozenset(),
+) -> str | None:
     """A normalized answer whose every value has a letter, with the letters left out
     (`x=20;y=30` is `20;30`) and the values in the order the prompt names them; `None`
     for any other answer and for a letter that names something else."""
     items = [_NAMED_VALUE.fullmatch(item) for item in answer.split(";")]
-    if not all(items) or not allows(answer, prompt):
+    if not all(items) or not allows(answer, prompt, by_author, written):
         return None
     values = [(item.group(1).replace("_", ""), item.group(2)) for item in items if item]
     names = [name for name, _value in values]
@@ -322,10 +524,14 @@ _IS = re.compile(
 _ARTICLE = re.compile(r"^(?:(?:der|die|das|the|le|la|il|lo) |l')")
 
 
-def readings(answer: str, prompt: str) -> Iterator[str]:
+def readings(
+    answer: str, prompt: str, written: frozenset[str] = frozenset()
+) -> Iterator[str]:
     """The value of a normalized answer that names it the way the prompt does."""
     named = _read(prompt)
-    names = named.asked | (named.quantity.names if named.quantity is not None else frozenset())
+    names = named.asked
+    if named.quantity is not None and ";" not in answer:
+        names |= {name for name in named.quantity.names if not _is_given(name, named, written)}
     if not names:
         return
     for name, value in (
