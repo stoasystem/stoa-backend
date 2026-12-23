@@ -344,10 +344,14 @@ class OpenAIAdapter:
         self._transport = transport
 
     def connect(self, remaining_seconds: float) -> OpenAIConnection:
+        key = config.settings().openai_api_key.strip()
+        if not key.isascii() or not key.isprintable() or " " in key:
+            # It cannot be sent as a header, whose error would quote it.
+            raise ProviderError("MalformedApiKey")
         return OpenAIConnection(
             httpx.Client(
                 transport=self._transport,
-                headers={"Authorization": f"Bearer {config.settings().openai_api_key.strip()}"},
+                headers={"Authorization": f"Bearer {key}"},
                 timeout=httpx.Timeout(
                     max(1.0, remaining_seconds - _READ_MARGIN_SECONDS),
                     connect=_CONNECT_TIMEOUT_SECONDS,

@@ -48,13 +48,14 @@ MODELS: dict[str, ModelConfig] = {
     config.model_id: config
     for config in (
         ModelConfig(model_id="eu.anthropic.claude-sonnet-4-6", provider=Provider.BEDROCK),
-        # The token count is asked without the forced tool choice: hence the headroom.
+        # The count is asked without the forced tool choice, and a reply was billed
+        # 78 input tokens over it (measured 2026-12-23): hence the headroom.
         ModelConfig(
             model_id="gpt-6.1-terra",
             provider=Provider.OPENAI,
             accepts_temperature=False,
             reasoning_effort="none",
-            count_headroom=64,
+            count_headroom=256,
         ),
         # Its reasoning cannot be turned off. 4000 is a first guess, not measured:
         # with an answer's 4096 it still fits the free trial's weekly output.
@@ -64,7 +65,7 @@ MODELS: dict[str, ModelConfig] = {
             accepts_temperature=False,
             reasoning_effort="low",
             reasoning_tokens=4000,
-            count_headroom=64,
+            count_headroom=256,
         ),
     )
 }

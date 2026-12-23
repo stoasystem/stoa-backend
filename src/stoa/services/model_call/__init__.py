@@ -433,8 +433,8 @@ def call(
         # A connection's reads are bounded by the time left when it was opened,
         # so only the first model is sent the request on the one it was counted on.
         connection = candidate.connection if candidate is route[0] else None
-        connection = connection or candidate.adapter.connect(remaining)
         try:
+            connection = connection or candidate.adapter.connect(remaining)
             stream = connection.stream(candidate.invoked_id, candidate.body)
         except MalformedStream:
             failed = NotSent(MALFORMED_RESPONSE, retryable=True)
@@ -471,8 +471,8 @@ def _counted(
     """The models whose provider could count the request, each with its count."""
     counted: list[_Candidate] = []
     for candidate in route:
-        candidate.connection = candidate.adapter.connect(deadline - clock())
         try:
+            candidate.connection = candidate.adapter.connect(deadline - clock())
             tokens = candidate.connection.count(
                 candidate.model.model_id, _count_body(candidate.body)
             )

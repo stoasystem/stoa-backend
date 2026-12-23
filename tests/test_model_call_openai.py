@@ -234,6 +234,19 @@ def test_a_refused_key_is_not_logged(caplog: pytest.LogCaptureFixture) -> None:
     assert "Incorrect" not in caplog.text
 
 
+@pytest.mark.parametrize("admission", [None, lambda *_: model_call.Admit()])
+def test_a_key_that_cannot_be_sent_goes_to_bedrock(
+    admission: model_call.AdmissionHook | None, caplog: pytest.LogCaptureFixture
+) -> None:
+    config.install(config.settings().model_copy(update={"openai_api_key": "密钥 falsch"}))
+    provider, bedrock = OpenAI(), FakeAdapter(answer=INPUT)
+
+    assert isinstance(_call(provider, bedrock, admission=admission), model_call.Answered)
+    assert provider.sent == provider.counted == []
+    assert "MalformedApiKey" in caplog.text
+    assert "falsch" not in caplog.text
+
+
 def test_one_admission_at_the_higher_count_covers_both() -> None:
     asked: list[tuple[int, int]] = []
 
@@ -245,7 +258,7 @@ def test_one_admission_at_the_higher_count_covers_both() -> None:
     bedrock = FakeAdapter(answer=INPUT)
     result = _call(provider, bedrock, admission=admit)
     assert isinstance(result, model_call.Answered)
-    assert asked == [(164, 512)]
+    assert asked == [(100 + TERRA.count_headroom, 512)]
 
     openai.reset_for_test()
     bedrock.input_tokens = 900
