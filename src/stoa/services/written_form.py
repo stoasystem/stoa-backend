@@ -14,6 +14,9 @@ words. This module reads what a pupil writes around or instead of the plain valu
 - **the time of day** with its preposition, where a time of day is asked for;
 - **the words of the question**: `noch 45 Sekunden`, `3 mehr`, `6 übrig`, `7 each`, each only
   where the prompt asks for that;
+- **a direction** the question names: `30 m nach Osten`, not another one;
+- **a remainder**: `45 : 6 = 7 Rest 3`, if it is true;
+- **the box** of the prompt and **the person** the question is about: `□ = 330`, `Nico: 151.40`;
 - **the asked thing first**: `Summe = 12`, `Ecken: 8; Kanten: 12`, by the prompt's words. The
   values are put in the prompt's order, so exchanged names stay wrong;
 - **a list joined by `und`** where the prompt asks for a semicolon;
@@ -56,6 +59,12 @@ def _question(prompt: str) -> str:
 # --- the plain value with a sign around it -------------------------------------------------
 
 _BRACKETED_FRACTION = re.compile(r"(-?)\((-?)(\d+)(?:/(\d+)\)|\)/(\d+))")
+# `(-3);(-7)`, `x=(-3)`.
+_BRACKETED_NEGATIVE = re.compile(r"(?:^|(?<=[;=]))\((-\d+(?:\.\d+)?)\)(?=$|;)")
+# `BF=13, EC=7`: between two named values a comma parts them.
+_BETWEEN_NAMED = re.compile(r" ?, ?(?=(?:∠ ?)?[^\W\d_][\w']*=)")
+# `64°;42'` for the angle `$a^{\circ}b'$`.
+_DEGREES_AND_MINUTES = re.compile(r"((?:[a-z]=)?\d+)°?;((?:[a-z]=)?\d+)'?")
 _ARTICLE_OF_PERCENT = re.compile(r"(?:il |l'|les |the |die )(?=-?\d+(?:\.\d+)?%$)")
 
 
@@ -67,6 +76,11 @@ def _signs(answer: str, _prompts: list[str]) -> Iterator[str]:
     if fraction is not None and not (fraction.group(1) and fraction.group(2)):
         sign, inner, numerator, inside, outside = fraction.groups()
         yield f"{sign or inner}{numerator}/{inside or outside}"
+    yield _BRACKETED_NEGATIVE.sub(r"\1", answer)
+    yield _BETWEEN_NAMED.sub(";", answer)
+    parts = _DEGREES_AND_MINUTES.fullmatch(answer)
+    if parts is not None and any("'" in prompt and "circ" in prompt for prompt in _prompts):
+        yield f"{parts.group(1)};{parts.group(2)}"
 
 
 # --- mixed numbers -------------------------------------------------------------------------
@@ -173,7 +187,7 @@ def _unit(word: str) -> str | None:
 def _calculated(answer: str, prompts: list[str]) -> Iterator[str]:
     if len(answer) > _LONGEST_CALCULATION:
         return
-    parts = answer.replace("÷", ":").split("=")
+    parts = re.sub(r"\bfr\.", "fr", answer.replace("÷", ":")).split("=")
     result = re.fullmatch(rf"({_NUMBER})(.*)", parts[-1])
     # `48÷2` and `20/80=0.25=25%`: each side has to come to the result.
     if len(set(parts)) < max(2, len(parts)) or result is None or result.group(1).endswith("/0"):
@@ -198,6 +212,51 @@ def _calculated(answer: str, prompts: list[str]) -> Iterator[str]:
     if len(parts) == 2 and _worth(parts[0]) == (number, None) and re.fullmatch(_NUMBER, parts[0]):
         return  # `5=5`
     yield parts[-1]
+
+
+# How two units with a rate go together: `340 m/s · 3 s` are metres.
+_RATES = {
+    ("m/s", "·", "s"): "m", ("s", "·", "m/s"): "m", ("m", ":", "s"): "m/s", ("m", ":", "m/s"): "s",
+    ("km/h", "·", "h"): "km", ("h", "·", "km/h"): "km", ("km", ":", "h"): "km/h",
+    ("km", ":", "km/h"): "h",
+}
+_WITH_RATE = re.compile(
+    r"(\d+(?:\.\d+)?) ?([^\W\d_]+(?:/[hs])?) ?([·:]) ?(\d+(?:\.\d+)?) ?([^\W\d_]+(?:/[hs])?)"
+    r"=(\d+(?:\.\d+)?) ?([^\W\d_]+(?:/[hs])?)"
+)
+
+
+def _with_rate(answer: str, _prompts: list[str]) -> Iterator[str]:
+    match = _WITH_RATE.fullmatch(answer.replace("÷", ":"))
+    if match is None:
+        return
+    a, first, sign, b, second, result, unit = match.groups()
+    if _RATES.get((first, sign, second)) != unit or (sign == ":" and not Fraction(b)):
+        return
+    value = Fraction(a) * Fraction(b) if sign == "·" else Fraction(a) / Fraction(b)
+    if value == Fraction(result):
+        yield f"{result} {unit}"
+
+
+_REST = r"(?:rest|remainder|reste|resto|r)"
+_WITH_REST = re.compile(rf"(\d+):(\d+)=(\d+) {_REST} ?(\d+)")
+_QUOTIENT_AND_REST = re.compile(rf"(?:quotient|quoziente)?[ :=]*(\d+)[;,] ?{_REST}[ :=]*(\d+)")
+
+
+def _rest(answer: str, prompts: list[str]) -> Iterator[str]:
+    """`45 : 6 = 7 Rest 3` and `Quotient 7; Rest 3` where both are asked for."""
+    if not re.search(r"\brest\b|\bübrig", _low(prompts[0])):
+        return
+    match = _WITH_REST.fullmatch(answer.replace("÷", ":"))
+    if match is not None:
+        whole, by, quotient, rest = map(int, match.groups())
+        if rest < by and whole == by * quotient + rest:
+            yield f"{quotient};{rest}"
+            yield f"{quotient} rest {rest}"
+        return
+    match = _QUOTIENT_AND_REST.fullmatch(answer)
+    if match is not None:
+        yield f"{match.group(1)};{match.group(2)}"
 
 
 def _worth(side: str) -> tuple[Fraction, str | None] | None:
@@ -282,8 +341,12 @@ def _times(answer: str, prompts: list[str]) -> Iterator[str]:
 # --- the words of the question ----------------------------------------------------------------------------
 
 _SAID_WITH = (
-    (r"\bnoch\b|\bfehl(?:t|en)\b|\bbis\b", r"noch |encore |ancora |another ", r" (?:more|noch)"),
+    (
+        r"\bnoch\b|\bfehl(?:t|en)\b|\bbis\b|\bhelfen\b|\bzusätzlich", r"noch |encore |ancora |another ",
+        r" (?:more|noch|de plus|in più)",
+    ),
     (r"\bmehr\b", "", r" (?:mehr|more|de plus|in più)"),
+    (r"\bweniger\b", "", r" (?:weniger|less|fewer|de moins|in meno)"),
     (
         r"\bübrig\b|\bbleib(?:t|en)\b",
         r"(?:es bleiben |es bleibt |il (?:en )?reste |ne restano |restano |ne resta )",
@@ -301,9 +364,37 @@ def _question_words(answer: str, prompts: list[str]) -> Iterator[str]:
         said = re.sub(rf"^(?:{before})(?=\d)", "", answer) if before else answer
         if said == answer and after:
             # Last, or right after the number: `3 boutons de plus`, `45 more seconds`.
-            said = re.sub(rf"(?<=[^\W_])(?:{after})$|(?<=\d)(?:{after})(?= )", "", answer, count=1)
+            said = re.sub(rf"(?<=[\w.])(?:{after})$|(?<=\d)(?:{after})(?= )", "", answer, count=1)
         if said != answer:
             yield said
+
+
+# `30 m nach Osten`: the direction the question itself names, in any of its words.
+_DIRECTIONS = {
+    word: number
+    for number, words in enumerate((
+        "nach norden|nördlich|north|northwards|to the north|au nord|vers le nord|a nord|verso nord",
+        "nach süden|südlich|south|southwards|to the south|au sud|vers le sud|a sud|verso sud",
+        "nach osten|östlich|east|eastwards|to the east|à l'est|vers l'est|a est|verso est",
+        "nach westen|westlich|west|westwards|to the west|à l'ouest|vers l'ouest|a ovest|verso ovest",
+        "nach rechts|right|to the right|à droite|vers la droite|a destra|verso destra",
+        "nach links|left|to the left|à gauche|vers la gauche|a sinistra|verso sinistra",
+        "nach oben|up|upwards|vers le haut|in alto|verso l'alto",
+        "nach unten|down|downwards|vers le bas|in basso|verso il basso",
+    ))
+    for word in words.split("|")
+}
+_DIRECTED = re.compile(rf"(\S.*?) ({'|'.join(sorted(_DIRECTIONS, key=len, reverse=True))})")
+
+
+def _direction(answer: str, prompts: list[str]) -> Iterator[str]:
+    match = _DIRECTED.fullmatch(answer)
+    if match is None:
+        return
+    question = _question(prompts[0])
+    asked = {number for word, number in _DIRECTIONS.items() if re.search(rf"\b{word}\b", question)}
+    if asked == {_DIRECTIONS[match.group(2)]}:
+        yield match.group(1)
 
 
 # The preposition of `Bei welchem Bild?`, `In welchem Fall?` in the reader's language.
@@ -322,12 +413,36 @@ def _where(answer: str, prompts: list[str]) -> Iterator[str]:
 
 # --- the asked thing first ------------------------------------------------------------------------------------
 
-_NAMED_ITEM = re.compile(r"([^\W\d_][^=:;\d]*?) ?[=:] ?([^=:;]+)")
+_NAMED_ITEM = re.compile(r"([^\W\d_][^=:;\d]*?)(?: ?[=:] ?| (?=-?\d))([^=:;]+)")
+_BOX = re.compile(r"□|\\square|\\Box")
 _ASKED_THING = (
     r"\b(?:ist|sind|beträgt|berechne|bestimme|is|are|calculate|find|determine|est|sont|calcule"
     r"|trouve|détermine|è|sono|calcola|trova|determina)(?: dann)? "
     r"(?:(?:der|die|das|den|the|le|la|il|lo) |l')?{}(?![\w-])"
 )
+
+
+def _box(answer: str, prompts: list[str]) -> Iterator[str]:
+    """`□=330` where the number in the one box is asked for."""
+    if answer.startswith("□=") and re.search(
+        r"□|\\square|kästchen|gehört|fehl", _question(prompts[0])
+    ) and any(len(_BOX.findall(re.sub(r"[^$]*\?", "", prompt))) <= 1 for prompt in prompts):
+        yield answer[2:]
+
+
+def _whose(answer: str, prompts: list[str]) -> Iterator[str]:
+    """`Nico=151.4 fr` to `How much money does Nico get?`: the one person in the question."""
+    match = re.fullmatch(r"([^\W\d_]{3,}) ?[=:] ?(\d[^=:;]*)", answer)
+    if match is None:
+        return
+    for prompt in prompts[1:]:
+        # Only in German do other nouns have a capital.
+        asking = [part for part in _SENTENCE.split(" ".join(prompt.split())) if "?" in part]
+        people = set(re.findall(r"(?<=[^.?!:«] )[A-ZÀ-Ü][a-zà-ü]{2,}\b", asking[-1])) if asking else set()
+        if {name.lower() for name in people} == {match.group(1)} and not re.search(
+            rf"wie viele? {match.group(1)}", _low(prompts[0])
+        ):
+            yield match.group(2)
 
 
 def _asked_thing(answer: str, prompts: list[str]) -> Iterator[str]:
@@ -339,17 +454,20 @@ def _asked_thing(answer: str, prompts: list[str]) -> Iterator[str]:
         return
     if len(named) == 1:
         name, value = named[0]
-        if _asks(prompts, _ASKED_THING.format(re.escape(name))):
+        # `höchstens 5` says something else than `Summe: 5`.
+        if re.search(r"[=:]", answer) and _asks(prompts, _ASKED_THING.format(re.escape(name))):
             yield value
         return
     for prompt in prompts:
-        question = _question(prompt)
-        found = [[m.start() for m in re.finditer(rf"\b{re.escape(name)}\b", question)]
-                 for name, _value in named]
-        # Each once, so that the prompt has one order of them.
-        if all(len(places) == 1 for places in found) and len({p[0] for p in found}) == len(named):
-            order = sorted(range(len(named)), key=lambda index: found[index][0])
-            yield ";".join(named[index][1] for index in order)
+        orders = set()
+        for sentence in {_question(prompt), *_SENTENCE.split(_low(prompt))}:
+            found = [[m.start() for m in re.finditer(rf"\b{re.escape(name)}\b", sentence)]
+                     for name, _value in named]
+            # Each once, so that the sentence has one order of them.
+            if all(len(places) == 1 for places in found) and len({p[0] for p in found}) == len(named):
+                orders.add(tuple(sorted(range(len(named)), key=lambda index: found[index][0])))
+        if len(orders) == 1:
+            yield ";".join(named[index][1] for index in orders.pop())
 
 
 _CHANCE_OF = re.compile(r"p\((?:x=)?([^\W\d_][^()=]+)\)=(.+)")
@@ -402,8 +520,8 @@ def _other_words(answer: str, prompts: list[str]) -> Iterator[str]:
 
 
 _RULES = (
-    _signs, _mixed, _solution_set, _roots, _calculated, _about, _times, _question_words, _where,
-    _asked_thing, _chance, _lists, _other_words,
+    _signs, _mixed, _solution_set, _roots, _calculated, _with_rate, _rest, _about, _times,
+    _question_words, _direction, _where, _box, _whose, _asked_thing, _chance, _lists, _other_words,
 )
 
 

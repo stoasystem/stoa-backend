@@ -15,8 +15,9 @@ be left out:
 - **the unit the prompt asks for** (`Wie viele Zentimeter`, `in cm`), however it is
   written: `13 cm`, `13 Zentimeter`, `13 centimètres`. Never another unit, also not
   one that would make the value right (`0.13 m`), nor the plain unit for its
-  square. A prompt that asks for a temperature and names no unit takes `°C`, one
-  that asks for a length and shows no unit anywhere takes `LE`, `units`. In a list
+  square. A prompt that asks for a temperature and names no unit takes `°C`, one that
+  asks for a length and shows no unit anywhere takes `LE`, `units`, for an area `FE`,
+  `square units`, for a volume `VE`. In a list
   every value may have the unit (`40 Grad; 130 Grad`), and a currency may stand
   before the number (`CHF 1200`);
 - **the name of the one quantity asked for** (`AB = 5`, `BA = 5`, `∠E = 70°`).
@@ -196,6 +197,23 @@ _LENGTH_UNIT_WRITINGS = (
     _LENGTH_UNIT, "einheit", "einheiten", "unit", "units", "unite", "unites", "unita",
 )
 
+#: `Flächeneinheiten` and `Volumeneinheiten`, likewise. Only an answer names them.
+_AREA_UNIT, _VOLUME_UNIT = "fe", "ve"
+_NAMELESS_WRITINGS = {
+    _AREA_UNIT: (
+        _AREA_UNIT, "flacheneinheit", "flacheneinheiten", "square unit", "square units", "sq units",
+        "sq. units", "unit2", "units2", "unit^2", "units^2", "units squared", "unit of area",
+        "units of area", "unite d'aire", "unites d'aire", "unite carree", "unites carrees",
+        "unita quadrata", "unita quadrate", "unita di area", "unita di superficie", "le2", "le^2",
+    ),
+    _VOLUME_UNIT: (
+        _VOLUME_UNIT, "volumeneinheit", "volumeneinheiten", "raumeinheit", "raumeinheiten",
+        "cubic unit", "cubic units", "unit3", "units3", "unit^3", "units^3", "unit of volume",
+        "units of volume", "unite de volume", "unites de volume", "unite cube", "unites cubes",
+        "unita cubica", "unita cubiche", "unita di volume", "le3", "le^3",
+    ),
+}
+
 _UNIT_BY_NAME = {**_unit_names(), **dict.fromkeys(_LENGTH_UNIT_NAMES, _LENGTH_UNIT)}
 _UNIT_BY_SYMBOL = {symbol: unit for unit, symbols in _SYMBOLS.items() for symbol in symbols}
 # How a normalized answer may write each unit.
@@ -203,6 +221,7 @@ _UNIT_BY_WRITING = {
     **_UNIT_BY_NAME,
     **{symbol.lower(): unit for symbol, unit in _UNIT_BY_SYMBOL.items()},
     **dict.fromkeys(_LENGTH_UNIT_WRITINGS, _LENGTH_UNIT),
+    **{name: unit for unit, names in _NAMELESS_WRITINGS.items() for name in names},
     # `m·s⁻²`, `m s^-2`, `ms^-2`, `m/s/s`.
     **{
         writing: f"{length}/s{power}"
@@ -571,6 +590,11 @@ _ASKS_LENGTH = re.compile(
     r")",
     re.IGNORECASE,
 )
+_ASKS_SPACE = re.compile(
+    r"\b(?:wie gross (?:ist|sind)|berechne|bestimme|ermittle|welchen?)(?: dann)?(?: (?:der|die|das|den|ihr\w*|sein\w*))?"
+    r" (?:\w+ )?\w*(?:(?P<area>fläche|flächeninhalt|flächeninhalte)|(?P<volume>volumen|rauminhalt))\b",
+    re.IGNORECASE,
+)
 # Any unit in the prompt: then the length has that unit, not a nameless one.
 _SHOWS_UNIT = re.compile(
     r"(?<![^\W\d_])(?:[μnpmcdk]?m[23]?|ha|LE|Fr|CHF)(?![^\W\d_])"
@@ -686,6 +710,8 @@ def _read(prompt: str) -> _Asked:
                 units.add("%")
             elif _ASKS_LENGTH.search(question) and not _SHOWS_UNIT.search(text):
                 units.add(_LENGTH_UNIT)
+            elif (space := _ASKS_SPACE.search(question)) and not _SHOWS_UNIT.search(text):
+                units.add(_AREA_UNIT if space.group("area") else _VOLUME_UNIT)
 
     powers = {
         value
@@ -876,11 +902,12 @@ _FIGURE_UNIT = re.compile(r"\d\s*(?:[mcdk]?m)[23²³]?(?![^\W\d_])")
 
 def _without_nameless_length(asked: _Asked, figure: object) -> _Asked:
     """What is asked, without `LE` where the exercise's figure has a unit or cannot be read."""
-    if _LENGTH_UNIT not in asked.units or not figure:
+    nameless = {_LENGTH_UNIT, _AREA_UNIT, _VOLUME_UNIT}
+    if nameless.isdisjoint(asked.units) or not figure:
         return asked
     if isinstance(figure, str) and "<svg" in figure and not _FIGURE_UNIT.search(figure):
         return asked
-    return replace(asked, units=asked.units - {_LENGTH_UNIT})
+    return replace(asked, units=asked.units - nameless)
 
 
 def _with_symbol(answer: str) -> str | None:

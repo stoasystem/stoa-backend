@@ -195,7 +195,7 @@ _ABOUT = re.compile(
 )
 # `ungefähr` of the asked value, not of a given one (`etwa 3 m lang`, `etwa eine Stunde`).
 _ASKS_ABOUT = re.compile(
-    r"\b(?:ungefähr|etwa|circa|zirka|ca\.|rund)(?=[\s.,?!)])(?!\s+(?:\$|\d|eine?[mnrs]?\b))",
+    r"\b(?:ungefähr|etwa|circa|zirka|ca\.|rund|schätzungsweise)(?=[\s.,?!)])(?!\s+(?:\$|\d|eine?[mnrs]?\b))",
     re.IGNORECASE,
 )
 _ASKS = re.compile(r"\b(?:wie|welche[rsnm]?)\b", re.IGNORECASE)
@@ -395,7 +395,7 @@ def _with_preposition(answer: str, prompts: list[str]) -> Iterator[str]:
         yield _MORE.sub("", said)
 
 
-_CALCULATION = re.compile(r"([\d.+\-·:/() x]{3,60})=(-?\d+(?:\.\d+)?(?:/\d+)?)([^=]*)")
+_CALCULATION = re.compile(r"([\d.+\-·:/() x^√]{3,60})=(-?\d+(?:\.\d+)?(?:/\d+)?)([^=]*)")
 _OPERATIONS = {
     ast.Add: lambda a, b: a + b,
     ast.Sub: lambda a, b: a - b,
@@ -404,10 +404,29 @@ _OPERATIONS = {
 }
 
 
+#: The highest power a pupil writes in a calculation that is worked out here.
+_HIGHEST_POWER = 12
+
+
+def _root(value: Fraction) -> Fraction:
+    """The exact square root; a `ValueError` where there is none."""
+    parts = [math.isqrt(part) for part in (abs(value.numerator), value.denominator)]
+    if value < 0 or Fraction(parts[0] ** 2, parts[1] ** 2) != value:
+        raise ValueError(value)
+    return Fraction(*parts)
+
+
 def value_of(text: str) -> Fraction | None:
     """What a calculation of plain numbers comes to; none where it is no calculation."""
 
     def of(node: ast.expr) -> Fraction:
+        if isinstance(node, ast.BinOp) and isinstance(node.op, ast.Pow):
+            power = of(node.right)
+            if power.denominator != 1 or not 0 <= power <= _HIGHEST_POWER:
+                raise ValueError(text)
+            return of(node.left) ** int(power)
+        if isinstance(node, ast.Call) and isinstance(node.func, ast.Name) and len(node.args) == 1:
+            return _root(of(node.args[0]))
         if isinstance(node, ast.BinOp) and type(node.op) in _OPERATIONS:
             return _OPERATIONS[type(node.op)](of(node.left), of(node.right))
         if isinstance(node, ast.UnaryOp) and isinstance(node.op, ast.USub):
@@ -417,8 +436,10 @@ def value_of(text: str) -> Fraction | None:
         raise ValueError(text)
 
     plain = re.sub(r" ?x ?", "*", text.replace("·", "*").replace(":", "/")).strip()
-    if "**" in plain or "//" in plain:
+    if "**" in plain or "//" in plain or re.search(r"[^\W\d_]", plain):
         return None
+    plain = re.sub(r"√(\d+(?:\.\d+)?)", r"√(\1)", plain).replace("^", "**")
+    plain = re.sub(r"(?<=[\d)])√", "*√", plain).replace("√", "root")
     try:
         return of(ast.parse(plain, mode="eval").body)
     except (SyntaxError, ValueError, ZeroDivisionError):
@@ -427,7 +448,7 @@ def value_of(text: str) -> Fraction | None:
 
 def _calculated(answer: str, _prompts: list[str]) -> Iterator[str]:
     match = _CALCULATION.fullmatch(answer)
-    if match is None or not re.search(r"[\d)] ?[+\-·:/x] ?[\d(]", match.group(1)):
+    if match is None or not re.search(r"[\d)] ?[+\-·:/x^] ?[\d(√]|√", match.group(1)):
         return
     value = value_of(match.group(1))
     if value is not None and not match.group(2).endswith("/0") and value == Fraction(match.group(2)):

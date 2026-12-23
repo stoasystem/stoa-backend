@@ -79,7 +79,7 @@ An exercise whose key is a list of solutions (both roots of a quadratic
 equation) may say so with `answers_unordered`. Then an answer that lists the
 same solutions as the key, or as one of its `accepted_answers`, counts in any
 order and with any of the separators `;`, `,`, `/` and the words `und`, `and`,
-`et`, `e`, `oder`, `or`, `ou`, `o`: `2 oder -1/2`, `x=-1/2, x=2` and `-0.5 / 2`
+`et`, `e`, `oder`, `or`, `ou`, `o`, `oppure`: `2 oder -1/2`, `x=-1/2, x=2` and `-0.5 / 2`
 all count for the key `2; -1/2` with `2; -0.5` listed. Each solution may be named
 by a variable (`x=`, `x1=`, `x_2=`; the letter is checked likewise), each is judged
 on its own as any answer is (`zwei` is `2`), and `±2` is the two solutions `2` and
@@ -142,7 +142,7 @@ _SAME_SIGNS = str.maketrans(
 _SUPERSCRIPT_DIGITS = str.maketrans("⁰¹²³⁴⁵⁶⁷⁸⁹⁻⁺", "0123456789-+")
 _UNIT = r"(?<![^\W\d_])(?:[kcdmµμ]?m|s)"
 _SUPERSCRIPT_ON_UNIT = re.compile(rf"({_UNIT})\s*([²³])")
-_SUPERSCRIPT_POWER = re.compile(r"(?<=[\w)])\s*([⁰¹²³⁴⁵⁶⁷⁸⁹⁻⁺]+)")
+_SUPERSCRIPT_POWER = re.compile(r"(?<=[\w)'’′])\s*([⁰¹²³⁴⁵⁶⁷⁸⁹⁻⁺]+)")
 # A root typed without a √ key (`sqrt(3)`, `sqrt 3`), a root sign with spaces, a
 # bracket around a single number or letter under it (`√(3)` is `√3`), and a times
 # sign before it (`3*√3` is `3√3`).
@@ -457,7 +457,7 @@ def answers_unordered(challenge: Mapping[str, Any]) -> bool:
 # space next to it.
 _SOLUTION_SEPARATOR = re.compile(
     r"\s*(?:[;；]|[,，](?!\d))\s*"
-    r"|\s+(?:und|and|et|e|oder|or|ou|o)\s+",
+    r"|\s+(?:und|and|et|e|oder|or|ou|oppure|o)\s+",
     re.IGNORECASE,
 )
 _SOLUTION_SLASH = re.compile(r"\s+/\s*|\s*/\s+")
