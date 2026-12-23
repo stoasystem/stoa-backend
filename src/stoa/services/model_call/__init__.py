@@ -383,15 +383,22 @@ def _route(body_for: Callable[[ModelConfig], dict[str, Any]]) -> list[_Candidate
     return route
 
 
-def _body_for(model: ModelConfig, body: Mapping[str, Any]) -> dict[str, Any]:
-    """`body` as `model` takes it."""
+def _body_for(
+    model: ModelConfig, body: Mapping[str, Any], *, adapts_prompt: bool = False
+) -> dict[str, Any]:
+    """`body` as `model` takes it; `adapts_prompt` when its prompt was written for the model."""
     fitted = {**body, "max_tokens": body["max_tokens"] + model.reasoning_tokens}
     if not model.accepts_temperature:
         fitted.pop("temperature", None)
     if model.reasoning_effort is not None:
         fitted["reasoning_effort"] = model.reasoning_effort
-    if model.answer_format != "tool":
+    # Only the OpenAI adapter reads these, and only its models set them.
+    if model.answer_format != "tool" and adapts_prompt:
         fitted["answer_format"] = model.answer_format
+    if model.verbosity is not None:
+        fitted["verbosity"] = model.verbosity
+    if model.system_as != "instructions":
+        fitted["system_as"] = model.system_as
     return fitted
 
 
@@ -437,6 +444,7 @@ def call(
                 max_tokens=max_tokens,
                 temperature=temperature,
             ),
+            adapts_prompt=prompt_for is not None,
         )
 
     route = _route(body_for)

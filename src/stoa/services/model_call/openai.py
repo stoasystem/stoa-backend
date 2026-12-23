@@ -3,8 +3,8 @@
 It speaks the same bodies and events as the Bedrock adapter, so the call reads
 both the same way: `request_body` turns the body the call built into a
 Responses request, and `_events` turns the Responses stream back. What has no
-counterpart is left out: the cache point (OpenAI caches a shared prefix by
-itself). What differs from model to model is not decided here but by the
+counterpart is left out: the cache point, for a model whose system prompt goes
+in `instructions` (OpenAI caches a shared prefix by itself). What differs from model to model is not decided here but by the
 model's `ModelConfig`, before the body gets here.
 
 The credit is a monthly grant that is not topped up. Once OpenAI says it is
@@ -85,6 +85,15 @@ def request_body(model_id: str, body: Mapping[str, Any]) -> dict[str, Any]:
         "store": False,
         "stream": True,
     }
+    if "verbosity" in body:
+        request["text"] = {**request.get("text", {}), "verbosity": body["verbosity"]}
+    if body.get("system_as") == "developer_message":
+        # One cache point, at the end of the part every call of its kind
+        # shares, as on Bedrock: the student's own part and question are not
+        # paid a cache write for.
+        shared = request["input"][0]["content"][0]
+        shared["prompt_cache_breakpoint"] = {"mode": "explicit"}
+        request["prompt_cache_options"] = {"mode": "explicit"}
     if "temperature" in body:
         request["temperature"] = body["temperature"]
     if "reasoning_effort" in body:
@@ -111,14 +120,17 @@ def _counted_fields(model_id: str, body: Mapping[str, Any]) -> dict[str, Any]:
         }
         for tool in body["tools"]
     ]
-    fields = {
-        "model": model_id,
-        "instructions": "".join(block["text"] for block in body["system"]),
-        "input": [
-            {"role": message["role"], "content": _content(message["content"])}
-            for message in body["messages"]
-        ],
-    }
+    messages = [
+        {"role": message["role"], "content": _content(message["content"])}
+        for message in body["messages"]
+    ]
+    fields: dict[str, Any] = {"model": model_id}
+    if body.get("system_as") == "developer_message":
+        system = [{"type": "input_text", "text": block["text"]} for block in body["system"]]
+        fields["input"] = [{"role": "developer", "content": system}, *messages]
+    else:
+        fields["instructions"] = "".join(block["text"] for block in body["system"])
+        fields["input"] = messages
     if not _asks_for_json(body):
         return {**fields, "tools": tools}
     (tool,) = tools

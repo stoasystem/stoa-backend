@@ -336,7 +336,7 @@ def test_a_model_that_reasons_is_given_room_for_it_and_the_room_is_reserved() ->
 
     [sent] = provider.sent
     assert sent["model"] == "gpt-6.2-sol"
-    assert sent["reasoning"] == {"effort": "low"}
+    assert sent["reasoning"] == {"effort": "medium"}
     assert sent["max_output_tokens"] == 512 + SOL.reasoning_tokens
     assert asked == [512 + SOL.reasoning_tokens]
 
@@ -500,6 +500,7 @@ def test_a_model_may_be_asked_for_json_text_instead_of_the_tool(
         FakeAdapter(),
         admission=lambda *_: model_call.Admit(),
         on_partial=partials.append,
+        prompt_for=lambda _model: model_call.Prompt("System.", "Tail.", TOOL),
     )
 
     assert isinstance(result, model_call.Answered)
@@ -525,35 +526,75 @@ def test_json_text_is_not_an_answer_from_a_model_that_was_given_the_tool() -> No
     assert result.category == model_call.MALFORMED_RESPONSE
 
 
-def test_only_openai_can_be_asked_for_json_text() -> None:
+@pytest.mark.parametrize(
+    "setting",
+    [{"answer_format": "json_schema"}, {"verbosity": "low"}, {"system_as": "developer_message"}],
+)
+def test_a_bedrock_model_cannot_be_given_openais_settings(setting: dict[str, Any]) -> None:
     with pytest.raises(ValueError, match="only the OpenAI adapter"):
-        ModelConfig(model_id="m", provider=Provider.BEDROCK, answer_format="json_schema")
+        ModelConfig(model_id="m", provider=Provider.BEDROCK, **setting)
+
+
+def test_a_caller_with_one_prompt_is_asked_for_the_tool_it_names(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    _configure(monkeypatch, answer_format="json_schema")
+    provider = OpenAI()
+
+    assert isinstance(_call(provider, FakeAdapter()), model_call.Answered)
+    assert provider.sent[0]["tool_choice"]["name"] == "give_it"
+
+
+def test_the_system_prompt_can_lead_the_input_with_its_shared_part_cached(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    _configure(monkeypatch, system_as="developer_message", verbosity="low")
+    provider = OpenAI()
+
+    _call(provider, FakeAdapter(), admission=lambda *_: model_call.Admit())
+
+    (sent,), (counted,) = provider.sent, provider.counted
+    shared, tail = ({"type": "input_text", "text": text} for text in ("System.", "Tail."))
+    question = {"role": "user", "content": "Frage"}
+    assert "instructions" not in sent
+    # The count is asked the same words, without the settings of the reply.
+    assert counted["input"] == [{"role": "developer", "content": [shared, tail]}, question]
+    cached = {**shared, "prompt_cache_breakpoint": {"mode": "explicit"}}
+    assert sent["input"] == [{"role": "developer", "content": [cached, tail]}, question]
+    assert sent["prompt_cache_options"] == {"mode": "explicit"}
+    assert sent["text"] == {"verbosity": "low"}
 
 
 @pytest.mark.parametrize("star_map", [False, True])
 @pytest.mark.parametrize("style", ["standard", "vivid"])
-def test_the_ask_prompt_follows_the_models_configuration(
-    monkeypatch: pytest.MonkeyPatch, star_map: bool, style: str
-) -> None:
+def test_the_ask_prompt_follows_the_models_configuration(star_map: bool, style: str) -> None:
     asker = ask_answer.Asker(
         student_id="s", subject="math", grade="Grade 6", locale="de", answer_style=style
     )
     system, tail = ask_answer.system_prompts(asker, star_map=star_map)
     tool = ask_answer.answer_tool(star_map=star_map)
 
-    def prompt(model: ModelConfig) -> model_call.Prompt:
+    def prompt(**fields: Any) -> model_call.Prompt:
+        model = ModelConfig(**{**TERRA.model_dump(), **fields})
         return ask_answer.model_prompt(model, system=system, system_tail=tail, tool=tool)
 
-    assert prompt(TERRA) == model_call.Prompt(system, tail, tool)
+    assert prompt() == model_call.Prompt(system, tail, tool)
 
-    held = prompt(_configure(monkeypatch, prompt="hold_back_result"))
-    assert "Never give the final answer directly" not in held.system
-    assert "leave the last step to the student" in held.system
-    assert "never the result itself" in held.tool.input_schema["properties"]["answer"]["description"]
-    assert held.system_tail == tail
+    for version in ("revised", "outcome_first"):
+        held = prompt(prompt=version)
+        assert "Never give the final answer directly" not in held.system
+        assert "leave the last step to the student" in held.system
+        assert "never the result" in held.tool.input_schema["properties"]["answer"]["description"]
+        assert ("k1" in held.system) == star_map
+        assert held.system_tail == tail
+        as_json = prompt(prompt=version, answer_format="json_schema")
+        assert "300 words" in as_json.system
+        assert not {"{", "}"} & set(as_json.system.partition("Knowledge points: the")[0])
     # The shared tool is left as every other model gets it.
     assert ask_answer.answer_tool(star_map=star_map) == tool
 
-    as_json = prompt(_configure(monkeypatch, answer_format="json_schema"))
-    assert "give_answer" not in as_json.system + as_json.system_tail
-    assert "one JSON object" in as_json.system
+    for version in ("standard", "revised", "outcome_first"):
+        as_json = prompt(prompt=version, answer_format="json_schema")
+        assert "give_answer" not in as_json.system + as_json.system_tail
+        assert "tool call" not in as_json.system
+        assert '"language" is the code of the language' in as_json.system

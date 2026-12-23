@@ -21,7 +21,7 @@ from PIL import Image, ImageDraw
 from probe_ask_answer_request import ask_bodies
 
 from stoa import config
-from stoa.services import model_call
+from stoa.services import ask_answer, model_call
 from stoa.services.model_call.adapter import MalformedStream, ProviderError
 from stoa.services.model_call.models import MODELS, ModelConfig, Provider
 from stoa.services.model_call.openai import OpenAIAdapter
@@ -88,6 +88,34 @@ def _ask(name: str, model: ModelConfig, body: dict[str, Any]) -> bool:
     return True
 
 
+def _as_told(model: ModelConfig, body: dict[str, Any]) -> dict[str, Any]:
+    """The Ask request in the words `model` is configured to be told it in."""
+    shared, *tail = (block["text"] for block in body["system"])
+    tool = body["tools"][0]
+    prompt = ask_answer.model_prompt(
+        model,
+        system=shared,
+        system_tail="".join(tail),
+        tool=model_call.Tool(
+            name=tool["name"],
+            description=tool["description"],
+            input_schema=tool["input_schema"],
+            strict=tool["strict"],
+        ),
+    )
+    return {
+        **body,
+        "system": [{"type": "text", "text": text} for text in (prompt.system, prompt.system_tail)],
+        "tools": [
+            {
+                **tool,
+                "description": prompt.tool.description,
+                "input_schema": prompt.tool.input_schema,
+            }
+        ],
+    }
+
+
 def main(arguments: list[str]) -> int:
     settings = config.settings()
     model = MODELS.get(arguments[0] if arguments else settings.preferred_model_ids[0])
@@ -97,7 +125,7 @@ def main(arguments: list[str]) -> int:
     if not settings.openai_api_key.strip():
         print("OPENAI_API_KEY is not set")
         return 2
-    body = model_call._body_for(model, ask_bodies()[1])
+    body = model_call._body_for(model, _as_told(model, ask_bodies()[1]), adapts_prompt=True)
     passed = [_ask("text", model, body), _ask("image", model, _with_image(body))]
     return 0 if all(passed) else 1
 
