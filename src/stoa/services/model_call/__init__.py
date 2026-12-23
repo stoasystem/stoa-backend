@@ -26,6 +26,13 @@ Inside, the order is fixed:
 4. check the deadline;
 5. send it, streamed, once.
 
+With an OpenAI key configured, the call is sent to OpenAI first, on a monthly
+credit, and to Bedrock when OpenAI does not take it: the credit is spent, or
+anything else kept it from starting a reply. A reply that has started is never
+begun again elsewhere. The request is then counted at both providers and
+admitted once, at the higher count, so the reservation holds whichever of the
+two answers.
+
 The result is one of three, closed:
 
 - `Answered`: the tool's input as the model wrote it (JSON text), with the usage;
@@ -45,7 +52,8 @@ service already stores (`provider_token_count_unavailable`,
 `deadline_exceeded`, `provider_error`, ...).
 
 Where the provider is reached is the adapter's (`adapter.Adapter`): Bedrock in
-production (`bedrock.BedrockAdapter`), the in-memory fake in tests
+production (`bedrock.BedrockAdapter`), OpenAI ahead of it when it has a key
+(`openai.OpenAIAdapter`), the in-memory fake in tests
 (`fake.FakeAdapter`). `install` is the one place a test puts its adapter, as
 `stoa.aws.install` is for clients.
 """
@@ -64,7 +72,14 @@ from typing import Any
 from stoa import config
 from stoa.models.allowance import MAX_EXACT_COUNT, ProviderUsageEvidence
 from stoa.security.private_telemetry import emit_private_event
-from stoa.services.model_call.adapter import Adapter, MalformedStream, ProviderError
+from stoa.services.model_call import openai
+from stoa.services.model_call.adapter import (
+    Adapter,
+    Connection,
+    MalformedStream,
+    ProviderError,
+    Stream,
+)
 
 logger = logging.getLogger(__name__)
 
@@ -87,6 +102,11 @@ INCOMPLETE_OUTPUT = "incomplete_output"
 
 # Bedrock's error text is cut to about this many characters before it is logged.
 _PROVIDER_MESSAGE_CHARS = 300
+
+# Added to OpenAI's count before it is reserved. The count is asked without the
+# forced tool choice, and a reply that read more than was reserved could not be
+# settled.
+_OPENAI_COUNT_HEADROOM = 64
 
 # Where the shared prefix ends (#442): the default five-minute cache, renewed
 # by every call that reads it.
@@ -257,18 +277,34 @@ class NotInstalled(LookupError):
 
 _UNSET: Any = object()
 _installed: Any = None
+_installed_first: Adapter | None = None
 
 
-def install(adapter: Adapter | None) -> None:
-    """Put a test's adapter where `call` finds it; `None` for Bedrock again."""
-    global _installed
+def install(adapter: Adapter | None, *, first: Adapter | None = None) -> None:
+    """Put a test's adapter where `call` finds it; `None` for Bedrock again.
+
+    `first` stands where OpenAI stands, and is asked only while OpenAI would be.
+    """
+    global _installed, _installed_first
     _installed = adapter
+    _installed_first = first
 
 
 def reset_for_test() -> None:
     """No adapter: `call` raises `NotInstalled` until a test installs one."""
-    global _installed
+    global _installed, _installed_first
     _installed = _UNSET
+    _installed_first = None
+    openai.reset_for_test()
+
+
+def _first_adapter() -> Adapter | None:
+    """OpenAI's adapter while it has a key and credit; None when Bedrock is asked alone."""
+    if not openai.available():
+        return None
+    if _installed is None:
+        return openai.OpenAIAdapter()
+    return _installed_first
 
 
 def _adapter() -> Adapter:
@@ -317,20 +353,50 @@ def call(
         max_tokens=max_tokens,
         temperature=temperature,
     )
-    connection = _adapter().connect(deadline - clock())
+    adapter = _adapter()
+    first_adapter = _first_adapter()
+    first = None if first_adapter is None else first_adapter.connect(deadline - clock())
+    first_id = settings.openai_model_id
+    connection = adapter.connect(deadline - clock())
     if admission is not None:
+        first_tokens = 0
+        if first is not None:
+            try:
+                first_tokens = first.count(first_id, body) + _OPENAI_COUNT_HEADROOM
+            except Exception as error:
+                _record_provider_error("openai_count", error, correlation_id)
+                first = None
         try:
             input_tokens = connection.count(model_id, _count_body(body))
         except Exception as error:
             _record_provider_error("count", error, correlation_id)
             return NotSent(TOKEN_COUNT_UNAVAILABLE, retryable=True)
-        decision = admission(input_tokens, max_tokens)
+        decision = admission(max(input_tokens, first_tokens), max_tokens)
         if isinstance(decision, Refuse):
             return NotSent(decision.category, retryable=True, detail=decision.detail)
         # Counting and admission can take the time up; a generation started now
         # would only be cut off.
         if clock() >= deadline:
             return NotSent(DEADLINE_EXCEEDED, retryable=True)
+    if first is not None:
+        opened = _open_first(first, first_id, body, correlation_id)
+        if opened is not None:
+            return _read(
+                opened.events,
+                request_id=opened.request_id,
+                tool_name=tool.name,
+                inference_profile_id=first_id,
+                cost_class=CostClass.of(admission),
+                deadline=deadline,
+                clock=clock,
+                on_partial=on_partial,
+                correlation_id=correlation_id,
+            )
+        # The refusal took some of the time; Bedrock's reads are bounded by
+        # what is left now.
+        if clock() >= deadline:
+            return NotSent(DEADLINE_EXCEEDED, retryable=True)
+        connection = adapter.connect(deadline - clock())
     try:
         stream = connection.stream(invoked_id, body)
     except MalformedStream:
@@ -353,6 +419,20 @@ def call(
         on_partial=on_partial,
         correlation_id=correlation_id,
     )
+
+
+def _open_first(
+    connection: Connection,
+    model_id: str,
+    body: Mapping[str, Any],
+    correlation_id: str | None,
+) -> Stream | None:
+    """OpenAI's stream, or None when it did not take the call and Bedrock is to be asked."""
+    try:
+        return connection.stream(model_id, body)
+    except Exception as error:
+        _record_provider_error("openai_invoke", error, correlation_id)
+        return None
 
 
 def _invoke_body(
