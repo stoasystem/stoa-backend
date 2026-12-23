@@ -2,7 +2,7 @@
   "brueche-l1-c1": {
     "en": {
       "prompt": "Which fraction is 6/8 in its simplest form?",
-      "explanation": "6 : 2 = 3 and 8 : 2 = 4, so 6/8 = 3/4.",
+      "explanation": "6 ÷ 2 = 3 and 8 ÷ 2 = 4, so 6/8 = 3/4.",
       "correct_feedback": "Exactly! 6/8 = 3/4, because the greatest common divisor of 6 and 8 is 2.",
       "incorrect_feedback": "Not quite. Find the greatest common divisor of 6 and 8."
     },
@@ -22,7 +22,7 @@
   "brueche-l1-c2": {
     "en": {
       "prompt": "Simplify the fraction 12/18 as far as possible. Write the result as a/b.",
-      "explanation": "12 : 6 = 2 and 18 : 6 = 3, so 12/18 = 2/3.",
+      "explanation": "12 ÷ 6 = 2 and 18 ÷ 6 = 3, so 12/18 = 2/3.",
       "correct_feedback": "Correct! 12/18 = 2/3.",
       "incorrect_feedback": "Not quite. The greatest common divisor of 12 and 18 is 6."
     },
@@ -263,9 +263,9 @@
         "18 pupils",
         "18 children"
       ],
-      "explanation": "3/4 × 24 = 18. You can also work it out like this: 24 : 4 × 3 = 6 × 3 = 18.",
+      "explanation": "3/4 × 24 = 18. You can also work it out like this: 24 ÷ 4 × 3 = 6 × 3 = 18.",
       "correct_feedback": "Great! 18 students come by bike.",
-      "incorrect_feedback": "Work it out: 24 : 4 = 6 (one quarter). Then × 3 = 18."
+      "incorrect_feedback": "Work it out: 24 ÷ 4 = 6 (one quarter). Then × 3 = 18."
     },
     "fr": {
       "prompt": "Sur 24 élèves, 3/4 viennent à vélo. Combien d’élèves viennent à vélo ?",
@@ -312,7 +312,7 @@
   "gleichungen-l1-c2": {
     "en": {
       "prompt": "Solve: 4 · x = 56. What is x?",
-      "explanation": "4 · x = 56 → x = 56 : 4 = 14.",
+      "explanation": "4 · x = 56 → x = 56 ÷ 4 = 14.",
       "correct_feedback": "Correct! x = 14.",
       "incorrect_feedback": "Divide both sides by 4."
     },
@@ -354,7 +354,7 @@
       "prompt": "Solve: 2·x + 7 = 21. What is x?",
       "explanation": "2·x + 7 = 21 → 2·x = 14 → x = 7.",
       "correct_feedback": "Great! x = 7.",
-      "incorrect_feedback": "Step 1: −7. Step 2: :2."
+      "incorrect_feedback": "Step 1: −7. Step 2: ÷2."
     },
     "fr": {
       "prompt": "Résous : 2·x + 7 = 21. Que vaut x ?",
@@ -374,7 +374,7 @@
       "prompt": "Solve: 3·x − 5 = 16. What is x?",
       "explanation": "3·x − 5 = 16 → 3·x = 21 → x = 7.",
       "correct_feedback": "Correct! x = 7.",
-      "incorrect_feedback": "Step 1: +5. Step 2: :3."
+      "incorrect_feedback": "Step 1: +5. Step 2: ÷3."
     },
     "fr": {
       "prompt": "Résous : 3·x − 5 = 16. Que vaut x ?",
@@ -398,8 +398,8 @@
         "Add 47 to both sides",
         "Multiply by 12"
       ],
-      "explanation": "First step: 47 − 12 = 35, so 5·x = 35. Then :5 → x = 7.",
-      "correct_feedback": "Exactly! First −12, then :5.",
+      "explanation": "First step: 47 − 12 = 35, so 5·x = 35. Then ÷5 → x = 7.",
+      "correct_feedback": "Exactly! First −12, then ÷5.",
       "incorrect_feedback": "First remove the number without x (the 12), from both sides."
     },
     "fr": {
@@ -492,7 +492,7 @@
       "prompt": "Solve: 6·(x − 3) = 30. What is x?",
       "explanation": "6·(x − 3) = 30 → x − 3 = 5 → x = 8.",
       "correct_feedback": "Correct! x = 8.",
-      "incorrect_feedback": "Step 1: :6 → x − 3 = 5. Step 2: +3 → x = 8."
+      "incorrect_feedback": "Step 1: ÷6 → x − 3 = 5. Step 2: +3 → x = 8."
     },
     "fr": {
       "prompt": "Résous : 6·(x − 3) = 30. Que vaut x ?",
@@ -562,7 +562,7 @@
       "prompt": "A tank contains 200 litres. Every minute, 8 litres flow in and 3 litres flow out. After how many minutes are there 235 litres in the tank?",
       "explanation": "Net inflow = 5 L/min. 35 L are missing. 35/5 = 7 minutes.",
       "correct_feedback": "Correct! 7 minutes.",
-      "incorrect_feedback": "Net inflow = 8 − 3 = 5 L/min. Then: (235 − 200) : 5."
+      "incorrect_feedback": "Net inflow = 8 − 3 = 5 L/min. Then: (235 − 200) ÷ 5."
     },
     "fr": {
       "prompt": "Une citerne contient 200 litres. Chaque minute, 8 litres y entrent et 3 litres en sortent. Après combien de minutes la citerne contient-elle 235 litres ?",
@@ -622,7 +622,7 @@
       "prompt": "A right-angled triangle has base b = 10 cm and height h = 6 cm. Calculate its area in cm².",
       "explanation": "A = b·h/2 = 10·6/2 = 30 cm².",
       "correct_feedback": "Great! A = 30 cm².",
-      "incorrect_feedback": "Area of a triangle = (base × height) : 2."
+      "incorrect_feedback": "Area of a triangle = (base × height) ÷ 2."
     },
     "fr": {
       "prompt": "Un triangle rectangle a une base b = 10 cm et une hauteur h = 6 cm. Calcule son aire en cm².",
@@ -698,7 +698,7 @@
         "36 litres",
         "48 litres"
       ],
-      "explanation": "V = 0,6·0,3·0,4 m³ ou 6·3·4 dm³ = 72 dm³. 3/4 × 72 = 54 litres.",
+      "explanation": "V = 0.6·0.3·0.4 m³ ou 6·3·4 dm³ = 72 dm³. 3/4 × 72 = 54 litres.",
       "correct_feedback": "Juste ! 54 litres.",
       "incorrect_feedback": "Calcule le volume en dm³ (1 dm = 10 cm), puis prends-en les 3/4."
     },
@@ -710,7 +710,7 @@
         "36 litri",
         "48 litri"
       ],
-      "explanation": "V = 0,6·0,3·0,4 m³ oppure 6·3·4 dm³ = 72 dm³. 3/4 × 72 = 54 litri.",
+      "explanation": "V = 0.6·0.3·0.4 m³ oppure 6·3·4 dm³ = 72 dm³. 3/4 × 72 = 54 litri.",
       "correct_feedback": "Giusto! 54 litri.",
       "incorrect_feedback": "Calcola il volume in dm³ (1 dm = 10 cm), poi prendine i 3/4."
     }
@@ -723,17 +723,17 @@
       "incorrect_feedback": "Area of a rectangle = length × width."
     },
     "fr": {
-      "prompt": "Une pièce rectangulaire mesure 4,5 m de long et 3,6 m de large. Combien de mètres carrés de moquette faut-il pour couvrir tout le sol ?",
-      "correct_answer": "16,2",
-      "explanation": "A = 4,5 × 3,6 = 16,2 m².",
-      "correct_feedback": "Juste ! 16,2 m².",
+      "prompt": "Une pièce rectangulaire mesure 4.5 m de long et 3.6 m de large. Combien de mètres carrés de moquette faut-il pour couvrir tout le sol ?",
+      "correct_answer": "16.2",
+      "explanation": "A = 4.5 × 3.6 = 16.2 m².",
+      "correct_feedback": "Juste ! 16.2 m².",
       "incorrect_feedback": "Aire du rectangle = longueur × largeur."
     },
     "it": {
-      "prompt": "Una stanza rettangolare è lunga 4,5 m e larga 3,6 m. Quanti metri quadrati di moquette servono per coprire tutto il pavimento?",
-      "correct_answer": "16,2",
-      "explanation": "A = 4,5 × 3,6 = 16,2 m².",
-      "correct_feedback": "Giusto! 16,2 m².",
+      "prompt": "Una stanza rettangolare è lunga 4.5 m e larga 3.6 m. Quanti metri quadrati di moquette servono per coprire tutto il pavimento?",
+      "correct_answer": "16.2",
+      "explanation": "A = 4.5 × 3.6 = 16.2 m².",
+      "correct_feedback": "Giusto! 16.2 m².",
       "incorrect_feedback": "Area del rettangolo = lunghezza × larghezza."
     }
   },
@@ -766,13 +766,13 @@
     },
     "fr": {
       "prompt": "Calcule 25 % de 80.",
-      "explanation": "25 % de 80 = 0,25 × 80 = 20.",
+      "explanation": "25 % de 80 = 0.25 × 80 = 20.",
       "correct_feedback": "Juste ! 25 % de 80 = 20.",
       "incorrect_feedback": "25 % = 1/4. Divise 80 par 4."
     },
     "it": {
       "prompt": "Calcola il 25 % di 80.",
-      "explanation": "Il 25 % di 80 = 0,25 × 80 = 20.",
+      "explanation": "Il 25 % di 80 = 0.25 × 80 = 20.",
       "correct_feedback": "Giusto! Il 25 % di 80 = 20.",
       "incorrect_feedback": "25 % = 1/4. Dividi 80 per 4."
     }
@@ -786,7 +786,7 @@
       ],
       "explanation": "36/90 × 100 = 40%.",
       "correct_feedback": "Correct! 40%.",
-      "incorrect_feedback": "(36 : 90) × 100 = percentage."
+      "incorrect_feedback": "(36 ÷ 90) × 100 = percentage."
     },
     "fr": {
       "prompt": "36 élèves sur 90 prennent le bus. Quel pourcentage cela représente-t-il ?",
@@ -814,17 +814,17 @@
       "prompt": "30% of a number is 45. What is the number (100%)?",
       "explanation": "45 / 0.3 = 150.",
       "correct_feedback": "Great! The number is 150.",
-      "incorrect_feedback": "100% = part : percentage × 100 = 45 : 30 × 100."
+      "incorrect_feedback": "100% = part ÷ percentage × 100 = 45 ÷ 30 × 100."
     },
     "fr": {
       "prompt": "30 % d’un nombre valent 45. Quel est ce nombre (100 %) ?",
-      "explanation": "45 / 0,3 = 150.",
+      "explanation": "45 / 0.3 = 150.",
       "correct_feedback": "Super ! Le nombre est 150.",
       "incorrect_feedback": "100 % = partie : pourcentage × 100 = 45 : 30 × 100."
     },
     "it": {
       "prompt": "Il 30 % di un numero è 45. Qual è il numero (100 %)?",
-      "explanation": "45 / 0,3 = 150.",
+      "explanation": "45 / 0.3 = 150.",
       "correct_feedback": "Ottimo! Il numero è 150.",
       "incorrect_feedback": "100 % = parte : percentuale × 100 = 45 : 30 × 100."
     }
@@ -869,21 +869,21 @@
         "CHF 42",
         "CHF 38"
       ],
-      "explanation": "80% of the original price = 32 → original price = 32 : 0.8 = CHF 40.",
+      "explanation": "80% of the original price = 32 → original price = 32 ÷ 0.8 = CHF 40.",
       "correct_feedback": "Exactly! Original price: CHF 40.",
-      "incorrect_feedback": "80% of the original price = 32. So the original price = 32 : 0.8."
+      "incorrect_feedback": "80% of the original price = 32. So the original price = 32 ÷ 0.8."
     },
     "fr": {
       "prompt": "Après un rabais de 20 %, un t-shirt coûte encore CHF 32.–. Quel était son prix de départ ?",
-      "explanation": "80 % du prix de départ = 32 → prix de départ = 32 : 0,8 = CHF 40.–.",
+      "explanation": "80 % du prix de départ = 32 → prix de départ = 32 : 0.8 = CHF 40.–.",
       "correct_feedback": "Exact ! Prix de départ : CHF 40.–.",
-      "incorrect_feedback": "80 % du prix de départ = 32. Donc prix de départ = 32 : 0,8."
+      "incorrect_feedback": "80 % du prix de départ = 32. Donc prix de départ = 32 : 0.8."
     },
     "it": {
       "prompt": "Dopo uno sconto del 20 %, una maglietta costa ancora CHF 32.–. Qual era il prezzo iniziale?",
-      "explanation": "L’80 % del prezzo iniziale = 32 → prezzo iniziale = 32 : 0,8 = CHF 40.–.",
+      "explanation": "L’80 % del prezzo iniziale = 32 → prezzo iniziale = 32 : 0.8 = CHF 40.–.",
       "correct_feedback": "Esatto! Prezzo iniziale: CHF 40.–.",
-      "incorrect_feedback": "L’80 % del prezzo iniziale = 32. Quindi prezzo iniziale = 32 : 0,8."
+      "incorrect_feedback": "L’80 % del prezzo iniziale = 32. Quindi prezzo iniziale = 32 : 0.8."
     }
   },
   "prozentrechnung-l2-c3": {
@@ -922,7 +922,7 @@
       "prompt": "You mix paint in the ratio blue : yellow = 3 : 2. You use 15 ml of blue. How much yellow do you need?",
       "explanation": "15/3 × 2 = 10 ml of yellow.",
       "correct_feedback": "Correct! 10 ml of yellow.",
-      "incorrect_feedback": "15 ml is 3 parts. One part = 15 : 3 = 5. Yellow = 2 parts = 10 ml."
+      "incorrect_feedback": "15 ml is 3 parts. One part = 15 ÷ 3 = 5. Yellow = 2 parts = 10 ml."
     },
     "fr": {
       "prompt": "Tu mélanges de la peinture dans le rapport bleu : jaune = 3 : 2. Tu utilises 15 ml de bleu. Combien de jaune te faut-il ?",
@@ -943,9 +943,9 @@
       "accepted_answers": [
         "3 days"
       ],
-      "explanation": "4 × 6 = 24 worker-days. 8 workers need 24 : 8 = 3 days.",
+      "explanation": "4 × 6 = 24 worker-days. 8 workers need 24 ÷ 8 = 3 days.",
       "correct_feedback": "Great! 3 days.",
-      "incorrect_feedback": "Total worker-days = 4 × 6 = 24. 8 workers: 24 : 8 = 3 days."
+      "incorrect_feedback": "Total worker-days = 4 × 6 = 24. 8 workers: 24 ÷ 8 = 3 days."
     },
     "fr": {
       "prompt": "4 ouvriers mettent 6 jours pour faire un travail. Combien de jours faut-il à 8 ouvriers ? (Proportionnalité inverse)",
@@ -994,9 +994,9 @@
         "25 pupils",
         "25 children"
       ],
-      "explanation": "60% corresponds to 15. 100% = 15 : 60 × 100 = 25.",
+      "explanation": "60% corresponds to 15. 100% = 15 ÷ 60 × 100 = 25.",
       "correct_feedback": "Correct! 25 students.",
-      "incorrect_feedback": "100% = part : percentage × 100 = 15 : 60 × 100."
+      "incorrect_feedback": "100% = part ÷ percentage × 100 = 15 ÷ 60 × 100."
     },
     "fr": {
       "prompt": "Dans une classe, 60 % des élèves sont des filles. Il y a 15 filles. Combien d’élèves compte la classe ?",
@@ -1035,13 +1035,13 @@
     },
     "fr": {
       "prompt": "Un vélo coûte CHF 450.–. Son prix augmente de 10 %, puis baisse de 10 %. Combien coûte le vélo maintenant ?",
-      "explanation": "450 × 1,1 = 495. 495 × 0,9 = 445,5, donc CHF 445.50. La hausse et la baisse ne s’annulent pas.",
+      "explanation": "450 × 1.1 = 495. 495 × 0.9 = 445.5, donc CHF 445.50. La hausse et la baisse ne s’annulent pas.",
       "correct_feedback": "Exact ! CHF 445.50.",
       "incorrect_feedback": "+10 % de 450 = 495. Puis −10 % de 495 (et non de 450) !"
     },
     "it": {
       "prompt": "Una bicicletta costa CHF 450.–. Il prezzo aumenta del 10 % e poi diminuisce del 10 %. Quanto costa ora la bicicletta?",
-      "explanation": "450 × 1,1 = 495. 495 × 0,9 = 445,5, quindi CHF 445.50. L’aumento e la riduzione non si compensano.",
+      "explanation": "450 × 1.1 = 495. 495 × 0.9 = 445.5, quindi CHF 445.50. L’aumento e la riduzione non si compensano.",
       "correct_feedback": "Esatto! CHF 445.50.",
       "incorrect_feedback": "+10 % di 450 = 495. Poi −10 % di 495 (non di 450)!"
     }
@@ -1051,7 +1051,7 @@
       "prompt": "Cement and sand are mixed in the ratio 1 : 4. A total of 30 kg of mix is needed. How many kg of cement are needed?",
       "explanation": "Ratio 1 : 4 → 5 parts in total. Cement = 30/5 × 1 = 6 kg.",
       "correct_feedback": "Correct! 6 kg of cement.",
-      "incorrect_feedback": "Total parts = 1 + 4 = 5. Cement = 30 : 5 × 1."
+      "incorrect_feedback": "Total parts = 1 + 4 = 5. Cement = 30 ÷ 5 × 1."
     },
     "fr": {
       "prompt": "On mélange du ciment et du sable dans le rapport 1 : 4. Il faut 30 kg de mélange en tout. Combien de kg de ciment faut-il ?",
@@ -1073,7 +1073,7 @@
         "12 marbles",
         "12 red marbles"
       ],
-      "explanation": "30 : 5 × 2 = 12 red marbles.",
+      "explanation": "30 ÷ 5 × 2 = 12 red marbles.",
       "correct_feedback": "Correct! 12 red marbles.",
       "incorrect_feedback": "2 + 3 = 5 parts. One part = 30/5 = 6. Red = 2 × 6 = 12."
     },
