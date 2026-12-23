@@ -233,6 +233,10 @@ def test_what_the_question_does_not_name_outright(
         ("Wie gross ist die Widerstandskraft in N?", "5000",
          ["F = 5000 N", "F_R=5000", "F_W = 5000 N", "F_D=5000"], ["F_G=5000", "F_N = 5000 N", "G=5000"]),
         ("Wie gross ist ihre Gewichtskraft in N?", "500", ["F_G=500", "G = 500 N"], ["F_N=500", "F_R=500"]),
+        # A number of corners, not an area.
+        ("Ein Prisma hat 21 Kanten. Wie viele Ecken hat seine Grundfläche?", "7",
+         ["n=7", "x=7"], ["V=7", "U=7"]),
+        ("Wie viele cm² hat seine Grundfläche?", "7", ["A=7"], ["V=7", "n=7"]),
         ("Wie viele N zeigt die Waage an?", "720", ["F_N=720"], ["F_G=720"]),
     ],
 )

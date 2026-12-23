@@ -348,6 +348,12 @@ def _read(prompt: str) -> _Named:
     limit = _ASKS_LIMIT.search(asking)
     solves = _SOLVES.search(text)
     noun = next(reversed(list(_ASKS_NOUN.finditer(asking))), None)
+    if (
+        noun is not None
+        and re.match(r"wie viele? \S+ hat", noun.group(0), re.IGNORECASE)
+        and asked_form.counts_things(prompt)
+    ):
+        noun = None  # `Wie viele Ecken hat seine Grundfläche`: a number, no area.
     if only:
         asked = _spellings(only[-1].group(1))
     elif direct:
