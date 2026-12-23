@@ -3,8 +3,9 @@
 It speaks the same bodies and events as the Bedrock adapter, so the call reads
 both the same way: `request_body` turns the body the call built into a
 Responses request, and `_events` turns the Responses stream back. What has no
-counterpart is left out: `temperature` (reasoning models refuse it) and the
-cache point (OpenAI caches a shared prefix by itself).
+counterpart is left out: the cache point (OpenAI caches a shared prefix by
+itself). What differs from model to model is not decided here but by the
+model's `ModelConfig`, before the body gets here.
 
 The credit is a monthly grant that is not topped up. Once OpenAI says it is
 spent, `available` is False for `RECHECK_SECONDS` and the calls go to Bedrock;
@@ -70,15 +71,19 @@ def reset_for_test() -> None:
 
 def request_body(model_id: str, body: Mapping[str, Any]) -> dict[str, Any]:
     """The Responses request that asks what `body` asks."""
-    return {
+    request = {
         **_counted_fields(model_id, body),
         "tool_choice": {"type": "function", "name": body["tool_choice"]["name"]},
         "parallel_tool_calls": False,
         "max_output_tokens": body["max_tokens"],
-        "reasoning": {"effort": config.settings().openai_reasoning_effort},
         "store": False,
         "stream": True,
     }
+    if "temperature" in body:
+        request["temperature"] = body["temperature"]
+    if "reasoning_effort" in body:
+        request["reasoning"] = {"effort": body["reasoning_effort"]}
+    return request
 
 
 def _counted_fields(model_id: str, body: Mapping[str, Any]) -> dict[str, Any]:

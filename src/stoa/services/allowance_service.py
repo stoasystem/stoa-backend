@@ -10,6 +10,7 @@ from typing import Any
 from stoa.db.repositories import allowance_repo
 from stoa.db.repositories.weekly_counter import zurich_week
 from stoa.models.allowance import (
+    AllowanceReservation,
     LOCKED_BUDGETS,
     MAX_EXACT_COUNT,
     PlanAllowanceBudget,
@@ -138,6 +139,29 @@ def reserve_token_allowance(
         account_fence_generation=account_fence_generation,
         table=table,
     )
+
+
+def held_by_an_earlier_attempt(
+    result: allowance_repo.ReservationResult,
+    *,
+    plan_id: BillingPlanId | str,
+    allowance_version: int,
+) -> AllowanceReservation | None:
+    """The reservation an effect already has, when it was only asked for other counts.
+
+    A retry may be counted by other models than its first attempt was, and so
+    ask for more or less. It then goes on with what is held. Under another plan
+    or allowance version the conflict stands.
+    """
+    held = result.reservation
+    if (
+        result.disposition is not allowance_repo.ReservationDisposition.IDEMPOTENCY_CONFLICT
+        or held is None
+        or str(held.plan_id) != str(plan_id)
+        or held.allowance_version != allowance_version
+    ):
+        return None
+    return held
 
 
 def record_provider_usage(

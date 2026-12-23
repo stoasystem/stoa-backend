@@ -1,4 +1,4 @@
-"""模型调用 on OpenAI's monthly credit first, and on Bedrock once it is spent.
+"""模型调用 over several models: OpenAI's on its monthly credit, then Bedrock's.
 
 OpenAI is an `httpx.MockTransport` that answers in the Responses API's wire
 format; Bedrock is the in-memory `FakeAdapter`.
@@ -18,8 +18,11 @@ from stoa import config
 from stoa.services import ask_answer, model_call
 from stoa.services.model_call import openai
 from stoa.services.model_call.fake import FakeAdapter
+from stoa.services.model_call.models import MODELS, ModelConfig, Provider
 
 KEY = "test-openai-key"
+TERRA = MODELS["gpt-6.1-terra"]
+SOL = MODELS["gpt-6.2-sol"]
 INPUT = {"text": "Hallo"}
 USAGE = {
     "input_tokens": 100,
@@ -96,13 +99,13 @@ class OpenAI:
 def _key() -> None:
     config.install(
         config.settings().model_copy(
-            update={"openai_api_key": KEY, "openai_model_id": "gpt-test"}
+            update={"openai_api_key": KEY, "preferred_model_ids": [TERRA.model_id]}
         )
     )
 
 
 def _call(provider: OpenAI, bedrock: FakeAdapter, **kwargs: Any) -> model_call.Result:
-    model_call.install(bedrock, first=provider.adapter())
+    model_call.install(bedrock, openai=provider.adapter())
     kwargs.setdefault("messages", [{"role": "user", "content": "Frage"}])
     kwargs.setdefault("tool", TOOL)
     return model_call.call(
@@ -129,7 +132,7 @@ def test_openai_answers_and_bedrock_is_not_sent_anything() -> None:
     usage = result.usage
     assert (usage.input_tokens, usage.output_tokens) == (100, 20)
     assert (usage.cache_read_input_tokens, usage.cache_write_input_tokens) == (60, 10)
-    assert (usage.model, usage.inference_profile_id) == ("gpt-test-1", "gpt-test")
+    assert (usage.model, usage.inference_profile_id) == ("gpt-test-1", TERRA.model_id)
 
 
 def test_the_request_is_the_same_question_in_the_responses_format() -> None:
@@ -148,7 +151,7 @@ def test_the_request_is_the_same_question_in_the_responses_format() -> None:
 
     assert provider.sent == [
         {
-            "model": "gpt-test",
+            "model": "gpt-6.1-terra",
             "instructions": "System.Tail.",
             "input": [
                 {"role": "user", "content": "Eins"},
@@ -297,3 +300,84 @@ def test_without_a_key_only_bedrock_is_asked() -> None:
 
     assert provider.sent == []
     assert len(bedrock.requests) == 1
+
+
+# ── What one model needs is its configuration ────────────────────────────────
+
+
+def _prefer(*model_ids: str) -> None:
+    config.install(config.settings().model_copy(update={"preferred_model_ids": list(model_ids)}))
+
+
+def test_a_model_that_reasons_is_given_room_for_it_and_the_room_is_reserved() -> None:
+    _prefer(SOL.model_id)
+    provider, bedrock = OpenAI(), FakeAdapter(answer=INPUT)
+    asked: list[int] = []
+
+    def admit(_input_tokens: int, output_limit: int) -> model_call.Admit:
+        asked.append(output_limit)
+        return model_call.Admit()
+
+    _call(provider, bedrock, admission=admit)
+
+    [sent] = provider.sent
+    assert sent["model"] == "gpt-6.2-sol"
+    assert sent["reasoning"] == {"effort": "low"}
+    assert sent["max_output_tokens"] == 512 + SOL.reasoning_tokens
+    assert asked == [512 + SOL.reasoning_tokens]
+
+
+def test_bedrock_keeps_its_own_limit_and_temperature_after_a_model_that_reasons() -> None:
+    _prefer(SOL.model_id)
+    bedrock = FakeAdapter(answer=INPUT)
+
+    _call(OpenAI(lambda: _refused(429, "credit_balance_exhausted")), bedrock)
+
+    [sent] = bedrock.requests
+    assert (sent["max_tokens"], sent["temperature"]) == (512, 0.4)
+    assert "reasoning_effort" not in sent
+
+
+def test_the_preferred_models_are_asked_in_order() -> None:
+    _prefer(SOL.model_id, TERRA.model_id)
+    provider, bedrock = OpenAI(lambda: _refused(503, "server_is_overloaded")), FakeAdapter(answer=INPUT)
+
+    assert isinstance(_call(provider, bedrock), model_call.Answered)
+    assert [sent["model"] for sent in provider.sent] == [SOL.model_id, TERRA.model_id]
+    assert len(bedrock.requests) == 1
+
+
+def test_a_preferred_model_without_a_configuration_is_left_out() -> None:
+    _prefer("gpt-unknown")
+    provider, bedrock = OpenAI(), FakeAdapter(answer=INPUT)
+
+    assert isinstance(_call(provider, bedrock), model_call.Answered)
+    assert provider.sent == []
+
+
+def test_a_retry_asks_only_the_models_its_reservation_covers() -> None:
+    _prefer(SOL.model_id)
+    provider, bedrock = OpenAI(), FakeAdapter(answer=INPUT)
+
+    result = _call(provider, bedrock, admission=lambda *_: model_call.Admit(90, 512))
+
+    assert isinstance(result, model_call.Answered)
+    assert provider.sent == []
+    assert len(bedrock.requests) == 1
+
+
+def test_a_reservation_that_covers_no_model_sends_nothing() -> None:
+    provider, bedrock = OpenAI(), FakeAdapter(answer=INPUT)
+
+    result = _call(provider, bedrock, admission=lambda *_: model_call.Admit(1, 1))
+
+    assert isinstance(result, model_call.NotSent)
+    assert provider.sent == bedrock.requests == []
+
+
+@pytest.mark.parametrize(
+    "fields", [{"reasoning_effort": "low"}, {"reasoning_effort": "none", "reasoning_tokens": 1}]
+)
+def test_reasoning_and_its_room_are_configured_together(fields: dict[str, Any]) -> None:
+    with pytest.raises(ValueError, match="reasoning_tokens"):
+        ModelConfig(model_id="m", provider=Provider.OPENAI, **fields)

@@ -629,7 +629,15 @@ class Admission:
         )
         if reservation.disposition is allowance_repo.ReservationDisposition.LIMIT_EXCEEDED:
             return model_call.Refuse(AskQuestionErrorCode.ALLOWANCE_EXHAUSTED.value)
-        if reservation.disposition not in {
+        held = allowance_service.held_by_an_earlier_attempt(
+            reservation, plan_id=self.plan_id, allowance_version=self.allowance_version
+        )
+        admit = (
+            model_call.Admit()
+            if held is None
+            else model_call.Admit(held.input_tokens, held.output_tokens)
+        )
+        if held is None and reservation.disposition not in {
             allowance_repo.ReservationDisposition.ADMITTED,
             allowance_repo.ReservationDisposition.REPLAYED,
         }:
@@ -641,11 +649,11 @@ class Admission:
         # restores only after provider usage, and the student's retry of this
         # message reuses it.
         if self._on_invocation is None:
-            return model_call.Admit()
+            return admit
         try:
             recorded = self._on_invocation()
         except Exception:
             return model_call.Refuse("invocation_not_recorded")
         if not recorded:
             return model_call.Refuse("lease_lost")
-        return model_call.Admit()
+        return admit

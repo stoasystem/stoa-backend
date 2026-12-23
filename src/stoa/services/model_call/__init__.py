@@ -4,7 +4,7 @@
 messages (images ride in them), the one tool the answer must come through, the
 output limit and temperature, the deadline, and optionally an admission hook,
 a callback for the partial tool input and a correlation id. The model id is
-read from the configuration, and so is the application inference profile the
+read from the configuration, and so is the application inference profile a Bedrock
 call is invoked through, when there is one (#612): the profile decides only
 where the provider books the cost. Tokens are counted on the model id, since
 the count takes a model and not a profile.
@@ -26,12 +26,13 @@ Inside, the order is fixed:
 4. check the deadline;
 5. send it, streamed, once.
 
-With an OpenAI key configured, the call is sent to OpenAI first, on a monthly
-credit, and to Bedrock when OpenAI does not take it: the credit is spent, or
-anything else kept it from starting a reply. A reply that has started is never
-begun again elsewhere. The request is then counted at both providers and
-admitted once, at the higher count, so the reservation holds whichever of the
-two answers.
+There may be several models to ask (`_route`): the preferred ones, in order,
+then Bedrock's. All go through the same steps, and what sets one apart is its
+`models.ModelConfig`. The request is counted for each and admitted once, for
+the most any of them may use, so the reservation holds whichever answers. It is
+then sent to the first; when a model does not take it (a spent credit, a
+refusal, no connection) to the next. A reply that has started is never begun
+again elsewhere.
 
 The result is one of three, closed:
 
@@ -52,8 +53,8 @@ service already stores (`provider_token_count_unavailable`,
 `deadline_exceeded`, `provider_error`, ...).
 
 Where the provider is reached is the adapter's (`adapter.Adapter`): Bedrock in
-production (`bedrock.BedrockAdapter`), OpenAI ahead of it when it has a key
-(`openai.OpenAIAdapter`), the in-memory fake in tests
+production (`bedrock.BedrockAdapter`) and OpenAI (`openai.OpenAIAdapter`), the
+in-memory fake in tests
 (`fake.FakeAdapter`). `install` is the one place a test puts its adapter, as
 `stoa.aws.install` is for clients.
 """
@@ -72,14 +73,14 @@ from typing import Any
 from stoa import config
 from stoa.models.allowance import MAX_EXACT_COUNT, ProviderUsageEvidence
 from stoa.security.private_telemetry import emit_private_event
-from stoa.services.model_call import openai
+from stoa.services.model_call import openai as openai_provider
 from stoa.services.model_call.adapter import (
     Adapter,
     Connection,
     MalformedStream,
     ProviderError,
-    Stream,
 )
+from stoa.services.model_call.models import MODELS, ModelConfig, Provider
 
 logger = logging.getLogger(__name__)
 
@@ -102,11 +103,6 @@ INCOMPLETE_OUTPUT = "incomplete_output"
 
 # Bedrock's error text is cut to about this many characters before it is logged.
 _PROVIDER_MESSAGE_CHARS = 300
-
-# Added to OpenAI's count before it is reserved. The count is asked without the
-# forced tool choice, and a reply that read more than was reserved could not be
-# settled.
-_OPENAI_COUNT_HEADROOM = 64
 
 # Where the shared prefix ends (#442): the default five-minute cache, renewed
 # by every call that reads it.
@@ -142,7 +138,19 @@ class Tool:
 
 @dataclass(frozen=True, slots=True)
 class Admit:
-    """The admission hook's yes: the call may be sent."""
+    """The admission hook's yes: the call may be sent.
+
+    With the counts given, within those only: a retry holds what its first
+    attempt reserved, which other models may have been counted for.
+    """
+
+    input_tokens: int | None = None
+    output_tokens: int | None = None
+
+    def covers(self, input_tokens: int, output_tokens: int) -> bool:
+        return (self.input_tokens is None or input_tokens <= self.input_tokens) and (
+            self.output_tokens is None or output_tokens <= self.output_tokens
+        )
 
 
 @dataclass(frozen=True, slots=True)
@@ -277,45 +285,93 @@ class NotInstalled(LookupError):
 
 _UNSET: Any = object()
 _installed: Any = None
-_installed_first: Adapter | None = None
 
 
-def install(adapter: Adapter | None, *, first: Adapter | None = None) -> None:
-    """Put a test's adapter where `call` finds it; `None` for Bedrock again.
+def install(adapter: Adapter | None, *, openai: Adapter | None = None) -> None:
+    """Put a test's adapter where `call` finds it; `None` for the real ones again.
 
-    `first` stands where OpenAI stands, and is asked only while OpenAI would be.
+    `adapter` stands for Bedrock. OpenAI's models are left out unless `openai`
+    stands for it as well.
     """
-    global _installed, _installed_first
-    _installed = adapter
-    _installed_first = first
+    global _installed
+    if adapter is None:
+        _installed = None
+        return
+    _installed = {Provider.BEDROCK: adapter}
+    if openai is not None:
+        _installed[Provider.OPENAI] = openai
 
 
 def reset_for_test() -> None:
     """No adapter: `call` raises `NotInstalled` until a test installs one."""
-    global _installed, _installed_first
+    global _installed
     _installed = _UNSET
-    _installed_first = None
-    openai.reset_for_test()
+    openai_provider.reset_for_test()
 
 
-def _first_adapter() -> Adapter | None:
-    """OpenAI's adapter while it has a key and credit; None when Bedrock is asked alone."""
-    if not openai.available():
-        return None
-    if _installed is None:
-        return openai.OpenAIAdapter()
-    return _installed_first
-
-
-def _adapter() -> Adapter:
+def _adapter(provider: Provider) -> Adapter | None:
+    """How `provider` is reached, or None when it cannot be asked now."""
     installed = _installed
     if installed is _UNSET:
         raise NotInstalled()
+    if provider is Provider.OPENAI and not openai_provider.available():
+        return None
     if installed is not None:
-        return installed
+        return installed.get(provider)
+    if provider is Provider.OPENAI:
+        return openai_provider.OpenAIAdapter()
     from stoa.services.model_call.bedrock import BedrockAdapter
 
     return BedrockAdapter()
+
+
+@dataclass(slots=True)
+class _Candidate:
+    """One model the call may be asked of, and what asking it takes."""
+
+    model: ModelConfig
+    # What the request is sent to, which is where the provider books the cost.
+    invoked_id: str
+    adapter: Adapter
+    body: dict[str, Any]
+    input_tokens: int = 0
+    # The one it was counted on.
+    connection: Connection | None = None
+
+
+def _route(body: Mapping[str, Any]) -> list[_Candidate]:
+    """The models to ask, in order: the preferred ones that can be reached, then Bedrock's."""
+    settings = config.settings()
+    bedrock_id = settings.bedrock_model_id
+    chosen: list[tuple[ModelConfig, str]] = []
+    for model_id in settings.preferred_model_ids:
+        model = MODELS.get(model_id)
+        if model is None:
+            logger.error("preferred model %s has no ModelConfig and is not asked", model_id)
+        elif model_id != bedrock_id:
+            chosen.append((model, model_id))
+    chosen.append(
+        (
+            MODELS.get(bedrock_id) or ModelConfig(model_id=bedrock_id, provider=Provider.BEDROCK),
+            settings.bedrock_inference_profile_arn.strip() or bedrock_id,
+        )
+    )
+    route: list[_Candidate] = []
+    for model, invoked_id in chosen:
+        adapter = _adapter(model.provider)
+        if adapter is not None:
+            route.append(_Candidate(model, invoked_id, adapter, _body_for(model, body)))
+    return route
+
+
+def _body_for(model: ModelConfig, body: Mapping[str, Any]) -> dict[str, Any]:
+    """`body` as `model` takes it."""
+    fitted = {**body, "max_tokens": body["max_tokens"] + model.reasoning_tokens}
+    if not model.accepts_temperature:
+        fitted.pop("temperature", None)
+    if model.reasoning_effort is not None:
+        fitted["reasoning_effort"] = model.reasoning_effort
+    return fitted
 
 
 # ── The call ──────────────────────────────────────────────────────────────────
@@ -342,97 +398,90 @@ def call(
     """
     if clock() >= deadline:
         return NotSent(DEADLINE_EXCEEDED, retryable=True)
-    settings = config.settings()
-    model_id = settings.bedrock_model_id
-    invoked_id = settings.bedrock_inference_profile_arn.strip() or model_id
-    body = _invoke_body(
-        system=system,
-        system_tail=system_tail,
-        messages=messages,
-        tool=tool,
-        max_tokens=max_tokens,
-        temperature=temperature,
+    route = _route(
+        _invoke_body(
+            system=system,
+            system_tail=system_tail,
+            messages=messages,
+            tool=tool,
+            max_tokens=max_tokens,
+            temperature=temperature,
+        )
     )
-    adapter = _adapter()
-    first_adapter = _first_adapter()
-    first = None if first_adapter is None else first_adapter.connect(deadline - clock())
-    first_id = settings.openai_model_id
-    connection = adapter.connect(deadline - clock())
     if admission is not None:
-        first_tokens = 0
-        if first is not None:
-            try:
-                first_tokens = first.count(first_id, body) + _OPENAI_COUNT_HEADROOM
-            except Exception as error:
-                _record_provider_error("openai_count", error, correlation_id)
-                first = None
-        try:
-            input_tokens = connection.count(model_id, _count_body(body))
-        except Exception as error:
-            _record_provider_error("count", error, correlation_id)
+        route = _counted(route, deadline=deadline, clock=clock, correlation_id=correlation_id)
+        if not route:
             return NotSent(TOKEN_COUNT_UNAVAILABLE, retryable=True)
-        decision = admission(max(input_tokens, first_tokens), max_tokens)
+        decision = admission(
+            max(candidate.input_tokens for candidate in route),
+            max(candidate.body["max_tokens"] for candidate in route),
+        )
         if isinstance(decision, Refuse):
             return NotSent(decision.category, retryable=True, detail=decision.detail)
-        # Counting and admission can take the time up; a generation started now
-        # would only be cut off.
+        route = [
+            candidate
+            for candidate in route
+            if decision.covers(candidate.input_tokens, candidate.body["max_tokens"])
+        ]
+    failed = NotSent(PROVIDER_ERROR, retryable=True, detail="reservation_too_small")
+    for candidate in route:
+        # Counting, admission and a model that did not take the call can use
+        # the time up; a generation started now would only be cut off.
+        remaining = deadline - clock()
+        if remaining <= 0:
+            return NotSent(DEADLINE_EXCEEDED, retryable=True)
+        # A connection's reads are bounded by the time left when it was opened,
+        # so only the first model is sent the request on the one it was counted on.
+        connection = candidate.connection if candidate is route[0] else None
+        connection = connection or candidate.adapter.connect(remaining)
+        try:
+            stream = connection.stream(candidate.invoked_id, candidate.body)
+        except MalformedStream:
+            failed = NotSent(MALFORMED_RESPONSE, retryable=True)
+            continue
+        except Exception as error:
+            _record_provider_error("invoke", error, correlation_id)
+            failed = NotSent(PROVIDER_ERROR, retryable=True)
+            continue
+        # Opening the stream can itself take the time up; do not wait for the
+        # first event to find that out.
         if clock() >= deadline:
             return NotSent(DEADLINE_EXCEEDED, retryable=True)
-    if first is not None:
-        opened = _open_first(first, first_id, body, correlation_id)
-        if opened is not None:
-            return _read(
-                opened.events,
-                request_id=opened.request_id,
-                tool_name=tool.name,
-                inference_profile_id=first_id,
-                cost_class=CostClass.of(admission),
-                deadline=deadline,
-                clock=clock,
-                on_partial=on_partial,
-                correlation_id=correlation_id,
-            )
-        # The refusal took some of the time; Bedrock's reads are bounded by
-        # what is left now.
-        if clock() >= deadline:
-            return NotSent(DEADLINE_EXCEEDED, retryable=True)
-        connection = adapter.connect(deadline - clock())
-    try:
-        stream = connection.stream(invoked_id, body)
-    except MalformedStream:
-        return NotSent(MALFORMED_RESPONSE, retryable=True)
-    except Exception as error:
-        _record_provider_error("invoke", error, correlation_id)
-        return NotSent(PROVIDER_ERROR, retryable=True)
-    # Opening the stream can itself take the time up; do not wait for the
-    # first event to find that out.
-    if clock() >= deadline:
-        return NotSent(DEADLINE_EXCEEDED, retryable=True)
-    return _read(
-        stream.events,
-        request_id=stream.request_id,
-        tool_name=tool.name,
-        inference_profile_id=invoked_id,
-        cost_class=CostClass.of(admission),
-        deadline=deadline,
-        clock=clock,
-        on_partial=on_partial,
-        correlation_id=correlation_id,
-    )
+        return _read(
+            stream.events,
+            request_id=stream.request_id,
+            tool_name=tool.name,
+            inference_profile_id=candidate.invoked_id,
+            cost_class=CostClass.of(admission),
+            deadline=deadline,
+            clock=clock,
+            on_partial=on_partial,
+            correlation_id=correlation_id,
+        )
+    return failed
 
 
-def _open_first(
-    connection: Connection,
-    model_id: str,
-    body: Mapping[str, Any],
+def _counted(
+    route: Sequence[_Candidate],
+    *,
+    deadline: float,
+    clock: Callable[[], float],
     correlation_id: str | None,
-) -> Stream | None:
-    """OpenAI's stream, or None when it did not take the call and Bedrock is to be asked."""
-    try:
-        return connection.stream(model_id, body)
-    except Exception as error:
-        _record_provider_error("openai_invoke", error, correlation_id)
-        return None
+) -> list[_Candidate]:
+    """The models whose provider could count the request, each with its count."""
+    counted: list[_Candidate] = []
+    for candidate in route:
+        candidate.connection = candidate.adapter.connect(deadline - clock())
+        try:
+            tokens = candidate.connection.count(
+                candidate.model.model_id, _count_body(candidate.body)
+            )
+        except Exception as error:
+            _record_provider_error("count", error, correlation_id)
+            continue
+        candidate.input_tokens = tokens + candidate.model.count_headroom
+        counted.append(candidate)
+    return counted
 
 
 def _invoke_body(

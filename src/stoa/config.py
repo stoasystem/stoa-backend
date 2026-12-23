@@ -393,12 +393,12 @@ class Settings(BaseSettings):
     # most answers far below 4096. The weekly report caps itself lower.
     bedrock_max_tokens: int = 4096
 
-    # OpenAI first, Bedrock once its monthly credit is spent. Empty key: Bedrock
-    # only. The key is never in source control. A model whose reasoning cannot
-    # be turned off spends part of `bedrock_max_tokens` on it.
+    # Models asked ahead of `bedrock_model_id`, in order, each while its provider
+    # can be reached; what each one needs is its entry in `model_call.models`.
+    # OpenAI can be reached with a key, until its monthly credit is spent. The
+    # key is never in source control; empty, only Bedrock is asked.
+    preferred_model_ids: list[str] = ["gpt-6.1-terra"]
     openai_api_key: str = ""
-    openai_model_id: str = "gpt-6.1-terra"
-    openai_reasoning_effort: str = "none"
 
     # Voice questions (#469, #477). Which transcriber the endpoint uses (#732):
     # Voxtral Small on Bedrock in Ireland, or Amazon Transcribe streaming in
