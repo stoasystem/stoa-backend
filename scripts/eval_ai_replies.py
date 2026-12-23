@@ -31,6 +31,11 @@ Bedrock, so a question it does not answer is an error and not Claude's reply.
 Each reply's time and reasoning tokens are kept, for setting `reasoning_tokens`
 in its ModelConfig.
 
+`--model claude-opus-5-6` is asked through the `claude` command, on the sign-in
+it has on this machine and with none of its tools or settings: no AWS session.
+It gets production's prompt and answer schema, but the CLI adds a few hundred
+tokens of its own and does not apply our output limit.
+
 Calls go through ask_answer.answer - production's prompt builder and model
 call, without the chat lane's star map, memory context and streaming - with a
 Bedrock client from an SSO session. Nothing is written to any table. Two
@@ -53,8 +58,11 @@ from dataclasses import dataclass, field, replace
 from datetime import datetime, timezone
 import json
 from pathlib import Path
+import os
 import re
+import shutil
 from statistics import median
+import subprocess
 import sys
 import tempfile
 import threading
@@ -91,7 +99,17 @@ PRICE_INPUT_PER_MTOK = 3.0
 PRICE_OUTPUT_PER_MTOK = 15.0
 BEDROCK_PRICE = (PRICE_INPUT_PER_MTOK, PRICE_OUTPUT_PER_MTOK)
 # OpenAI's list prices, read 2026-12-23; cached input is cheaper than this.
-OPENAI_PRICES = {"gpt-6.2-sol": (2.0, 10.0), "gpt-6.1-terra": (1.0, 5.0)}
+OPENAI_PRICES = {
+    "gpt-6.3-astra": (8.0, 40.0),
+    "gpt-6.2-sol": (2.0, 10.0),
+    "gpt-6.1-terra": (1.0, 5.0),
+}
+# Asked through the `claude` command. At list price; a subscription is not billed it.
+CLAUDE_CLI_PRICES = {"claude-opus-5-6": (4.0, 20.0)}
+PRICES = {**OPENAI_PRICES, **CLAUDE_CLI_PRICES}
+# As much reasoning as the OpenAI models are configured with.
+CLAUDE_CLI_EFFORT = "low"
+CLAUDE_CLI_TIMEOUT_SECONDS = 85
 DEFAULT_WORKERS = 4
 ESTIMATE_INPUT_TOKENS = 800
 ESTIMATE_OUTPUT_TOKENS = 1500
@@ -750,6 +768,103 @@ def openai_asker(
     return ask
 
 
+def _claude_cli(arguments: Sequence[str], *, stdin: str = "") -> str:
+    """What the `claude` command prints, on the user's own sign-in.
+
+    Run in an empty directory and without this process's environment, which
+    inside Claude Code would carry that session's settings and credentials.
+    """
+    command = shutil.which("claude")
+    if command is None:
+        raise EvalError("the claude command is not installed")
+    kept = ("HOME", "USER", "PATH", "TMPDIR", "LANG", "CLAUDE_CONFIG_DIR")
+    with tempfile.TemporaryDirectory() as empty:
+        done = subprocess.run(  # noqa: S603 - a fixed command, no shell
+            [command, *arguments],
+            input=stdin,
+            capture_output=True,
+            text=True,
+            timeout=CLAUDE_CLI_TIMEOUT_SECONDS,
+            cwd=empty,
+            env={name: os.environ[name] for name in kept if name in os.environ},
+            check=False,
+        )
+    return done.stdout
+
+
+def _claude_cli_reply(model_id: str, body: Mapping[str, Any]) -> Any:
+    """The reply to a model-call body, asked through the `claude` command."""
+    from stoa.services.model_call.adapter import ProviderError
+    from stoa.services.model_call.fake import Reply, system_text
+
+    (tool,) = body["tools"]
+    (message,) = body["messages"]
+    content = message["content"]
+    question = (
+        content if isinstance(content, str) else "".join(block["text"] for block in content)
+    )
+    try:
+        printed = _claude_cli(
+            [
+                "-p",
+                "--model", model_id,
+                "--effort", CLAUDE_CLI_EFFORT,
+                "--safe-mode",
+                "--tools", "",
+                "--no-session-persistence",
+                "--output-format", "json",
+                "--system-prompt", f"{system_text(body)}\n\n{tool['description']}",
+                "--json-schema", json.dumps(tool["input_schema"]),
+            ],
+            stdin=question,
+        )
+        result = json.loads(printed)
+    except subprocess.TimeoutExpired:
+        raise ProviderError("claude_cli_timeout") from None
+    except ValueError:
+        raise ProviderError("claude_cli_unreadable") from None
+    answer = result.get("structured_output")
+    if result.get("is_error") or not isinstance(answer, dict):
+        raise ProviderError(f"claude_cli: {str(result.get('result'))[:150]}")
+    if set(result.get("modelUsage") or {}) != {model_id}:
+        raise ProviderError("claude_cli_answered_with_another_model")
+    usage = result["usage"]
+    return Reply(
+        input=answer,
+        usage={
+            "input_tokens": sum(
+                usage.get(name) or 0
+                for name in (
+                    "input_tokens", "cache_creation_input_tokens", "cache_read_input_tokens"
+                )
+            ),
+            "output_tokens": usage["output_tokens"],
+            "reasoning_tokens": (usage.get("output_tokens_details") or {}).get("thinking_tokens"),
+        },
+    )
+
+
+def claude_cli_asker(
+    model_id: str, meter: Meter
+) -> Callable[[dict[str, Any]], tuple[Mapping[str, Any], int, int]]:
+    """Ask through `ask_answer.answer` with the `claude` command standing for Bedrock."""
+    from stoa.services.model_call.fake import FakeAdapter
+
+    try:
+        signed_in = json.loads(_claude_cli(["auth", "status"])).get("loggedIn")
+    except (ValueError, subprocess.TimeoutExpired):
+        signed_in = False
+    if not signed_in:
+        raise EvalError("the claude command is not signed in")
+    adapter = FakeAdapter(respond=lambda body: _claude_cli_reply(model_id, body))
+    metered = MeteredAdapter(adapter, meter)
+
+    def ask(item: dict[str, Any]) -> tuple[Mapping[str, Any], int, int]:
+        return ask_reply(item, metered, correlation_id=f"eval-{uuid.uuid4().hex[:12]}")
+
+    return ask
+
+
 def ask_reply(
     item: dict[str, Any],
     model: Any,
@@ -794,7 +909,7 @@ def parse_args(argv: Sequence[str] | None = None) -> argparse.Namespace:
     parser.add_argument("--subset", choices=SUBSETS, default="all", help="Which questions.")
     parser.add_argument(
         "--model",
-        choices=sorted(OPENAI_PRICES),
+        choices=sorted(PRICES),
         default=None,
         help="Ask this model instead of the one on Bedrock.",
     )
@@ -860,7 +975,7 @@ def main(
             standard_from_report(args.compare_with) if args.compare_with else None
         )
         calls = len(items) * len(styles)
-        price = OPENAI_PRICES.get(args.model, BEDROCK_PRICE)
+        price = PRICES.get(args.model, BEDROCK_PRICE)
         plan = {
             "model": args.model or "bedrock",
             "label": args.label,
@@ -884,6 +999,8 @@ def main(
         meter = Meter()
         if asker is not None:
             ask = asker
+        elif args.model in CLAUDE_CLI_PRICES:
+            ask = claude_cli_asker(args.model, meter)
         elif args.model:
             ask = openai_asker(args.model, meter)
         else:

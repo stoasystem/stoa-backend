@@ -67,6 +67,15 @@ MODELS: dict[str, ModelConfig] = {
             reasoning_tokens=4000,
             count_headroom=256,
         ),
+        # Not asked unless PREFERRED_MODEL_IDS names it; its room is sol's guess.
+        ModelConfig(
+            model_id="gpt-6.3-astra",
+            provider=Provider.OPENAI,
+            accepts_temperature=False,
+            reasoning_effort="low",
+            reasoning_tokens=4000,
+            count_headroom=256,
+        ),
     )
 }
 

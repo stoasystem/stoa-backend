@@ -862,3 +862,84 @@ def test_every_priced_model_is_configured() -> None:
     assert set(evaluation.OPENAI_PRICES) == {
         model.model_id for model in MODELS.values() if model.provider is Provider.OPENAI
     }
+
+
+# --- Claude through its own command ---
+
+
+def _cli(monkeypatch, result: dict[str, Any], *, signed_in: bool = True) -> list[Any]:
+    asked: list[Any] = []
+
+    def printed(arguments: Any, *, stdin: str = "") -> str:
+        if arguments[0] == "auth":
+            return json.dumps({"loggedIn": signed_in})
+        asked.append((list(arguments), stdin))
+        return json.dumps(result)
+
+    monkeypatch.setattr(evaluation, "_claude_cli", printed)
+    return asked
+
+
+def _cli_result(**changes: Any) -> dict[str, Any]:
+    return {
+        "is_error": False,
+        "structured_output": FakeModel().content({"system": "DEFAULT LANGUAGE: German"}),
+        "modelUsage": {"claude-opus-5-6": {}},
+        "usage": {
+            "input_tokens": 2,
+            "cache_creation_input_tokens": 700,
+            "cache_read_input_tokens": 98,
+            "output_tokens": 300,
+            "output_tokens_details": {"thinking_tokens": 40},
+        },
+        **changes,
+    }
+
+
+def _cli_run(tmp_path) -> dict[str, Any]:
+    arguments = ["--model", "claude-opus-5-6", "--confirm-cost", "--label", "opus"]
+    assert evaluation.main([*arguments, "--output-dir", str(tmp_path)]) == 0
+    return json.loads((tmp_path / "ai-reply-eval-opus.json").read_text())
+
+
+def test_claude_is_asked_through_its_command_with_productions_prompt(
+    monkeypatch, tmp_path
+) -> None:
+    asked = _cli(monkeypatch, _cli_result())
+
+    summary = _cli_run(tmp_path)["summary"]
+
+    assert summary["errors"] == 0
+    assert summary["tokens"] == {"input": 40 * 800, "output": 40 * 300}
+    assert summary["reasoning_tokens_per_reply"] == {"median": 40, "max": 40}
+    assert len(asked) == 40
+    arguments, question = next(call for call in asked if "1/3 und 1/4" in call[1])
+    assert "step" in arguments[arguments.index("--system-prompt") + 1]
+    assert "steps" in arguments[arguments.index("--json-schema") + 1]
+    assert arguments[arguments.index("--tools") + 1] == ""
+
+
+@pytest.mark.parametrize(
+    ("changes", "why"),
+    [
+        ({"is_error": True, "result": "usage limit reached"}, "usage limit reached"),
+        ({"modelUsage": {"claude-sonnet-5-6": {}}}, "another_model"),
+    ],
+)
+def test_a_reply_the_command_does_not_give_is_an_error(
+    monkeypatch, tmp_path, changes, why
+) -> None:
+    _cli(monkeypatch, _cli_result(**changes))
+
+    report = _cli_run(tmp_path)
+
+    assert report["summary"]["errors"] == 40
+    assert all(why in reply["error"] for reply in report["replies"])
+
+
+def test_the_command_must_be_signed_in(monkeypatch, capsys) -> None:
+    asked = _cli(monkeypatch, _cli_result(), signed_in=False)
+
+    assert evaluation.main(["--model", "claude-opus-5-6", "--confirm-cost"]) == 1
+    assert asked == []
+    assert "not signed in" in capsys.readouterr().err
