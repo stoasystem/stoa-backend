@@ -15,10 +15,13 @@ be left out:
 - **the unit the prompt asks for** (`Wie viele Zentimeter`, `in cm`), however it is
   written: `13 cm`, `13 Zentimeter`, `13 centimètres`. Never another unit, also not
   one that would make the value right (`0.13 m`), nor the plain unit for its
-  square. A prompt that asks for a temperature and names no unit takes `°C`, one
-  that asks for a length and shows no unit anywhere takes `LE`, `units`. In a list
+  square. A prompt that asks for a temperature and names no unit takes `°C`, one that
+  asks for a length and shows no unit anywhere takes `LE`, `units`, for an area `FE`,
+  `square units`, for a volume `VE`. In a list
   every value may have the unit (`40 Grad; 130 Grad`), and a currency may stand
-  before the number (`CHF 1200`);
+  before the number (`CHF 1200`, `CHF 2; CHF 3`);
+- **each noun where a prompt counts several things** (`4 Säcke; 3 Bälle`), each at its own
+  place;
 - **the name of the one quantity asked for** (`AB = 5`, `BA = 5`, `∠E = 70°`).
   Another name of the figure stays wrong, and so does a value in degrees that is no angle
   (`AB = 6°`; `asked_name.may_be_degrees` decides that for every answer);
@@ -105,9 +108,9 @@ _NAMES: dict[str, tuple[str, ...]] = {
            "decilitri"),
     "l": ("liter", "liters", "litern", "litre", "litres", "litro", "litri"),
     "hl": ("hektoliter", "hectolitre", "hectolitres", "ettolitro", "ettolitri"),
-    "s": ("sekunde", "sekunden", "second", "seconds", "seconde", "secondes", "secondo",
+    "s": ("secs", "sekunde", "sekunden", "second", "seconds", "seconde", "secondes", "secondo",
           "secondi"),
-    "min": ("minute", "minuten", "minutes", "minuto", "minuti"),
+    "min": ("mins", "minute", "minuten", "minutes", "minuto", "minuti"),
     "h": ("stunde", "stunden", "hour", "hours", "hr", "hrs", "hrs.", "heure", "heures", "ora", "ore"),
     "km/h": ("kilometer pro stunde", "km pro stunde", "stundenkilometer",
              "kilometres per hour", "kilometers per hour", "km per hour",
@@ -124,6 +127,9 @@ _NAMES: dict[str, tuple[str, ...]] = {
             "kilowatt-hours", "kilowattheure", "kilowattheures", "kilowatt-heure",
             "kilowatt-heures", "chilowattora", "kilowattora"),
     "v": ("volt", "volts"),
+    "mv": ("millivolt", "millivolts"),
+    "rad/s": ("radiant pro sekunde", "radians per second", "radians par seconde",
+              "radian par seconde", "radianti al secondo"),
     "a": ("ampere", "amperes", "amp", "amps"),
     "ω": ("ohm", "ohms"),
     "pa": ("pascal", "pascals"),
@@ -193,6 +199,23 @@ _LENGTH_UNIT_WRITINGS = (
     _LENGTH_UNIT, "einheit", "einheiten", "unit", "units", "unite", "unites", "unita",
 )
 
+#: `Flächeneinheiten` and `Volumeneinheiten`, likewise. Only an answer names them.
+_AREA_UNIT, _VOLUME_UNIT = "fe", "ve"
+_NAMELESS_WRITINGS = {
+    _AREA_UNIT: (
+        _AREA_UNIT, "flacheneinheit", "flacheneinheiten", "square unit", "square units", "sq units",
+        "sq. units", "unit2", "units2", "unit^2", "units^2", "units squared", "unit of area",
+        "units of area", "unite d'aire", "unites d'aire", "unite carree", "unites carrees",
+        "unita quadrata", "unita quadrate", "unita di area", "unita di superficie", "le2", "le^2",
+    ),
+    _VOLUME_UNIT: (
+        _VOLUME_UNIT, "volumeneinheit", "volumeneinheiten", "raumeinheit", "raumeinheiten",
+        "cubic unit", "cubic units", "unit3", "units3", "unit^3", "units^3", "unit of volume",
+        "units of volume", "unite de volume", "unites de volume", "unite cube", "unites cubes",
+        "unita cubica", "unita cubiche", "unita di volume", "le3", "le^3",
+    ),
+}
+
 _UNIT_BY_NAME = {**_unit_names(), **dict.fromkeys(_LENGTH_UNIT_NAMES, _LENGTH_UNIT)}
 _UNIT_BY_SYMBOL = {symbol: unit for unit, symbols in _SYMBOLS.items() for symbol in symbols}
 # How a normalized answer may write each unit.
@@ -200,6 +223,7 @@ _UNIT_BY_WRITING = {
     **_UNIT_BY_NAME,
     **{symbol.lower(): unit for symbol, unit in _UNIT_BY_SYMBOL.items()},
     **dict.fromkeys(_LENGTH_UNIT_WRITINGS, _LENGTH_UNIT),
+    **{name: unit for unit, names in _NAMELESS_WRITINGS.items() for name in names},
     # `m·s⁻²`, `m s^-2`, `ms^-2`, `m/s/s`.
     **{
         writing: f"{length}/s{power}"
@@ -296,6 +320,8 @@ class _Counted:
     unit: str | None = None
     #: The explanation in brackets after the noun.
     gloss: str | None = None
+    #: What the counted `Stücke` are cut from (`aus der Stoffbahn`): `50 Stück Stoff`.
+    material: frozenset[str] = frozenset()
 
 
 _COUNTING = {
@@ -440,7 +466,7 @@ def _counted(language: str, text: str, *, dative: bool = False) -> _Counted | No
 
 _FORMULA = re.compile(r"\$([^$]*)\$")
 _SEGMENT = re.compile(r"\\overline\s*\{\s*([A-Z]{2})\s*\}|\|?\s*([A-Z]{2})\s*\|?")
-_ANGLE = re.compile(r"(?:\\angle|∠)\s*([A-Z]{3}|[A-Z]|\d)")
+_ANGLE = re.compile(r"(?:\\angle|∠)\s*([A-Z]{3}|[A-Z]'?|\d)")
 _GREEK = {
     "\\alpha": "α", "\\beta": "β", "\\gamma": "γ", "\\delta": "δ", "\\epsilon": "ε",
     "\\varepsilon": "ε", "\\varphi": "φ", "\\phi": "φ", "\\theta": "θ",
@@ -562,9 +588,22 @@ _ASKS_LENGTH = re.compile(
     r"(?:wie gross (?:ist|sind)|berechne|bestimme|ermittle)(?: dann)? (?:der|die|den) (?:\w+ )?"
     # Not every compound: a Stichprobenumfang or Quartilsabstand is no length.
     r"(?:(?:seiten|kanten|bogen)?längen?|umfang|\w*radius|durchmesser|(?:brennpunkt)?abstand)\b"
+    r"|(?:wie gross ist|berechne|bestimme|ermittle)(?: \w+ \$[^$]+\$)? (?:der|den|sein(?:en)?|ihr(?:en)?)"
+    r" (?:umfang|radius|durchmesser|abstand)\b"
+    r"|wie gross ist(?: \w+ \$[^$]+\$)? die summe (?:der abstände|(?:der|ihrer|seiner) längen)\b"
+    r"|welchen abstand ha(?:t|ben)\b|wie lang (?:war|wird|werden) (?:er|sie|es|der|die|das)\b"
+    r"|um wie ?viel ist \w+ \w+ (?:kürzer|länger) als\b"
+    # `Berechne $OP$.`: a segment by its ends, and nothing else.
+    r"|(?:berechne|bestimme|ermittle|wie lang ist)(?: dann)? \$(?-i:[A-Z]'?[A-Z]'?)\$\s*[.?]"
     r"|wie lang (?:ist|sind)(?: dann)? (?:\$|(?:er|sie|es)\?|(?:der|die|das|eine?) (?:\w+ )?"
-    r"\w*(?:seite|kathete|hypotenuse|sehne|achse|diagonale|strecke|kante|schenkel|höhe)\b)"
+    r"\w*(?:seite|kathete|hypotenuse|sehne|achse|diagonale|strecke|kante|schenkel|höhe|halbierende|bogen)\b)"
+    r"|welchen betrag hat (?:ein|der) vektor|wie gross ist der betrag (?:des|von) vektor"
     r")",
+    re.IGNORECASE,
+)
+_ASKS_SPACE = re.compile(
+    r"\b(?:wie gross (?:ist|sind)|berechne|bestimme|ermittle|welchen?)(?: dann)?(?: (?:der|die|das|den|ihr\w*|sein\w*))?"
+    r" (?:\w+ )?\w*(?:(?P<area>fläche|flächeninhalt|flächeninhalte)|(?P<volume>volumen|rauminhalt))\b",
     re.IGNORECASE,
 )
 # Any unit in the prompt: then the length has that unit, not a nameless one.
@@ -589,6 +628,8 @@ class _Asked:
     counted: _Counted | None
     units: frozenset[str]
     names: frozenset[str]
+    #: What is counted by each of several questions, in their order; empty for one.
+    several: tuple[_Counted, ...]
     #: Whether the question itself counts things, not units.
     counts: bool
     #: The values the prompt itself shows as a power of ten.
@@ -631,11 +672,13 @@ def _read(prompt: str) -> _Asked:
         text = text[: remark.start()] + text[remark.end() :]
     counted: _Counted | None = None
     where = -1
+    several: list[tuple[int, _Counted | None]] = []
     for language, counting in _COUNTING.items():
         for match in counting.finditer(text):
             found = _counted(
                 language, text[match.end() :], dative=match.group(0).lower().rstrip().endswith("en")
             )
+            several.append((match.start(), found))
             if match.start() > where:
                 counted, where = found, match.start()
     if counted is not None and counted.unit is None and re.match(
@@ -643,6 +686,9 @@ def _read(prompt: str) -> _Asked:
     ):
         # `Wie viel Arbeit` measures the noun, it does not count it.
         counted = None
+    if counted is not None and counted.noun in {"stück", "stücke"}:
+        nouns = re.findall(r"\baus (?:[a-zäöü]+ )?([A-ZÄÖÜ][a-zäöü]{3,})", text[where:])
+        counted = replace(counted, material=frozenset(noun.lower() for noun in nouns))
 
     sentences = [sentence for sentence in _SENTENCE_END.split(text) if sentence]
     questions = [index for index, sentence in enumerate(sentences) if "?" in sentence]
@@ -680,8 +726,16 @@ def _read(prompt: str) -> _Asked:
                 units.add("°c")
             elif _ASKS_PERCENTAGE.search(question) and not _AS_DECIMAL.search(text):
                 units.add("%")
-            elif _ASKS_LENGTH.search(question) and not _SHOWS_UNIT.search(text):
+            elif _ASKS_LENGTH.search(question) and "gib nur $" not in text and not _SHOWS_UNIT.search(text):
                 units.add(_LENGTH_UNIT)
+            elif (space := _ASKS_SPACE.search(question)) and "gib nur $" not in text and not _SHOWS_UNIT.search(text):
+                units.add(_AREA_UNIT if space.group("area") else _VOLUME_UNIT)
+
+    if counted is not None and units and not any("?" in part for part in _SENTENCE_END.split(text[where:])[:1]) and (
+        questions and text.find(asking[0]) > where
+    ):
+        # `Der Bauplan gibt an, wie viele Würfel ... Wie gross ist die Oberfläche in cm²?`
+        counted = None
 
     powers = {
         value
@@ -690,6 +744,9 @@ def _read(prompt: str) -> _Asked:
     }
     return _Asked(
         counted=counted,
+        several=tuple(found for _at, found in sorted(several, key=lambda item: item[0]) if found)
+        if len(several) > 1 and all(found is not None for _at, found in several)
+        else (),
         counts=counted is not None and counted.unit is None and _is_the_question(text[where:]),
         units=frozenset(units),
         names=_asked_names(asking[0]) if asking else frozenset(),
@@ -726,9 +783,20 @@ def _singulars(plural: str) -> set[str]:
     return forms
 
 
+def is_one_of(word: str, plural: str) -> bool:
+    """Whether a word names one of what another names, or is that word."""
+    return word in _singulars(plural)
+
+
+def _without_french_accents(word: str) -> str:
+    """`élèves` as many type it; an umlaut is a letter of its own."""
+    return word.translate(str.maketrans("éèêëàâçîïôûù", "eeeeaaciiouu"))
+
+
 def _same_words(given: list[str], wanted: Iterable[str], *, singular: bool) -> bool:
     return all(
-        word == other or (singular and word in _singulars(other))
+        word in (other, _without_french_accents(other))
+        or (singular and word in _singulars(other))
         for word, other in zip(given, wanted, strict=False)
     )
 
@@ -736,6 +804,11 @@ def _same_words(given: list[str], wanted: Iterable[str], *, singular: bool) -> b
 def _unit_of(words: list[str], size: int) -> str:
     written = " ".join(words[:size])
     return _UNIT_BY_WRITING.get(_plain(written), written)
+
+
+def unit_written(word: str) -> str | None:
+    """The unit a normalized answer writes in one word, symbol or name."""
+    return _UNIT_BY_WRITING.get(_plain(word))
 
 
 def _names_counted(rest: list[str], counted: _Counted, *, singular: bool) -> bool:
@@ -754,6 +827,13 @@ def _names_counted(rest: list[str], counted: _Counted, *, singular: bool) -> boo
         describing = counted.before[left_out:]
         size = len(describing) + 1
         nouns = {counted.noun, counted.noun.removesuffix("n") if counted.dative else counted.noun}
+        if counted.noun == "stücke":  # `50 Stück`: no plural after a number
+            nouns.add("stück")
+        if counted.dative:  # `aus wie vielen kleinen Würfeln`: `3 kleine Würfel`
+            describing = tuple(
+                word.removesuffix("n") if word.endswith("en") and given == word[:-1] else word
+                for word, given in zip(describing, rest, strict=False)
+            )
         if (
             len(rest) >= size
             and any(
@@ -771,7 +851,16 @@ def _names_counted(rest: list[str], counted: _Counted, *, singular: bool) -> boo
     )
 
 
+# `42 cm Schnur` to `Wie viele Zentimeter der Schnur`: German needs no article there.
+_GENITIVE = frozenset({"der", "des"})
+
+
 def _follows(rest: list[str], counted: _Counted, *, singular: bool) -> bool:
+    if len(rest) == 1:
+        if any(noun.startswith(rest[0]) and len(rest[0]) > 3 for noun in counted.material):
+            return True
+        if counted.unit and counted.after[:1] and counted.after[0] in _GENITIVE:
+            return rest == list(counted.after[1:2]) or rest[0] == counted.after[0]
     return counted.needs <= len(rest) <= len(counted.after) and _same_words(
         rest, counted.after, singular=singular
     )
@@ -793,10 +882,37 @@ def _without_each_unit(answer: str, units: frozenset[str]) -> str | None:
     if len(parts) < 3:
         return None
     for index in range(0, len(parts), 2):
+        amount = _CURRENCY_FIRST.fullmatch(parts[index]) if "chf" in units else None
+        if amount is not None:
+            parts[index] = amount.group(1)
+            continue
         words = _SIGN_UNIT.sub(" ", parts[index]).split()
         if len(words) < 2 or _unit_of(words[1:], len(words) - 1) not in units:
             return None
         parts[index] = words[0]
+    return "".join(parts)
+
+
+# `3 Bälle übrig`, `3 balls left over`.
+_LEFT_OVER = re.compile(
+    r" (?:bleiben |bleibt )?(?:übrig|left over|left|restante?s?|qui restent|rimanenti|rimast[aei]"
+    r"|che avanzano)$"
+)
+
+
+def _without_each_noun(answer: str, several: tuple[_Counted, ...]) -> str | None:
+    """A list without the noun after its values, each the one asked for at its place
+    (`4 säcke;3 bälle`)."""
+    parts = _LIST_SEPARATOR.split(answer)
+    if len(several) < 2 or len(parts) != 2 * len(several) - 1:
+        return None
+    for index, counted in enumerate(several):
+        words = _LEFT_OVER.sub("", parts[2 * index]).split()
+        if not words or len(words) > 1 and not _names_counted(
+            words[1:], counted, singular=_SINGULAR_NUMBER.fullmatch(words[0]) is not None
+        ):
+            return None
+        parts[2 * index] = words[0]
     return "".join(parts)
 
 
@@ -809,6 +925,8 @@ def _without_what_is_asked(answer: str, asked: _Asked) -> Iterator[str]:
     if amount is not None:
         yield amount.group(1)
     if (values := _without_each_unit(answer, units)) is not None:
+        yield values
+    if (values := _without_each_noun(answer, asked.several)) is not None:
         yield values
     words = _SIGN_UNIT.sub(" ", answer).split()
     for size in range(max(1, len(words) - _MOST_WORDS_NAMED), len(words)):
@@ -856,11 +974,12 @@ _FIGURE_UNIT = re.compile(r"\d\s*(?:[mcdk]?m)[23²³]?(?![^\W\d_])")
 
 def _without_nameless_length(asked: _Asked, figure: object) -> _Asked:
     """What is asked, without `LE` where the exercise's figure has a unit or cannot be read."""
-    if _LENGTH_UNIT not in asked.units or not figure:
+    nameless = {_LENGTH_UNIT, _AREA_UNIT, _VOLUME_UNIT}
+    if nameless.isdisjoint(asked.units) or not figure:
         return asked
     if isinstance(figure, str) and "<svg" in figure and not _FIGURE_UNIT.search(figure):
         return asked
-    return replace(asked, units=asked.units - {_LENGTH_UNIT})
+    return replace(asked, units=asked.units - nameless)
 
 
 def _with_symbol(answer: str) -> str | None:
@@ -871,6 +990,23 @@ def _with_symbol(answer: str) -> str | None:
         return None
     unit = _UNIT_BY_WRITING.get(_plain(" ".join(words[1:])))
     return None if unit is None else f"{words[0]}{'' if unit in {'%', '°', '°c'} else ' '}{unit}"
+
+
+# The units a pupil meets with `m` for a thousandth and `M` for a million. A capital in
+# `15 CM` or `3 ML` says nothing else, so those stay.
+_WITH_PREFIX = r"([mM])(?i:Hz|eV|Wh|Pa|Ohm|[AVWJNCTFΩ])(?![^\W_])"
+_PREFIX_IN_TEXT = re.compile(rf"(?<![^\W_]){_WITH_PREFIX}")
+_PREFIX_IN_ANSWER = re.compile(rf"\d\s*{_WITH_PREFIX}")
+
+
+def another_prefix(submitted: str, texts: Iterable[str]) -> bool:
+    """Whether an answer, as typed, has a unit in millions where the exercise has it in
+    thousandths (`3 MA` for 3 mA), or the other way round."""
+    given = set(_PREFIX_IN_ANSWER.findall(submitted))
+    if not given:
+        return False
+    shown = {prefix for text in texts for prefix in _PREFIX_IN_TEXT.findall(text)}
+    return not given <= shown and ("M" in given or bool(shown))
 
 
 def takes_degrees(prompt: str) -> bool:
@@ -890,6 +1026,15 @@ def asked_units(prompt: str) -> frozenset[str]:
     if asked.counted is not None and asked.counted.unit is not None:
         return frozenset({asked.counted.unit})
     return asked.units
+
+
+def counted_noun(prompt: str, noun: str) -> tuple[str, ...] | None:
+    """The describing words of the noun a prompt counts, if it is this one (`small` for
+    `How many small cubes`)."""
+    asked = _read(prompt)
+    if not asked.counts or asked.counted is None or asked.counted.noun != noun:
+        return None
+    return asked.counted.before
 
 
 def counts_things(prompt: str) -> bool:

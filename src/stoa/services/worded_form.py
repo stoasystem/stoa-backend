@@ -13,13 +13,15 @@ answer, and each needs a prompt that asks for it:
 - **about**: where the asked value itself is an approximate or a rounded one (`Wie viele
   Fische leben ungefähr im Teich?`), `etwa 4000` is `4000`. An approximate given value does not
   count, nor does a prompt that wants only the number;
-- **exactly, at least, at most** before a counted number: `genau einen` always, `mindestens
-  einer` only where the prompt asks for the least number, `höchstens` for the most;
+- **exactly, at least, at most**: `genau einen` before a counted number always, `mindestens
+  einer` only where the prompt asks for the least number (`mindestens`, `ab wie vielen`),
+  `höchstens` for the most;
 - **a list joined by a word**: `8, 12 and 6` is `8, 12 und 6` and `x=5 or x=6` is
   `x=5 oder x=6`, so they count where the author lists the German one. Whether a word may
   join the values at all stays the author's call;
 - **a sign in words**: `minus 9`, `moins 9` are `-9`, `75 Prozent` is `75%`;
-- **the prompt's own preposition**: to `Um wie viele Kinder`, `um 6 Kinder`, `6 Kinder mehr`;
+- **the prompt's own preposition**: to `Um wie viele Kinder`, `um 6 Kinder`, `6 Kinder mehr`,
+  to `Ab wie vielen Besuchen`, `ab 11`;
 - **a calculation that is true**: `2·6=12` is `12`. The result is stated and right; a false
   one stays wrong;
 - **how it is typed**: quotation marks around the whole answer, `$\\frac{3}{4}$`, `21 Uhr 45`,
@@ -195,7 +197,7 @@ _ABOUT = re.compile(
 )
 # `ungefähr` of the asked value, not of a given one (`etwa 3 m lang`, `etwa eine Stunde`).
 _ASKS_ABOUT = re.compile(
-    r"\b(?:ungefähr|etwa|circa|zirka|ca\.|rund)(?=[\s.,?!)])(?!\s+(?:\$|\d|eine?[mnrs]?\b))",
+    r"\b(?:ungefähr|etwa|circa|zirka|ca\.|rund|schätzungsweise)(?=[\s.,?!)])(?!\s+(?:\$|\d|eine?[mnrs]?\b))",
     re.IGNORECASE,
 )
 _ASKS = re.compile(r"\b(?:wie|welche[rsnm]?)\b", re.IGNORECASE)
@@ -235,19 +237,41 @@ def _asks_qualified(prompt: str, qualifier: str) -> bool:
     )
 
 
+# `mindestens einmal zu treffen`, `mindestens zwei Sechsen`: part of the event, not of the question.
+_OF_AN_EVENT = re.compile(
+    rf"\b(?:mindestens|höchstens) (?:\w*mal|{'|'.join(_NUMBERS)})\b|wahrscheinlich", re.IGNORECASE
+)
+_ASKS_FROM = re.compile(r"\bab (?:wie ?viel|welche)", re.IGNORECASE)
+_FROM = re.compile(r"(?:ab|from|starting from|à partir de|dès|a partire da|da)(?: (?=\d|[^\W\d_]=)|(?=-\d))")
+
+
 def _qualified(answer: str, prompts: list[str]) -> Iterator[str]:
     about = _ABOUT.match(answer)
     if about is not None and any(_asks_about(prompt) for prompt in prompts):
         yield answer[about.end() :]
-    if not any(asked_form.counts_things(prompt) for prompt in prompts):
-        return
+    # Every exercise is stored in German.
+    german = prompts[0]
+    start = _ASKS_FROM.search(german) is not None
+    if start and (since := _FROM.match(answer)) is not None:
+        yield answer[since.end() :]
+    counts = any(asked_form.counts_things(prompt) for prompt in prompts)
     said = answer
     for qualifier, asked in ((_EXACTLY, None), (_LEAST, "mindestens"), (_MOST, "höchstens")):
         match = qualifier.match(answer)
-        if match is not None and (
-            asked is None or any(_asks_qualified(prompt, asked) for prompt in prompts)
-        ):
+        if match is None:
+            continue
+        if asked is None:
+            fits = counts
+        elif counts:
+            fits = _asks_qualified(german, asked) or start and qualifier is _LEAST
+        else:
+            fits = _asks_qualified(german, asked) and _OF_AN_EVENT.search(german) is None
+        if fits:
             said = answer[match.end() :]
+    if not counts:
+        if said != answer:
+            yield said
+        return
     said = _SINGLE.sub(
         lambda match: "one" if match.group(1) == "a" else match.group(1), said, count=1
     )
@@ -395,7 +419,7 @@ def _with_preposition(answer: str, prompts: list[str]) -> Iterator[str]:
         yield _MORE.sub("", said)
 
 
-_CALCULATION = re.compile(r"([\d.+\-·:/() x]{3,60})=(-?\d+(?:\.\d+)?(?:/\d+)?)([^=]*)")
+_CALCULATION = re.compile(r"((?:[\d.+\-·:/() x^√%]|(?<=[%\d]) (?:von|of|de|di)(?= )){3,60})=(-?\d+(?:\.\d+)?(?:/\d+)?)([^=]*)")
 _OPERATIONS = {
     ast.Add: lambda a, b: a + b,
     ast.Sub: lambda a, b: a - b,
@@ -404,21 +428,53 @@ _OPERATIONS = {
 }
 
 
-def _value(text: str) -> Fraction | None:
+#: The highest power a pupil writes in a calculation that is worked out here.
+_HIGHEST_POWER = 12
+
+
+def _root(value: Fraction) -> Fraction:
+    """The exact square root; a `ValueError` where there is none."""
+    parts = [math.isqrt(part) for part in (abs(value.numerator), value.denominator)]
+    if value < 0 or Fraction(parts[0] ** 2, parts[1] ** 2) != value:
+        raise ValueError(value)
+    return Fraction(*parts)
+
+
+def part_of(text: str) -> str:
+    """A calculation with a times sign for the `von` after a percentage or a fraction."""
+    return re.sub(r"(%|(?<![\d./])\d+/\d+) (?:von|of|de|di) (?=\d)", r"\1·", text)
+
+
+def value_of(text: str) -> Fraction | None:
     """What a calculation of plain numbers comes to; none where it is no calculation."""
 
     def of(node: ast.expr) -> Fraction:
+        if isinstance(node, ast.BinOp) and isinstance(node.op, ast.Pow):
+            power = of(node.right)
+            if power.denominator != 1 or not 0 <= power <= _HIGHEST_POWER:
+                raise ValueError(text)
+            return of(node.left) ** int(power)
+        if isinstance(node, ast.Call) and isinstance(node.func, ast.Name) and len(node.args) == 1:
+            return _root(of(node.args[0]))
         if isinstance(node, ast.BinOp) and type(node.op) in _OPERATIONS:
             return _OPERATIONS[type(node.op)](of(node.left), of(node.right))
         if isinstance(node, ast.UnaryOp) and isinstance(node.op, ast.USub):
             return -of(node.operand)
+        if isinstance(node, ast.UnaryOp) and isinstance(node.op, ast.UAdd):
+            return of(node.operand)
         if isinstance(node, ast.Constant) and isinstance(node.value, int | float):
             return Fraction(str(node.value))
         raise ValueError(text)
 
-    plain = re.sub(r" ?x ?", "*", text.replace("·", "*").replace(":", "/")).strip()
-    if "**" in plain or "//" in plain:
+    # `45% von 1200` is `45/100·1200` and `4/13 von 169` is `4/13·169`; `3 von 5` is no product.
+    plain = part_of(text)
+    plain = re.sub(r"(\d+(?:\.\d+)?)%", r"(\1/100)", plain)
+    plain = re.sub(r" ?x ?", "*", plain.replace("·", "*").replace(":", "/")).strip()
+    if "**" in plain or "//" in plain or re.search(r"[^\W\d_]", plain):
         return None
+    plain = re.sub(r"√(\d+(?:\.\d+)?)", r"√(\1)", plain).replace("^", "**")
+    plain = re.sub(r"(?<=[\d)]) ?(?=\()", "*", plain)  # `2(1+3)`, `(35-20)(100-70)`
+    plain = re.sub(r"(?<=[\d)])√", "*√", plain).replace("√", "root")
     try:
         return of(ast.parse(plain, mode="eval").body)
     except (SyntaxError, ValueError, ZeroDivisionError):
@@ -427,9 +483,11 @@ def _value(text: str) -> Fraction | None:
 
 def _calculated(answer: str, _prompts: list[str]) -> Iterator[str]:
     match = _CALCULATION.fullmatch(answer)
-    if match is None or not re.search(r"[\d)] ?[+\-·:/x] ?[\d(]", match.group(1)):
+    if match is None or not re.search(
+        r"[\d)%] ?(?:[+\-·:/x^]|von|of|de|di) ?[\d(√]|√|[\d)] ?\(", match.group(1)
+    ):
         return
-    value = _value(match.group(1))
+    value = value_of(match.group(1))
     if value is not None and not match.group(2).endswith("/0") and value == Fraction(match.group(2)):
         yield match.group(2) + match.group(3)
 

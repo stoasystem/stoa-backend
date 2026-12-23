@@ -42,7 +42,9 @@ Anything else is not an answer (`submitted_drawing` raises `ValueError`).
   angle: 90 | 180 | 270}}`, or `reflect: {through: [[x, y], [x, y]]}`, or
   `translate: [dx, dy]`: the student drew the image of those given points, as
   a polygon with exactly those corners (three or more), a segment (two) or a
-  point (one), in any order. A rotation turns counter-clockwise.
+  point (one), in any order. A rotation turns counter-clockwise. Where a line is
+  asked for piece by piece, no other line may join two of its points: closed to a
+  polygon it is another figure (#772). A helping line elsewhere is no mistake.
 - `{kind: "symmetric", through: [[x, y], [x, y]]}`: everything drawn, given
   and the student's, is its own mirror image in the line through the two
   points: every point and every side.
@@ -584,6 +586,22 @@ def _holds(check: Mapping[str, Any], placed: _Placed, grid: Grid) -> bool:
     return all(_whole(check[name]) == actual[name] for name in actual if name in check)
 
 
+def _adds_to_line(checks: list[Mapping[str, Any]], placed: _Placed, given: Drawing) -> bool:
+    """Whether a drawing joins two points of the image of a line that are not joined there."""
+    image: set[frozenset[Point]] = set()
+    allowed: set[frozenset[Point]] = set()
+    figure = _Placed(given, Drawing())
+    given_edges = set(figure.segments).union(*map(_edges, figure.polygons))
+    for check in checks:
+        transform = _transform(check) if check["kind"] == "image" and len(check["of"]) == 2 else None
+        if transform is not None:
+            image.add(frozenset(transform(given.points[label]) for label in check["of"]))
+            allowed |= {frozenset(map(transform, edge)) for edge in given_edges}
+    points = frozenset().union(*image)
+    drawn = set(placed.segments).union(*map(_edges, placed.polygons))
+    return any(edge <= points for edge in drawn - image - allowed - given_edges)
+
+
 def judge(drawing: Drawing, challenge: Mapping[str, Any]) -> bool:
     """Whether a drawing passes every check of the exercise."""
     grid = read_grid(challenge.get(GRID_FIELD))
@@ -593,6 +611,8 @@ def judge(drawing: Drawing, challenge: Mapping[str, Any]) -> bool:
     if any(check_issue(check, grid) is not None for check in checks):
         return False
     placed = _Placed(drawing, grid.given)
+    if _adds_to_line(checks, placed, grid.given):
+        return False
     if all(_holds(check, placed, grid) for check in checks):
         return True
     outlines = _outlines(placed.segments)
