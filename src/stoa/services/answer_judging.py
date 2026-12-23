@@ -142,7 +142,7 @@ _SAME_SIGNS = str.maketrans(
 _SUPERSCRIPT_DIGITS = str.maketrans("⁰¹²³⁴⁵⁶⁷⁸⁹⁻⁺", "0123456789-+")
 _UNIT = r"(?<![^\W\d_])(?:[kcdmµμ]?m|s)"
 _SUPERSCRIPT_ON_UNIT = re.compile(rf"({_UNIT})\s*([²³])")
-_SUPERSCRIPT_POWER = re.compile(r"(?<=[\w)'’′])\s*([⁰¹²³⁴⁵⁶⁷⁸⁹⁻⁺]+)")
+_SUPERSCRIPT_POWER = re.compile(r"(?<=[\w)'’′|])\s*([⁰¹²³⁴⁵⁶⁷⁸⁹⁻⁺]+)")
 # A root typed without a √ key (`sqrt(3)`, `sqrt 3`), a root sign with spaces, a
 # bracket around a single number or letter under it (`√(3)` is `√3`), and a times
 # sign before it (`3*√3` is `3√3`).

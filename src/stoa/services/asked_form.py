@@ -19,7 +19,9 @@ be left out:
   asks for a length and shows no unit anywhere takes `LE`, `units`, for an area `FE`,
   `square units`, for a volume `VE`. In a list
   every value may have the unit (`40 Grad; 130 Grad`), and a currency may stand
-  before the number (`CHF 1200`);
+  before the number (`CHF 1200`, `CHF 2; CHF 3`);
+- **each noun where a prompt counts several things** (`4 Säcke; 3 Bälle`), each at its own
+  place;
 - **the name of the one quantity asked for** (`AB = 5`, `BA = 5`, `∠E = 70°`).
   Another name of the figure stays wrong, and so does a value in degrees that is no angle
   (`AB = 6°`; `asked_name.may_be_degrees` decides that for every answer);
@@ -318,6 +320,8 @@ class _Counted:
     unit: str | None = None
     #: The explanation in brackets after the noun.
     gloss: str | None = None
+    #: What the counted `Stücke` are cut from (`aus der Stoffbahn`): `50 Stück Stoff`.
+    material: frozenset[str] = frozenset()
 
 
 _COUNTING = {
@@ -617,6 +621,8 @@ class _Asked:
     counted: _Counted | None
     units: frozenset[str]
     names: frozenset[str]
+    #: What is counted by each of several questions, in their order; empty for one.
+    several: tuple[_Counted, ...]
     #: Whether the question itself counts things, not units.
     counts: bool
     #: The values the prompt itself shows as a power of ten.
@@ -659,11 +665,13 @@ def _read(prompt: str) -> _Asked:
         text = text[: remark.start()] + text[remark.end() :]
     counted: _Counted | None = None
     where = -1
+    several: list[tuple[int, _Counted | None]] = []
     for language, counting in _COUNTING.items():
         for match in counting.finditer(text):
             found = _counted(
                 language, text[match.end() :], dative=match.group(0).lower().rstrip().endswith("en")
             )
+            several.append((match.start(), found))
             if match.start() > where:
                 counted, where = found, match.start()
     if counted is not None and counted.unit is None and re.match(
@@ -671,6 +679,9 @@ def _read(prompt: str) -> _Asked:
     ):
         # `Wie viel Arbeit` measures the noun, it does not count it.
         counted = None
+    if counted is not None and counted.noun in {"stück", "stücke"}:
+        nouns = re.findall(r"\baus (?:[a-zäöü]+ )?([A-ZÄÖÜ][a-zäöü]{3,})", text[where:])
+        counted = replace(counted, material=frozenset(noun.lower() for noun in nouns))
 
     sentences = [sentence for sentence in _SENTENCE_END.split(text) if sentence]
     questions = [index for index, sentence in enumerate(sentences) if "?" in sentence]
@@ -720,6 +731,9 @@ def _read(prompt: str) -> _Asked:
     }
     return _Asked(
         counted=counted,
+        several=tuple(found for _at, found in sorted(several, key=lambda item: item[0]) if found)
+        if len(several) > 1 and all(found is not None for _at, found in several)
+        else (),
         counts=counted is not None and counted.unit is None and _is_the_question(text[where:]),
         units=frozenset(units),
         names=_asked_names(asking[0]) if asking else frozenset(),
@@ -795,6 +809,8 @@ def _names_counted(rest: list[str], counted: _Counted, *, singular: bool) -> boo
         describing = counted.before[left_out:]
         size = len(describing) + 1
         nouns = {counted.noun, counted.noun.removesuffix("n") if counted.dative else counted.noun}
+        if counted.noun == "stücke":  # `50 Stück`: no plural after a number
+            nouns.add("stück")
         if counted.dative:  # `aus wie vielen kleinen Würfeln`: `3 kleine Würfel`
             describing = tuple(
                 word.removesuffix("n") if word.endswith("en") and given == word[:-1] else word
@@ -817,7 +833,16 @@ def _names_counted(rest: list[str], counted: _Counted, *, singular: bool) -> boo
     )
 
 
+# `42 cm Schnur` to `Wie viele Zentimeter der Schnur`: German needs no article there.
+_GENITIVE = frozenset({"der", "des"})
+
+
 def _follows(rest: list[str], counted: _Counted, *, singular: bool) -> bool:
+    if len(rest) == 1:
+        if any(noun.startswith(rest[0]) and len(rest[0]) > 3 for noun in counted.material):
+            return True
+        if counted.unit and counted.after[:1] and counted.after[0] in _GENITIVE:
+            return rest == list(counted.after[1:2]) or rest[0] == counted.after[0]
     return counted.needs <= len(rest) <= len(counted.after) and _same_words(
         rest, counted.after, singular=singular
     )
@@ -839,10 +864,37 @@ def _without_each_unit(answer: str, units: frozenset[str]) -> str | None:
     if len(parts) < 3:
         return None
     for index in range(0, len(parts), 2):
+        amount = _CURRENCY_FIRST.fullmatch(parts[index]) if "chf" in units else None
+        if amount is not None:
+            parts[index] = amount.group(1)
+            continue
         words = _SIGN_UNIT.sub(" ", parts[index]).split()
         if len(words) < 2 or _unit_of(words[1:], len(words) - 1) not in units:
             return None
         parts[index] = words[0]
+    return "".join(parts)
+
+
+# `3 Bälle übrig`, `3 balls left over`.
+_LEFT_OVER = re.compile(
+    r" (?:bleiben |bleibt )?(?:übrig|left over|left|restante?s?|qui restent|rimanenti|rimast[aei]"
+    r"|che avanzano)$"
+)
+
+
+def _without_each_noun(answer: str, several: tuple[_Counted, ...]) -> str | None:
+    """A list without the noun after its values, each the one asked for at its place
+    (`4 säcke;3 bälle`)."""
+    parts = _LIST_SEPARATOR.split(answer)
+    if len(several) < 2 or len(parts) != 2 * len(several) - 1:
+        return None
+    for index, counted in enumerate(several):
+        words = _LEFT_OVER.sub("", parts[2 * index]).split()
+        if not words or len(words) > 1 and not _names_counted(
+            words[1:], counted, singular=_SINGULAR_NUMBER.fullmatch(words[0]) is not None
+        ):
+            return None
+        parts[2 * index] = words[0]
     return "".join(parts)
 
 
@@ -855,6 +907,8 @@ def _without_what_is_asked(answer: str, asked: _Asked) -> Iterator[str]:
     if amount is not None:
         yield amount.group(1)
     if (values := _without_each_unit(answer, units)) is not None:
+        yield values
+    if (values := _without_each_noun(answer, asked.several)) is not None:
         yield values
     words = _SIGN_UNIT.sub(" ", answer).split()
     for size in range(max(1, len(words) - _MOST_WORDS_NAMED), len(words)):

@@ -954,6 +954,20 @@ def _chain(answer: str, prompt: str, names: frozenset[str]) -> Iterator[str]:
         yield "=".join(rest)
 
 
+# `Löse die Klammer auf: $-(2x-3y+1)$.`: one expression to be written another way.
+_INSTRUCTION = re.compile(r"(?:^|[.?!]\s+)(?!Gegeben|Es |Sei )[A-ZÄÖÜ][^$.?!:]*:\s*\$([^$=]+)\$\s*(?:\.|$)")
+
+
+def _worked_out(answer: str, prompt: str) -> Iterator[str]:
+    """`-(2x-3y+1)=-2x+3y-1` without the expression the prompt gives to be worked out."""
+    given, equals, result = answer.partition("=")
+    if not equals or "=" in result or len(re.findall(_FORMULA, prompt)) != 1:
+        return
+    expression = _INSTRUCTION.search(prompt)
+    if expression is not None and _canonical(given) == _canonical(expression.group(1)) != "":
+        yield result
+
+
 _IS = re.compile(
     r" (?:ist gleich|ist|beträgt|misst|heisst|is equal to|is|equals|measures|est égale? à|est"
     r"|vaut|mesure|è uguale a|è|vale|misura) "
@@ -979,6 +993,7 @@ def readings(
     ):
         yield spelled  # `alpha=110°`
     yield from _chain(answer, prompt, names)
+    yield from _worked_out(answer, prompt)
     for value in (_in_place(answer, named), _by_name(answer, prompt), _written_in_full(answer, prompt, named)):
         if value is not None:
             yield value

@@ -59,6 +59,8 @@ def _question(prompt: str) -> str:
 # --- the plain value with a sign around it -------------------------------------------------
 
 _BRACKETED_FRACTION = re.compile(r"(-?)\((-?)(\d+)(?:/(\d+)\)|\)/(\d+))")
+# `2/(-3)`, `2/-3`: the sign of a fraction under its bar.
+_NEGATIVE_BELOW = re.compile(r"(?:^|(?<=[;=]))(\d+)/(?:\(-(\d+)\)|-(\d+))(?=$|;)")
 # `(-3);(-7)`, `x=(-3)`.
 _BRACKETED_NEGATIVE = re.compile(r"(?:^|(?<=[;=]))\((-\d+(?:\.\d+)?)\)(?=$|;)")
 # `BF=13, EC=7`: between two named values a comma parts them.
@@ -76,6 +78,9 @@ def _signs(answer: str, _prompts: list[str]) -> Iterator[str]:
     if fraction is not None and not (fraction.group(1) and fraction.group(2)):
         sign, inner, numerator, inside, outside = fraction.groups()
         yield f"{sign or inner}{numerator}/{inside or outside}"
+    yield _NEGATIVE_BELOW.sub(
+        lambda match: f"-{match.group(1)}/{match.group(2) or match.group(3)}", answer
+    )
     yield _BRACKETED_NEGATIVE.sub(r"\1", answer)
     yield _BETWEEN_NAMED.sub(";", answer)
     parts = _DEGREES_AND_MINUTES.fullmatch(answer)
@@ -485,7 +490,7 @@ def _chance(answer: str, prompts: list[str]) -> Iterator[str]:
 # --- lists, money, people, units ---------------------------------------------------------------------------------
 
 _ASKS_SEMICOLON = re.compile(r"semikolon|strichpunkt", re.IGNORECASE)
-_JOINS = re.compile(r"(?<=\S) (?:und|and|et|e) ?(?=-?[\d(√]|[^\W\d_]\w?=)")
+_JOINS = re.compile(r"(?<=\S) (?:und|and|et|e) ?(?=-?[\d(√]|(?:chf|fr\.?) \d|[^\W\d_]\w?=)")
 _FRANCS = re.compile(r"(?:chf|s?fr\.?) (\d+(?:\.\d+)?)|(\d+(?:\.\d+)?) (?:chf|s?fr\.?)")
 _PEOPLE = re.compile(r"(\d+ [^\W\d_]{4,})[*·:/_]innen")
 _PEOPLE_TWICE = re.compile(r"(\d+) (\w{4,}?)(innen)? (?:und|/) ?(\w{4,}?)(innen)?")

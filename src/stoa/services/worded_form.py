@@ -13,13 +13,15 @@ answer, and each needs a prompt that asks for it:
 - **about**: where the asked value itself is an approximate or a rounded one (`Wie viele
   Fische leben ungefähr im Teich?`), `etwa 4000` is `4000`. An approximate given value does not
   count, nor does a prompt that wants only the number;
-- **exactly, at least, at most** before a counted number: `genau einen` always, `mindestens
-  einer` only where the prompt asks for the least number, `höchstens` for the most;
+- **exactly, at least, at most**: `genau einen` before a counted number always, `mindestens
+  einer` only where the prompt asks for the least number (`mindestens`, `ab wie vielen`),
+  `höchstens` for the most;
 - **a list joined by a word**: `8, 12 and 6` is `8, 12 und 6` and `x=5 or x=6` is
   `x=5 oder x=6`, so they count where the author lists the German one. Whether a word may
   join the values at all stays the author's call;
 - **a sign in words**: `minus 9`, `moins 9` are `-9`, `75 Prozent` is `75%`;
-- **the prompt's own preposition**: to `Um wie viele Kinder`, `um 6 Kinder`, `6 Kinder mehr`;
+- **the prompt's own preposition**: to `Um wie viele Kinder`, `um 6 Kinder`, `6 Kinder mehr`,
+  to `Ab wie vielen Besuchen`, `ab 11`;
 - **a calculation that is true**: `2·6=12` is `12`. The result is stated and right; a false
   one stays wrong;
 - **how it is typed**: quotation marks around the whole answer, `$\\frac{3}{4}$`, `21 Uhr 45`,
@@ -235,19 +237,41 @@ def _asks_qualified(prompt: str, qualifier: str) -> bool:
     )
 
 
+# `mindestens einmal zu treffen`, `mindestens zwei Sechsen`: part of the event, not of the question.
+_OF_AN_EVENT = re.compile(
+    rf"\b(?:mindestens|höchstens) (?:\w*mal|{'|'.join(_NUMBERS)})\b|wahrscheinlich", re.IGNORECASE
+)
+_ASKS_FROM = re.compile(r"\bab (?:wie ?viel|welche)", re.IGNORECASE)
+_FROM = re.compile(r"(?:ab|from|starting from|à partir de|dès|a partire da|da)(?: (?=\d|[^\W\d_]=)|(?=-\d))")
+
+
 def _qualified(answer: str, prompts: list[str]) -> Iterator[str]:
     about = _ABOUT.match(answer)
     if about is not None and any(_asks_about(prompt) for prompt in prompts):
         yield answer[about.end() :]
-    if not any(asked_form.counts_things(prompt) for prompt in prompts):
-        return
+    # Every exercise is stored in German.
+    german = prompts[0]
+    start = _ASKS_FROM.search(german) is not None
+    if start and (since := _FROM.match(answer)) is not None:
+        yield answer[since.end() :]
+    counts = any(asked_form.counts_things(prompt) for prompt in prompts)
     said = answer
     for qualifier, asked in ((_EXACTLY, None), (_LEAST, "mindestens"), (_MOST, "höchstens")):
         match = qualifier.match(answer)
-        if match is not None and (
-            asked is None or any(_asks_qualified(prompt, asked) for prompt in prompts)
-        ):
+        if match is None:
+            continue
+        if asked is None:
+            fits = counts
+        elif counts:
+            fits = _asks_qualified(german, asked) or start and qualifier is _LEAST
+        else:
+            fits = _asks_qualified(german, asked) and _OF_AN_EVENT.search(german) is None
+        if fits:
             said = answer[match.end() :]
+    if not counts:
+        if said != answer:
+            yield said
+        return
     said = _SINGLE.sub(
         lambda match: "one" if match.group(1) == "a" else match.group(1), said, count=1
     )
