@@ -25,6 +25,8 @@ words. This module reads what a pupil writes around or instead of the plain valu
 - **a logarithm** or **a common multiple** that is true: `log2(8) = 3`, `kgV(4,6) = 12`;
 - **two steps** where the prompt asks for both and both are right: `3x+4=22; x=6`;
 - **the prompt's own word** for all it counts: `35 rote Blumen`, not `35 gelbe Blumen`;
+- **money**: `40-6=CHF 34`, `10 Fr. 80 Rp.`;
+- **the dimension** asked for (`35 m hoch`) and **a times sign** before a letter (`5+5*i`);
 - **a fraction** for a decimal key, where the prompt does not ask for the decimal.
 
 Every reading is judged like an answer, so none makes another value right. Answers come
@@ -510,6 +512,54 @@ def _lists(answer: str, prompts: list[str]) -> Iterator[str]:
         yield _JOINS.sub(";", answer)
 
 
+_AMOUNT = r"-?\d+(?:\.\d+)?"
+_CURRENCY = r"(?:chf|s?fr\.?)"
+# `chf 34` in `40-6=chf 34`; not the `fr` of `40 fr-6`.
+_CURRENCY_FIRST = re.compile(rf"(?<![\w.])(?<![\d.] )({_CURRENCY}) ?({_AMOUNT})(?![\d.])")
+_RAPPEN = re.compile(
+    r"(\d+) ?(?:chf|s?fr\.?|franken|francs?|franchi|franco)(?: (?:und|and|et|e))? "
+    r"(\d{1,2})( ?(?:rp\.?|rappen|cts?\.?|centimes?|centesim[io]))?"
+)
+
+
+def _money(answer: str, _prompts: list[str]) -> Iterator[str]:
+    """The amount before its currency in a calculation, and `10 fr. 80 rp` as `10.8 fr`."""
+    if "=" in answer:
+        yield _CURRENCY_FIRST.sub(r"\2 \1", answer)
+    parts = _RAPPEN.fullmatch(answer)
+    if parts is not None and (parts.group(3) or len(parts.group(2)) == 2):
+        yield f"{parts.group(1)}.{int(parts.group(2)):02d} fr"
+
+
+# `35 m hoch`, where the question asks how high.
+_DIMENSIONS = tuple(
+    (asks, re.compile(rf"(\d(?:[.\d]*) [^\W\d_]+) (?:{words})"))
+    for asks, words in (
+        (r"\bhoch\b|höhe\b", r"hoch|high|tall|de haut(?:eur)?|en hauteur|alt[oaie]|(?:di |d'|in )altezza"),
+        (r"\blang\b|länge\b", r"lang|long|de long(?:ueur)?|lung[oahie]+|(?:di |in )lunghezza"),
+        (r"\bbreit\b|breite\b", r"breit|wide|de large(?:ur)?|larg[oahie]+|(?:di |in )larghezza"),
+        (r"\btief\b|tiefe\b", r"tief|deep|de profondeur|profond[oaie]|di profondità"),
+    )
+)
+
+
+def _dimension(answer: str, prompts: list[str]) -> Iterator[str]:
+    for asks, said in _DIMENSIONS:
+        match = said.fullmatch(answer)
+        if match is not None and _asks(prompts[:1], asks):
+            yield match.group(1)
+
+
+# `5+5·i`, `-2·x+3·y`, `3·a·b`: a number times letters, each a term.
+_TIMES_LETTER = re.compile(r"(?<=\d)·([a-z](?:·[a-z])*)(?![^\W_])")
+_ABOUT_TIMES_SIGNS = re.compile(r"malzeichen|malpunkt|kürzer|ohne ·", re.IGNORECASE)
+
+
+def _times_letter(answer: str, prompts: list[str]) -> Iterator[str]:
+    if not any(map(_ABOUT_TIMES_SIGNS.search, prompts)):
+        yield _TIMES_LETTER.sub(lambda match: match.group(1).replace("·", ""), answer)
+
+
 def _other_words(answer: str, prompts: list[str]) -> Iterator[str]:
     francs = _FRANCS.fullmatch(answer)
     if francs is not None:
@@ -531,18 +581,23 @@ def _other_words(answer: str, prompts: list[str]) -> Iterator[str]:
 
 # --- logarithms, two steps, words of the prompt ------------------------------------------------------------------
 
-_LOGARITHM = re.compile(r"(lg|log)_?(?:\{?(\d+)\}?)??(?: ?\((\d+(?:\.\d+)?)\)| (\d+(?:\.\d+)?))=(-?\d+(?:/\d+)?)")
+_LOGARITHM = re.compile(r"(?:(\d{1,3})[· ]?)?(lg|log)_?(?:\{?(\d+)\}?)??(?: ?\((\d+(?:\.\d+)?)\)| (\d+(?:\.\d+)?))=(-?\d+(?:/\d+)?)")
 
 
 def _logarithm(answer: str, prompts: list[str]) -> Iterator[str]:
-    """`lg 1000=3` and `log2(8)=3`, if it is true."""
+    """`lg 1000=3`, `log2(8)=3` and `2·log2(8)=6`, also `=2·3=6`, if it is true."""
+    first, *steps = answer.split("=")
+    if len(steps) == 2 and worded_form.value_of(steps[0]) == worded_form.value_of(steps[1]) is not None:
+        answer = f"{first}={steps[1]}"
     match = _LOGARITHM.fullmatch(answer)
     if match is None:
         return
-    name, base, inside, after, result = match.groups()
+    times, name, base, inside, after, result = match.groups()
     if name == "lg" and base or result.endswith("/0"):
         return
-    number, power = Fraction(inside or after), Fraction(result)
+    if times is not None and not int(times):
+        return
+    number, power = Fraction(inside or after), Fraction(result) / int(times or 1)
     if max(abs(power.numerator), power.denominator) > 20 or not number or len(base or "") > 4:
         return
     if Fraction(base or 10) ** power.numerator == number**power.denominator:
@@ -654,7 +709,8 @@ def _all_described(prompt: str, noun: str, said: list[str], *, after: bool) -> b
 
 _RULES = (
     _logarithm, _two_steps, _described, _signs, _mixed, _solution_set, _roots, _calculated, _with_rate, _rest, _about, _times,
-    _question_words, _direction, _where, _box, _whose, _asked_thing, _chance, _lists, _other_words,
+    _question_words, _direction, _where, _box, _whose, _asked_thing, _chance, _lists, _money, _dimension, _times_letter,
+    _other_words,
 )
 
 

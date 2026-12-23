@@ -142,7 +142,7 @@ MAX_ACCEPTED_ANSWERS = 20
 MAX_ACCEPTED_ANSWER_LENGTH = 200
 
 _SAME_SIGNS = str.maketrans(
-    {"−": "-", "⁄": "/", "∕": "/", "’": "'", "‘": "'", "ʼ": "'", "′": "'", "×": "·", "*": "·", "ß": "ss", "Δ": "△", "∆": "△"}
+    {"−": "-", "⁄": "/", "∕": "/", "’": "'", "‘": "'", "ʼ": "'", "′": "'", "×": "·", "*": "·", "⋅": "·", "∙": "·", "•": "·", "ß": "ss", "Δ": "△", "∆": "△"}
 )
 # A superscript is a power (`10⁻²⁹` is `10^-29`, `x²` is `x^2`), except on a unit
 # of length or time, where the plain digit is how a keyboard writes it (`cm³` is
@@ -640,6 +640,8 @@ def judge_challenge(
     german = challenge.get("subject_id") == "german"
     if typed and asked_form.another_prefix(submitted, (*map(str, (key, *alternatives)), *prompts)):
         return False  # `3 MA` for 3 mA
+    if typed and asked_name.adds_bars(normalize_answer(submitted), asked):
+        return False  # `|x|=5` for `$x$`
 
     def unnamed(answer: str) -> str | None:
         if not typed:

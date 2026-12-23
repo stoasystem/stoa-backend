@@ -14,6 +14,9 @@ one the prompt gives a value. Where the question names nothing, its unit may tel
 quantity (`in A`: a current, `I`); a letter the prompt uses is then something else, and any
 other goes. A name the author lists always counts.
 
+Where the square of a side is asked for, the side is another value (`c=49`), and bars the
+prompt does not ask for make another name (`|x|=5`, `adds_bars`).
+
 `readings` takes the name off that is asked for: `a+b=4`, `f'(1)=11`, `P(X=1)=3/4`,
 `Radius = 8`, `x ist 27`, `x vaut 27`, `12 = x`. Other whole sentences are not read: there
 is no end to them, and a wrong one cannot be told from a right one.
@@ -149,6 +152,7 @@ _QUANTITIES = (
         "e w q u δe ek ep ekin epot eges em pe epp ke ec ecin energie energy énergie energia", strict=True,
     ),
     _quantity(r"\w*leistung", "p leistung power puissance potenza", strict=True),
+    _quantity(r"\w*potential", "φ u v potential potentiel potenziale", strict=True),
     _quantity(r"\w*spannung", "u v e uh uq u0 ueff uind spannung voltage tension tensione", strict=True),
     _quantity(r"\w*(?:stromstärke|strom)", "i ieff strom stromstärke current courant corrente intensité intensità", strict=True),
     _quantity(
@@ -169,6 +173,8 @@ _QUANTITIES = (
 
 # `Wie viele Schnittpunkte`: a number is no probability, perimeter or volume.
 _COUNT = _Quantity(re.compile(""), frozenset({"n"}), frozenset("p u v".split()))
+# `Wie viele Moleküle`: `N`, beside the amount `n` in mol and the masses `m` and `M`.
+_PARTICLES = _Quantity(re.compile(""), frozenset({"n"}), frozenset("p u v m".split()), strict=True)
 # What the unit an answer is wanted in tells, where the question names no quantity.
 _BY_UNIT = {
     unit: _Quantity(re.compile(""), frozenset(names.split()), strict=True)
@@ -253,6 +259,7 @@ _ALSO_ASKED = re.compile(
     rf"(?:\bverhältnis|\bwie viel grad sind)\s+{_FORMULA}", re.IGNORECASE
 )
 _ASKS_SQUARE = re.compile(rf"\bdas quadrat (?:von|der strecke) {_FORMULA}", re.IGNORECASE)
+_ASKS_A_SQUARE = re.compile(r"\b(?:wie gross ist|berechne|bestimme|werte für) das quadrat (?:der|des|dieser)\b", re.IGNORECASE)
 _FROM_TO = re.compile(r"\bvon \$([A-Z]'?)\$ (?:nach|bis|zu|und) \$([A-Z]'?)\$")
 _ASKS = (
     r"(?:berechne|bestimme|ermittle|was ist|wie (?:gross|lang|hoch|breit|weit|viel) (?:ist|sind|muss|war)"
@@ -336,6 +343,8 @@ class _Named:
     coordinates: bool
     #: Each point of the prompt with the coordinates it gives it, if any.
     points: tuple[tuple[str, str], ...]
+    #: Whether the square of something without a name is asked for: `das Quadrat der Seite`.
+    square: bool
 
 
 def _spellings(formula: str) -> frozenset[str]:
@@ -491,6 +500,13 @@ def _read(prompt: str) -> _Named:
     )
     if not asked and quantity is None and not direct:
         quantity = _which(question)
+    if quantity is not None and "potential" in quantity.names:
+        at = set(re.findall(r"\bpotential (?:in|im punkt|hat|bei)(?: punkt)? \$([A-Z])\$", question, re.IGNORECASE))
+        if len(at) == 1:
+            point = at.pop().lower()
+            quantity = replace(quantity, names=quantity.names | {
+                name for letter in "φv" for name in (f"{letter}{point}", f"{letter}({point})")
+            })
     if quantity is not None and "mittelwert" in quantity.names:
         # The mean of some times is a time.
         for unit in asked_form.asked_units(prompt) & _BY_UNIT.keys():
@@ -513,7 +529,7 @@ def _read(prompt: str) -> _Named:
                 quantity = _length(text, question)
     if not asked and quantity is None and not units:
         if re.search(r"\bwie vielen?\b", asking, re.IGNORECASE) is not None:
-            quantity = _COUNT
+            quantity = _PARTICLES if re.search(r"avogadro|\bmol\b", text, re.IGNORECASE) else _COUNT
     listed = _listed(asking)
     also, never = _sides(text, asked)
     also |= (_in_point(text, asked) | (_in_sequence(text, asked) - letters)) - given
@@ -540,6 +556,7 @@ def _read(prompt: str) -> _Named:
         orders, listed, also, never, _index(question),
         re.search(r"gesamt(?!heit)", question, re.IGNORECASE) is not None,
         _asks_coordinates(text, listed) and given.isdisjoint({"x", "y"}), _points(text),
+        _ASKS_A_SQUARE.search(question) is not None,
     )
 
 
@@ -757,6 +774,10 @@ def _is_given(name: str, named: _Named, written: frozenset[str]) -> bool:
 
 def _may_be(name: str, named: _Named, written: frozenset[str]) -> bool:
     base = name.rstrip("0123456789") if len(name) > 1 else name
+    if named.square:
+        return False  # `c=49` where `c²` is 49
+    if named.quantity is _PARTICLES and name == "n":
+        return "N" in written
     if name in named.never:
         return False
     if name in named.also:
@@ -986,7 +1007,7 @@ def _written_in_full(answer: str, prompt: str, named: _Named) -> str | None:
 
 
 _ANGLE_LETTERS = frozenset("αβγδεφθ")
-_GREEK_WORD = re.compile(rf"(?:^|(?<=;))({'|'.join(sorted(_GREEK, key=len, reverse=True))})(?==)")
+_GREEK_WORD = re.compile(rf"(?:^|(?<=;))({'|'.join(sorted(_GREEK, key=len, reverse=True))})(?=(?:_\w)?'?=)")
 
 
 def _chain(
@@ -1018,6 +1039,68 @@ def _worked_out(answer: str, prompt: str) -> Iterator[str]:
         yield result
 
 
+# `v_1'=-2`, `g'=2.5`: a prime for the value after or elsewhere.
+_PRIMED = re.compile(r"([^\W\d_])((?:_?[^\W_])?)'=(.+)")
+_AFTER_OR_ELSEWHERE = re.compile(r"\b(?:danach|nachher|dort|jetzt|nun|neue?n?|beobachter\w*)\b|\bpotential hat \$[A-Z]\$ dann\b", re.IGNORECASE)
+
+
+def _primed(answer: str, prompt: str, named: _Named) -> str | None:
+    """The value of a physical quantity whose usual letter has a prime, where the question asks
+    for the one after a change, elsewhere or for another observer. Not where the prompt has a
+    prime itself, for `A'` is not `A` there."""
+    match = _PRIMED.fullmatch(answer)
+    quantity = named.quantity
+    if match is None or quantity is None or named.asked or re.search(r"['’′]|\\prime", prompt):
+        return None
+    question = next(part for part in reversed(_SENTENCE.split(prompt)) if not part.startswith("(") or part == prompt)
+    if not _AFTER_OR_ELSEWHERE.search(question) or not asked_form.asked_units(prompt):
+        return None
+    letter, index = match.group(1), match.group(2).lstrip("_")
+    if quantity.length:
+        # The length another observer measures; a distance walked `jetzt` has no prime.
+        fits = "eobachter" in question and letter in "lsdxhr" and letter not in quantity.others | (named.letters - named.given)
+    else:
+        fits = letter in quantity.names
+    if not fits or index and not index.isdigit() and letter + index not in quantity.names:
+        return None
+    return match.group(3) if not named.index or index in {"", named.index} else None
+
+
+_SQUARED = re.compile(r"(?:[^\W\d_]_?\d?|([^\W\d_]{2}))\^2=(.+)")
+
+
+def _squared(answer: str, prompt: str, named: _Named) -> str | None:
+    """The value of `c^2=49` where the square of a side is asked for."""
+    match = _SQUARED.fullmatch(answer)
+    if match is None or not named.square:
+        return None
+    segments = {run.lower() for run in re.findall(r"\$([A-Z]{2})\$", prompt)}
+    ends = match.group(1)
+    return match.group(2) if ends is None or not segments or {ends, ends[::-1]} & segments else None
+
+
+_IN_BARS = re.compile(r"\|([^|=]+)\|=(.+)")
+
+
+def adds_bars(answer: str, prompt: str) -> bool:
+    """Whether an answer puts bars around what the prompt asks for without them: `|x|=5`
+    does not say what `x` is, and `|ab|=-15` is false. `|AB|` is the length `AB`."""
+    match = _IN_BARS.fullmatch(answer)
+    if match is None:
+        return False
+    if match.group(2).startswith("-"):
+        return True
+    name = _canonical(match.group(1))
+    named = _read(prompt)
+    segments = {run.lower() for run in re.findall(r"[A-Z]'?[A-Z]'?", prompt)}
+    return (
+        name in named.asked
+        and f"|{name}|" not in named.asked
+        and name not in segments
+        and re.search(r"betrag|länge|vektor|\\vec|elemente|[∪∩]", prompt, re.IGNORECASE) is None
+    )
+
+
 _IS = re.compile(
     r" (?:ist gleich|ist|beträgt|misst|heisst|is equal to|is|equals|measures|est égale? à|est"
     r"|vaut|mesure|è uguale a|è|vale|misura) "
@@ -1040,14 +1123,17 @@ def readings(
         return
     names = named.asked | named.also
     spelled = _GREEK_WORD.sub(lambda match: _GREEK[match.group(1)], answer)
-    letters = set(re.findall(r"(?:^|(?<=;))(\w)=", spelled))
+    letters = set(re.findall(r"(?:^|(?<=;))([^\W_])(?:_?\w)?'?=", spelled))
     if spelled != answer and (
-        letters <= names or letters <= _ANGLE_LETTERS and may_be_degrees(prompt)
+        letters <= names or named.quantity is not None and letters <= named.quantity.names or letters <= _ANGLE_LETTERS and may_be_degrees(prompt)
     ):
         yield spelled  # `alpha=110°`
     yield from _chain(answer, prompt, names, named, written)
     yield from _worked_out(answer, prompt)
-    for value in (_in_place(answer, named), _by_name(answer, prompt), _written_in_full(answer, prompt, named)):
+    for value in (
+        _in_place(answer, named), _by_name(answer, prompt), _written_in_full(answer, prompt, named),
+        _primed(answer, prompt, named), _squared(answer, prompt, named),
+    ):
         if value is not None:
             yield value
     if named.quantity is not None and "wahrscheinlichkeit" in named.quantity.asked.pattern:

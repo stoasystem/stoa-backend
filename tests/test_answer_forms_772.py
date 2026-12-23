@@ -1,4 +1,4 @@
-"""The findings of the eleventh sample of the exercise bank (stoa-backend#772): articles,
+"""The findings of the eleventh and twelfth sample of the exercise bank (stoa-backend#772): articles,
 points, degrees and unit prefixes that say something else, and right answers written with
 their calculation, their two steps or as a fraction."""
 
@@ -134,6 +134,78 @@ CASES: list[tuple[dict[str, Any], list[str], list[str]]] = [
     (row("Um welche Uhrzeit starten sie? Schreibe die Zeit in der Form 9.05.", "9.25"),
      ["9.25"], ["37/4"]),
     (row("Kürze den Bruch.", "1/2"), ["1/2"], ["2/4"]),
+    # --- the twelfth sample ---
+    # The square of a side, not the side.
+    (row("Zwei Seiten sind 3 und 5 lang. Wie gross ist das Quadrat der dritten Seite?", "49"),
+     ["49", "c²=49", "c^2 = 49", "BC²=49"], ["c=49", "a=49", "x=49", "BC=49", "c²=7", "c=7"]),
+    # What an earlier sentence counts is no unit of an area.
+    (row("Der Bauplan gibt an, wie viele Würfel auf jedem Quadrat stehen. "
+         "Wie gross ist die Oberfläche des Körpers in cm²?", "44",
+         en="The plan shows how many cubes are on each square. What is the surface area in cm²?"),
+     ["44", "44 cm²"], ["44 Würfel", "44 cubes", "44 cm"]),
+    (row("Wie viele Würfel sind es?", "13"), ["13 Würfel"], []),
+    # Bars the prompt does not ask for.
+    (row("Es gilt $|a|=3$, $|b|=5$ und $ab<0$. Bestimme $ab$.", "-15", "ab=-15"),
+     ["ab=-15", "a·b=-15"], ["|ab|=-15", "|a·b|=-15"]),
+    (row("$PA=2x+1$, $PB=3x-4$. Bestimme $x$.", "5", "x=5"), ["x=5"], ["|x|=5"]),
+    (row("Wie lang ist die Strecke $AB$?", "5"), ["|AB|=5", "AB=5"], ["|AB|=-5"]),
+    (row("$a=(2, 3, 6)$. Wie gross ist $|a|$?", "7"), ["|a|=7"], ["a=7"]),
+    # The currency before the result, francs with centimes.
+    (row("Ein Buch kostet 40 Fr. Es wird 6 Fr. billiger. Wie viele Franken kostet es?", "34"),
+     ["40-6=CHF 34", "40 - 6 = Fr. 34", "40-6=CHF 34.–", "CHF 40 - CHF 6 = CHF 34",
+      "40 Fr. - 6 Fr. = Fr. 34"],
+     ["40-5=CHF 34", "40-6=EUR 34", "40-6=CHF 35", "40-6=Rp. 34", "CHF 40"]),
+    (row("Wie viele Franken kostet das?", "10.8"),
+     ["10 Fr. 80 Rp.", "10 Franken 80 Rappen", "10 francs 80 centimes", "10 Fr. 80",
+      "10 franchi e 80 centesimi", "CHF 10.80"],
+     ["10 Fr. 8 Rp.", "10 Fr. 8", "10 Rp. 80 Fr.", "9 Fr. 180 Rp.", "10 Euro 80 Cent", "10 kg 80 Rp."]),
+    (row("Wie viele Franken kostet das?", "10.05"), ["10 Fr. 5 Rp.", "10 Fr. 05 Rp."], ["10 Fr. 50 Rp."]),
+    (row("Wie viele Liter Benzin braucht das Auto?", "47.7"), ["47.7 l"], ["47 Fr. 70 Rp."]),
+    # Lengths without a unit, however they are asked for.
+    *((row(prompt, "10"), ["10 LE", "10 Einheiten", "10 units"], ["10 cm", "10 FE", "10°"]) for prompt in (
+        "$PA$ berührt den Kreis um $O$ in $A$, $OA=6$, $PA=8$. Berechne $OP$.",
+        "Eine Strecke ist im Bild 5 lang. Wie lang war sie ursprünglich?",
+        "Zwei Seiten sind 4 und 1 lang. Berechne seinen Umfang.",
+        "Um wie viel ist die Sehne kürzer als der Durchmesser?",
+        "Wie gross ist die Summe der Abstände eines Punkts zu den Brennpunkten?",
+        "Wie gross ist bei $y^{2}=20x$ der Abstand vom Brennpunkt zur Leitgeraden?",
+        "$P$ hat von $OA$ den Abstand 10. Welchen Abstand hat er von $OB$?",
+        "Wie lang ist der Bogen?",
+    )),
+    (row("Wie lang ist der Bogen? (Er lässt sich als $k\\pi$ schreiben; gib nur $k$ an.)", "2"),
+     ["2"], ["2 LE"]),
+    (row("$OA=3$ cm, $PA=4$ cm. Berechne $OP$.", "5"), ["5"], ["5 LE"]),
+    # The dots a keyboard has, and a times sign before a letter.
+    (row("Wie gross ist der Druck in Pa?", "330000", "3.3×10⁵ Pa"),
+     ["3.3⋅10⁵ Pa", "3.3∙10⁵ Pa", "3.3•10^5"], ["3.3⋅10⁶ Pa", "3⋅3⋅10⁵ Pa"]),
+    (row("Berechne $(1+2i)(3-i)$.", "5+5i", "5i+5"),
+     ["5+5*i", "5 + 5·i", "5⋅i+5"], ["5+6*i", "5·5i", "5*5+i"]),
+    (row("Löse die Klammer auf: $-(2x-3y+1)$.", "-2x+3y-1"),
+     ["-2*x+3*y-1"], ["-2*x-3*y-1", "-2*x*3*y-1"]),
+    (row("Schreibe ohne Malzeichen: $5 \\cdot a$", "5a"), ["5a"], ["5*a"]),
+    # A prime for the value afterwards; not where the prompt has primes, nor for a derivative.
+    (row("Eine Kugel stösst. Wie viele m/s beträgt danach die Geschwindigkeit der Kugel?", "-2"),
+     ["v_1'=-2 m/s", "v'=-2", "v₁′ = -2 m/s"], ["m'=-2", "v'=2", "v'=-2 kg", "a'=-2"]),
+    (row("Ein Stab bewegt sich mit $0.6c$. Welche Länge in m misst ein Beobachter?", "8"),
+     ["l'=8 m", "L' = 8 m"], ["t'=8", "v'=8", "c'=8", "l'=8 s"]),
+    (row("Wie viele Meter bist du jetzt vom Start entfernt?", "30"), ["30 m"], ["l'=30"]),
+    (row("Bestimme $y$.", "3"), ["y=3"], ["y'=3"]),
+    # A potential, by its letter and the point asked for.
+    (row("$A$ hat das Potential 8 V, $B$ 20 V. Wählt man $A$ als Nullpunkt, "
+         "welches Potential hat $B$ dann in V?", "12"),
+     ["φ=12 V", "φ_B=12 V", "V_B = 12 V", "phi_B=12", "U=12 V"],
+     ["φ_A=12 V", "V_A=12 V", "φ=12 A", "E=12"]),
+    # The number of particles, `N`; not the constant, the amount or the molar mass.
+    (row("Die molare Masse ist 18 g/mol, die Avogadro-Konstante $N_{A} = 6.02\\times 10^{23}$ mol⁻¹. "
+         "Wie viele Moleküle enthalten 27 g Wasser?", "9.03", "9.03×10^23"),
+     ["N=9.03*10^23", "N = 9.03⋅10²³"], ["N_A=9.03*10^23", "n=9.03", "M=9.03", "m=9.03"]),
+    (row("Berechne $2\\cdot\\log_{2}8$.", "6"),
+     ["2·log_2(8)=6", "2*log2(8) = 6", "2·log_2(8)=2·3=6"],
+     ["2·log_2(8)=5", "3·log_2(8)=6", "log_2(8)=6", "2·log_2(8)=2·4=6"]),
+    # The dimension asked for.
+    (row("Wie viele m hoch ist das Gebäude?", "35"),
+     ["35 m hoch", "35 m high", "35 m de haut", "35 m alto"], ["35 m lang", "35 m tief", "35 cm hoch"]),
+    (row("Wie lang ist die Feder in cm?", "13"), ["13 cm lang", "13 cm long"], ["13 cm hoch"]),
 ]
 
 

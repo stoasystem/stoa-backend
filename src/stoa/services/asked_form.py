@@ -588,8 +588,15 @@ _ASKS_LENGTH = re.compile(
     r"(?:wie gross (?:ist|sind)|berechne|bestimme|ermittle)(?: dann)? (?:der|die|den) (?:\w+ )?"
     # Not every compound: a Stichprobenumfang or Quartilsabstand is no length.
     r"(?:(?:seiten|kanten|bogen)?längen?|umfang|\w*radius|durchmesser|(?:brennpunkt)?abstand)\b"
+    r"|(?:wie gross ist|berechne|bestimme|ermittle)(?: \w+ \$[^$]+\$)? (?:der|den|sein(?:en)?|ihr(?:en)?)"
+    r" (?:umfang|radius|durchmesser|abstand)\b"
+    r"|wie gross ist(?: \w+ \$[^$]+\$)? die summe (?:der abstände|(?:der|ihrer|seiner) längen)\b"
+    r"|welchen abstand ha(?:t|ben)\b|wie lang (?:war|wird|werden) (?:er|sie|es|der|die|das)\b"
+    r"|um wie ?viel ist \w+ \w+ (?:kürzer|länger) als\b"
+    # `Berechne $OP$.`: a segment by its ends, and nothing else.
+    r"|(?:berechne|bestimme|ermittle|wie lang ist)(?: dann)? \$(?-i:[A-Z]'?[A-Z]'?)\$\s*[.?]"
     r"|wie lang (?:ist|sind)(?: dann)? (?:\$|(?:er|sie|es)\?|(?:der|die|das|eine?) (?:\w+ )?"
-    r"\w*(?:seite|kathete|hypotenuse|sehne|achse|diagonale|strecke|kante|schenkel|höhe)\b)"
+    r"\w*(?:seite|kathete|hypotenuse|sehne|achse|diagonale|strecke|kante|schenkel|höhe|halbierende|bogen)\b)"
     r"|welchen betrag hat (?:ein|der) vektor|wie gross ist der betrag (?:des|von) vektor"
     r")",
     re.IGNORECASE,
@@ -719,10 +726,16 @@ def _read(prompt: str) -> _Asked:
                 units.add("°c")
             elif _ASKS_PERCENTAGE.search(question) and not _AS_DECIMAL.search(text):
                 units.add("%")
-            elif _ASKS_LENGTH.search(question) and not _SHOWS_UNIT.search(text):
+            elif _ASKS_LENGTH.search(question) and "gib nur $" not in text and not _SHOWS_UNIT.search(text):
                 units.add(_LENGTH_UNIT)
             elif (space := _ASKS_SPACE.search(question)) and "gib nur $" not in text and not _SHOWS_UNIT.search(text):
                 units.add(_AREA_UNIT if space.group("area") else _VOLUME_UNIT)
+
+    if counted is not None and units and not any("?" in part for part in _SENTENCE_END.split(text[where:])[:1]) and (
+        questions and text.find(asking[0]) > where
+    ):
+        # `Der Bauplan gibt an, wie viele Würfel ... Wie gross ist die Oberfläche in cm²?`
+        counted = None
 
     powers = {
         value
