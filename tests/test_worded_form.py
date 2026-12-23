@@ -118,7 +118,10 @@ def test_half_and_words_the_prompt_itself_gives() -> None:
         assert right(answer, half)
     copied = row("Welcher Bruch ist «drei Viertel»? Welcher Bruch ist gemeint: drei Viertel?", "3/4")
     assert not right("drei Viertel", copied)
-    assert not right("drei Viertel", row("Berechne: 1/4 + 2/4", "3/4"))
+    assert not right("drei Viertel", row("Schreibe drei Viertel als Bruch.", "3/4"))
+    assert not right("drei Viertel", row("Schreibe 3 Viertel als Bruch.", "3/4"))
+    # A calculated fraction may be written in words too.
+    assert right("drei Viertel", row("Berechne: 1/4 + 2/4", "3/4"))
 
 
 @pytest.mark.parametrize(
@@ -235,3 +238,70 @@ def test_a_mixed_number_where_the_prompt_does_not_take_one() -> None:
 def test_options_are_judged_as_they_stand() -> None:
     assert not right("keine", {**COMMAS, "options": ["0", "keine"]})
     assert worded_form.readings("5", ["Wie viele Kommas fehlen?"]) == []
+
+
+@pytest.mark.parametrize(
+    "answer",
+    ["minus 9", "Minus neun", "negative 9", "moins 9", "meno 9", "–9", "minus 9 Meter", "–9 m",
+     "minus 9 m"],
+)
+def test_a_minus_in_words_or_as_a_dash(answer: str) -> None:
+    below = row("Wie schreibt sie die Stelle (in m)?", "-9")
+    assert right(answer, below)
+    assert not right(answer, row("Wie schreibt sie die Stelle (in m)?", "9"))
+
+
+def test_a_dash_between_two_numbers_is_no_sign() -> None:
+    assert not right("3 – 5", row("Berechne.", "3-5"))
+
+
+@pytest.mark.parametrize("answer", ["75 Prozent", "75 percent", "75 pour cent", "75 per cento"])
+def test_percent_in_words_where_the_sign_is_listed(answer: str) -> None:
+    assert right(answer, row("Wie wahrscheinlich ist das?", "3/4", "75%"))
+    assert not right(answer, row("Wie wahrscheinlich ist das?", "3/4"))
+
+
+def test_the_prompts_own_preposition_and_more() -> None:
+    more = row(
+        "Um wie viele Kinder ist die Säule A höher als B?", "6",
+        en="By how many children is column A higher than B?",
+        fr="De combien d'enfants la colonne A dépasse-t-elle B ?",
+        it="Di quanti bambini la colonna A supera B?",
+    )
+    for answer in ("um 6", "Um 6 Kinder", "6 Kinder mehr", "by 6 children", "de 6 enfants", "di 6 bambini"):
+        assert right(answer, more)
+    for answer in ("6 Kinder weniger", "aus 6 Kindern", "um 7", "um 6 Hunde"):
+        assert not right(answer, more)
+    tiles = row("Aus wie vielen Plättchen besteht Figur 120?", "718")
+    assert right("aus 718 Plättchen", tiles)
+    assert not right("um 718", tiles)
+
+
+@pytest.mark.parametrize("answer", ["2 · 6 = 12", "2 x 6 = 12", "2*6=12", "15 - 3 = 12", "24 : 2 = 12", "(1+2)·4=12"])
+def test_a_true_calculation_counts_by_its_result(answer: str) -> None:
+    assert right(answer, row("Wie gross ist das Produkt?", "12"))
+
+
+@pytest.mark.parametrize("answer", ["2·6=13", "2·7=12", "6+6", "12+0=12=12", "12:0=12", "2·6=12 Hunde"])
+def test_a_false_calculation_stays_wrong(answer: str) -> None:
+    assert not right(answer, row("Wie gross ist das Produkt?", "12"))
+
+
+def test_quotation_marks_latex_and_the_clock() -> None:
+    word = row("Ergänze das Hilfsverb.", "wird")
+    for answer in ("«wird»", '"wird"', "„wird“", "“wird”"):
+        assert right(answer, word)
+    assert not right("«wurde»", word)
+    for answer in ("$\\frac{5}{4}$", "\\frac{5}{4}", "$5/4$"):
+        assert right(answer, row("Berechne.", "5/4"))
+    clock = row("Wie viel Uhr ist es?", "21:45")
+    assert right("21 Uhr 45", clock)
+    assert not right("21 Uhr 15", clock)
+    assert right("55 kg und 500 g", row("Wie schwer ist es?", "55.5", "55 kg 500 g"))
+    assert right("drei Mal", row("Wie oft?", "3", "3 mal"))
+
+
+def test_about_a_rounded_result() -> None:
+    assert right("≈ 3.14", row("Runde 3.14159 auf 0.01 genau.", "3.14"))
+    assert right("ca. 37.68", row("Wie gross ist die Fläche? Rechne mit $\\pi \\approx 3.14$.", "37.68"))
+    assert not right("ca. 3.1", row("Runde 3.14159 auf 0.01 genau.", "3.14"))

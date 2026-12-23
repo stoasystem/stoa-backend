@@ -21,7 +21,7 @@ be left out:
   before the number (`CHF 1200`);
 - **the name of the one quantity asked for** (`AB = 5`, `BA = 5`, `∠E = 70°`).
   Another name of the figure stays wrong, and so does a value in degrees that is no angle
-  (`AB = 6°`);
+  (`AB = 6°`; `asked_name.may_be_degrees` decides that for every answer);
 - **scientific notation**: `5·10^3` is read as `5000`, `10^-3` as `0.001`. Only this way round: a key
   in scientific notation still wants it. And not where the prompt itself shows
   that value as a power of ten: whoever is asked to write `5.2·10^4` as an
@@ -108,7 +108,7 @@ _NAMES: dict[str, tuple[str, ...]] = {
     "s": ("sekunde", "sekunden", "second", "seconds", "seconde", "secondes", "secondo",
           "secondi"),
     "min": ("minute", "minuten", "minutes", "minuto", "minuti"),
-    "h": ("stunde", "stunden", "hour", "hours", "heure", "heures", "ora", "ore"),
+    "h": ("stunde", "stunden", "hour", "hours", "hr", "hrs", "hrs.", "heure", "heures", "ora", "ore"),
     "km/h": ("kilometer pro stunde", "km pro stunde", "stundenkilometer",
              "kilometres per hour", "kilometers per hour", "km per hour",
              "kilometres par heure", "kilometres heure", "km par heure",
@@ -121,7 +121,8 @@ _NAMES: dict[str, tuple[str, ...]] = {
     "w": ("watt", "watts"),
     "kw": ("kilowatt", "kilowatts", "chilowatt"),
     "kwh": ("kilowattstunde", "kilowattstunden", "kilowatt hour", "kilowatt hours",
-            "kilowatt-hours", "kilowattheure", "kilowattheures", "chilowattora"),
+            "kilowatt-hours", "kilowattheure", "kilowattheures", "kilowatt-heure",
+            "kilowatt-heures", "chilowattora", "kilowattora"),
     "v": ("volt", "volts"),
     "a": ("ampere", "amperes", "amp", "amps"),
     "ω": ("ohm", "ohms"),
@@ -132,9 +133,21 @@ _NAMES: dict[str, tuple[str, ...]] = {
     "%": ("prozent", "percent", "per cent", "pour cent", "percento", "per cento"),
     "°c": ("grad celsius", "degree celsius", "degrees celsius", "degre celsius",
            "degres celsius", "grado celsius", "gradi celsius", "°celsius"),
-    "°": ("grad", "degree", "degrees", "degre", "degres", "grado", "gradi"),
+    "°": ("grad", "degree", "degrees", "degre", "degres", "grado", "gradi", "deg"),
     "chf": ("franken", "schweizer franken", "franc", "francs", "swiss francs",
             "francs suisses", "franco", "franchi", "franchi svizzeri"),
+}
+
+
+# What a speed is given by: `Kilometer pro Stunde`, `km an hour`, `chilometri all'ora`.
+_TIMES = {
+    "h": ("pro stunde", "in der stunde", "per hour", "an hour", "par heure", "a l'heure",
+          "all'ora", "per ora"),
+    "s": ("pro sekunde", "in der sekunde", "per second", "a second", "par seconde",
+          "al secondo", "per secondo"),
+    "s2": ("pro sekunde im quadrat", "pro quadratsekunde", "pro sekunde hoch 2",
+           "per second squared", "per second per second", "par seconde carree",
+           "par seconde au carre", "al secondo quadrato", "al secondo al quadrato"),
 }
 
 
@@ -150,6 +163,18 @@ def _unit_names() -> dict[str, str]:
                 names[f"{name} {square}"] = f"{unit}2"
             for cube in ("cube", "cubes", "cubo", "cubi"):
                 names[f"{name} {cube}"] = f"{unit}3"
+            for half in ("sq", "square"):
+                names[f"{half} {name}"] = f"{unit}2"
+            names[f"{name} squared"] = f"{unit}2"
+        # The symbol with the words of a square: `72 sq m`, `72 mq`, `72 qm`, `72 m carres`.
+        for square in (f"sq {unit}", f"sq. {unit}", f"square {unit}", f"{unit} squared",
+                       f"{unit}q", f"q{unit}", f"{unit} carre", f"{unit} carres",
+                       f"{unit} quadrato", f"{unit} quadrati"):
+            names[square] = f"{unit}2"
+        for time, words in _TIMES.items():
+            for name in (unit, *spellings.split()):
+                for per in words:
+                    names[f"{name} {per}"] = f"{unit}/{time}"
     # Inflected once more in German: `in Metern`, `in Zentimetern`.
     for name, unit in list(names.items()):
         if name.endswith("meter"):
@@ -164,7 +189,9 @@ _LENGTH_UNIT_NAMES = (
     "length units", "unite de longueur", "unites de longueur", "unita di lunghezza",
 )
 # A plain `units` names it in an answer only: a prompt may count units of anything.
-_LENGTH_UNIT_WRITINGS = (_LENGTH_UNIT, "unit", "units", "unite", "unites", "unita")
+_LENGTH_UNIT_WRITINGS = (
+    _LENGTH_UNIT, "einheit", "einheiten", "unit", "units", "unite", "unites", "unita",
+)
 
 _UNIT_BY_NAME = {**_unit_names(), **dict.fromkeys(_LENGTH_UNIT_NAMES, _LENGTH_UNIT)}
 _UNIT_BY_SYMBOL = {symbol: unit for unit, symbols in _SYMBOLS.items() for symbol in symbols}
@@ -173,8 +200,19 @@ _UNIT_BY_WRITING = {
     **_UNIT_BY_NAME,
     **{symbol.lower(): unit for symbol, unit in _UNIT_BY_SYMBOL.items()},
     **dict.fromkeys(_LENGTH_UNIT_WRITINGS, _LENGTH_UNIT),
+    # `m·s⁻²`, `m s^-2`, `ms^-2`, `m/s/s`.
+    **{
+        writing: f"{length}/s{power}"
+        for length in ("m", "km")
+        for power, writings in (
+            ("", (f"{length}·s^-1", f"{length} s^-1", f"{length}s^-1")),
+            ("2", (f"{length}·s^-2", f"{length} s^-2", f"{length}s^-2", f"{length}/s/s",
+                   f"{length}/s^2")),
+        )
+        for writing in writings
+    },
 }
-_MAX_UNIT_WORDS = 3
+_MAX_UNIT_WORDS = 5
 # A unit composed of symbols (`N/C`, `J/(kg·°C)`): only the same symbols name it.
 _COMPOUND_UNIT = re.compile(r"[A-Za-zΩμ°()\d]+(?:[/·][A-Za-zΩμ°()\d]+)+")
 # After a unit, these make it a rate (`Liter pro Tag`), another unit altogether.
@@ -361,6 +399,8 @@ def _counted(language: str, text: str, *, dative: bool = False) -> _Counted | No
             break
         if _unit_at([word.text]) is not None:
             return None  # a rate: `Liter pro Tag` is not answered in litres
+        if language == "de" and word.low == "sich":
+            continue  # `sich schneidende Geraden`
         if word.low not in _BEFORE_NOUN and _is_noun(language, word.text):
             break
         if word.last or index >= 4 or not _may_precede(
@@ -522,7 +562,7 @@ _ASKS_LENGTH = re.compile(
     r"(?:wie gross (?:ist|sind)|berechne|bestimme|ermittle)(?: dann)? (?:der|die|den) (?:\w+ )?"
     # Not every compound: a Stichprobenumfang or Quartilsabstand is no length.
     r"(?:(?:seiten|kanten|bogen)?längen?|umfang|\w*radius|durchmesser|(?:brennpunkt)?abstand)\b"
-    r"|wie lang (?:ist|sind)(?: dann)? (?:\$|(?:der|die|das|eine?) (?:\w+ )?"
+    r"|wie lang (?:ist|sind)(?: dann)? (?:\$|(?:er|sie|es)\?|(?:der|die|das|eine?) (?:\w+ )?"
     r"\w*(?:seite|kathete|hypotenuse|sehne|achse|diagonale|strecke|kante|schenkel|höhe)\b)"
     r")",
     re.IGNORECASE,
@@ -542,12 +582,6 @@ _IN_UNIT = {
 }
 
 
-_HAS_ANGLES = re.compile(
-    r"\\angle|∠|\\circ|°|\bgrad\b|winkel|\bdegrees?\b|\bangle|\bdegrés?\b|\bgrad[oi]\b|\bangol",
-    re.IGNORECASE,
-)
-
-
 @dataclass(frozen=True)
 class _Asked:
     """What one prompt asks for."""
@@ -559,8 +593,6 @@ class _Asked:
     counts: bool
     #: The values the prompt itself shows as a power of ten.
     powers: frozenset[Decimal]
-    #: Whether the prompt has angles, so that a letter can be one.
-    angles: bool
 
 
 # `10³` written with superscript digits, which NFKC alone would turn into `103`.
@@ -591,7 +623,7 @@ def _read(prompt: str) -> _Asked:
     text = _POWER_OF_TEN.sub(
         lambda match: "10^" + unicodedata.normalize("NFKC", match.group(1)), prompt
     )
-    text = unicodedata.normalize("NFKC", text).translate(_APOSTROPHES)
+    text = unicodedata.normalize("NFKC", text.replace("$\\Omega$", "Ω")).translate(_APOSTROPHES)
     # What a prompt quotes is the material of the exercise, not its question.
     text = _QUOTED.sub("«»", text)
     remark = _UNIT_REMARK.search(text)
@@ -662,7 +694,6 @@ def _read(prompt: str) -> _Asked:
         units=frozenset(units),
         names=_asked_names(asking[0]) if asking else frozenset(),
         powers=frozenset(powers),
-        angles=_HAS_ANGLES.search(text) is not None,
     )
 
 
@@ -791,7 +822,6 @@ def _without_what_is_asked(answer: str, asked: _Asked) -> Iterator[str]:
 
 
 _NAMED = re.compile(r"([^=]+)=([^=;]+)")
-_IN_DEGREES = re.compile(r"\d ?(?:°|grad\b|grad[oi]\b|degrees?\b|degrés?\b)(?! ?c)")
 _ANGLE_WORD = re.compile(r"^(?:der |the |l')?(?:winkel|angle|angolo|∡|<) ?")
 
 
@@ -800,15 +830,7 @@ def _without_name(answer: str, asked: _Asked) -> str | None:
     if match is None:
         return None
     name = _ANGLE_WORD.sub("∠", match.group(1).strip()).replace(" ", "").strip("|")
-    if name not in asked.names:
-        return None
-    value = match.group(2).strip()
-    # A bare number also counts with a degree sign (`answer_judging`), but `AB = 6°` has
-    # a wrong unit: `AB` is a length, and `x` an angle only where the prompt has angles.
-    may_be_angle = name.startswith("∠") or name in _GREEK.values() or (
-        len(name) == 1 and asked.angles
-    )
-    return None if _IN_DEGREES.search(value) and not may_be_angle else value
+    return match.group(2).strip() if name in asked.names else None
 
 
 # A number in scientific notation or a power of ten, and at most its unit (`5·10^3 m2`).
@@ -841,6 +863,35 @@ def _without_nameless_length(asked: _Asked, figure: object) -> _Asked:
     return replace(asked, units=asked.units - {_LENGTH_UNIT})
 
 
+def _with_symbol(answer: str) -> str | None:
+    """A number with its unit written out, with the symbol (`21 kilometer pro stunde` as
+    `21 km/h`): the unit is the same one, so it counts where the author lists it."""
+    words = _SIGN_UNIT.sub(" ", answer).split()
+    if not 2 <= len(words) <= _MAX_UNIT_WORDS + 1 or not words[0][-1].isdigit():
+        return None
+    unit = _UNIT_BY_WRITING.get(_plain(" ".join(words[1:])))
+    return None if unit is None else f"{words[0]}{'' if unit in {'%', '°', '°c'} else ' '}{unit}"
+
+
+def takes_degrees(prompt: str) -> bool:
+    """Whether a value a prompt asks for may be written in degrees: not where it counts
+    things or asks for a length or for another unit."""
+    asked = _read(prompt)
+    if asked.counted is not None:
+        return asked.counted.unit in {"°", "°c"}
+    if asked.units:
+        return not asked.units.isdisjoint({"°", "°c"})
+    return _ASKS_LENGTH.search(prompt) is None
+
+
+def asked_units(prompt: str) -> frozenset[str]:
+    """The unit a prompt wants its answer in; empty where it names none or several."""
+    asked = _read(prompt)
+    if asked.counted is not None and asked.counted.unit is not None:
+        return frozenset({asked.counted.unit})
+    return asked.units
+
+
 def counts_things(prompt: str) -> bool:
     """Whether a prompt asks for a number of things (`Wie viele Kommas fehlen?`)."""
     return _read(prompt).counts
@@ -855,6 +906,8 @@ def readings(answer: str, prompts: Iterable[str], figure: object = None) -> list
     the prompts name none for.
     """
     found: dict[str, None] = {}
+    if (symbol := _with_symbol(answer)) is not None:
+        found[symbol] = None
     asks = [_read(prompt) for prompt in dict.fromkeys(prompts)] or [_read("")]
     powers = frozenset(power for asked in asks for power in asked.powers)
     for asked in asks:
