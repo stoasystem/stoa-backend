@@ -311,7 +311,7 @@ _ASKS_COORDINATE = re.compile(r"\$([A-Za-z])\$-(Koordinate|Wert|Achsenabschnitt)
 _INTERCEPT = frozenset("b q c n t".split())
 _JOINED = re.compile(r"\s*(?:und|,|sowie)\s*\$|\s*[-+·:/]")
 _VARIABLE = re.compile(r"(?<![^\W\d_])([^\W\d_](?:\d+)?)(?![^\W\d_]|\d)")
-_GIVES = re.compile(r"(?<![^\W\d_)])([^\W\d_]\d*)=-?\d+(?:\.\d+)?(?:/\d+)?(?![\w^(+*/·√-])")
+_GIVES = re.compile(r"(?<![^\W\d_)])([^\W\d_]\d*)=-?\d+(?:\.\d+)?(?:(?<=10)\^-?\d+|/\d+)?(?![\w^(+*/·√-])")
 _SENTENCE = re.compile(r"(?<=[.?!:])\s+(?=[A-ZÄÖÜ($«])")
 
 
@@ -408,7 +408,7 @@ def _read(prompt: str) -> _Named:
     given_as_written = {
         name
         for formula in re.findall(_FORMULA, text)
-        for name in _GIVES.findall(re.sub(r"[\s{}_]", "", formula))
+        for name in _GIVES.findall(re.sub(r"[\s{}_]|\\times|\\cdot", "", formula))
     } | set(plain)
     asked: frozenset[str] = frozenset()
     quantity: _Quantity | None = None
@@ -1077,6 +1077,13 @@ def _squared(answer: str, prompt: str, named: _Named) -> str | None:
     segments = {run.lower() for run in re.findall(r"\$([A-Z]{2})\$", prompt)}
     ends = match.group(1)
     return match.group(2) if ends is None or not segments or {ends, ends[::-1]} & segments else None
+
+
+def takes_half_perimeter(prompt: str) -> bool:
+    """Whether a perimeter is asked for and `p` is free: Italian schools write it `2p`, for `p`
+    is half of it."""
+    named = _read(prompt)
+    return named.quantity is not None and "perimetro" in named.quantity.names and "p" not in named.letters
 
 
 _IN_BARS = re.compile(r"\|([^|=]+)\|=(.+)")

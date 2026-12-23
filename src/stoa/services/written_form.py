@@ -25,7 +25,9 @@ words. This module reads what a pupil writes around or instead of the plain valu
 - **a logarithm** or **a common multiple** that is true: `log2(8) = 3`, `kgV(4,6) = 12`;
 - **two steps** where the prompt asks for both and both are right: `3x+4=22; x=6`;
 - **the prompt's own word** for all it counts: `35 rote Blumen`, not `35 gelbe Blumen`;
-- **money**: `40-6=CHF 34`, `10 Fr. 80 Rp.`;
+- **money**: `40-6=CHF 34`, `10 Fr. 80 Rp.`, `1.50 Fr. pro Setzling` where the price of one is
+  asked for;
+- **how many times**: `8x`, `2-mal; 1.25-mal`;
 - **the dimension** asked for (`35 m hoch`) and **a times sign** before a letter (`5+5*i`);
 - **a fraction** for a decimal key, where the prompt does not ask for the decimal.
 
@@ -57,6 +59,8 @@ def _asks(prompts: list[str], pattern: str) -> bool:
 
 def _question(prompt: str) -> str:
     """The sentence with the question mark, or the last that is no remark in brackets."""
+    # `damit sie 96 Fr. einnimmt?`: the dot ends no sentence.
+    prompt = re.sub(r"\bFr\.\s(?=[a-zäöüàéè\d?])", "Fr ", prompt)
     sentences = [part for part in _SENTENCE.split(_low(prompt)) if part]
     asking = [part for part in sentences if "?" in part]
     plain = [part for part in sentences if not part.startswith("(")]
@@ -199,7 +203,7 @@ def _unit(word: str) -> str | None:
 def _calculated(answer: str, prompts: list[str]) -> Iterator[str]:
     if len(answer) > _LONGEST_CALCULATION:
         return
-    parts = re.sub(r"\bfr\.", "fr", answer.replace("÷", ":")).split("=")
+    parts = re.sub(r"\bfr\.", "fr", worded_form.part_of(answer).replace("÷", ":")).split("=")
     result = re.fullmatch(rf"({_NUMBER})(.*)", parts[-1])
     # `48÷2` and `20/80=0.25=25%`: each side has to come to the result.
     if len(set(parts)) < max(2, len(parts)) or result is None or result.group(1).endswith("/0"):
@@ -531,6 +535,47 @@ def _money(answer: str, _prompts: list[str]) -> Iterator[str]:
         yield f"{parts.group(1)}.{int(parts.group(2)):02d} fr"
 
 
+# `1.5 fr. pro setzling`, where one of them is what the question asks the price of.
+_PRICE_OF_ONE = re.compile(
+    rf"(?:{_CURRENCY} ?({_AMOUNT})|({_AMOUNT}) (?:chf|s?fr\.?|franken|francs?|franchi|franco))"
+    r" ?(?:pro |per |par |je |a |al |the |/)(?:1 )?([^\W\d_]{2,})"
+)
+_ONE_COSTS = re.compile(r"\b(?:1|eine?|a|an|one|une?|un[oa]?)[ '](\w+)")
+_ASKS_PRICE_OF_ONE = re.compile(r"\bstückpreis\b|\bkostet (?:1|eine?) \w+")
+_PIECES = frozenset("stück piece pièce pezzo unité".split())
+
+
+def _price_of_one(answer: str, prompts: list[str]) -> Iterator[str]:
+    match = _PRICE_OF_ONE.fullmatch(answer)
+    if match is None or not _asks(prompts[:1], _ASKS_PRICE_OF_ONE.pattern):
+        return
+    by_piece = _asks(prompts[:1], r"\bstückpreis\b")
+    of_one: set[str] = set(_PIECES) if by_piece else set()
+    for question in map(_question, prompts):
+        of_one |= set(re.findall(r"\w{4,}", question) if by_piece else _ONE_COSTS.findall(question)[:1])
+    said = match.group(3)
+    if any(asked_form.is_one_of(said, word) for word in of_one) or (
+        (unit := asked_form.unit_written(said)) is not None
+        and unit in map(asked_form.unit_written, of_one)
+    ):
+        yield f"{match.group(1) or match.group(2)} fr"
+
+
+# `8x` and `8×` where the author lists `8-mal`; each value of a list with its `-mal`.
+_TIMES_SIGN = re.compile(rf"({_AMOUNT}) ?[x·]")
+_SO_MANY_TIMES = re.compile(rf"({_AMOUNT})(?:[ -]?(?:mal|times|fois|volte|fach)| ?[x·])")
+
+
+def _so_many_times(answer: str, prompts: list[str]) -> Iterator[str]:
+    sign = _TIMES_SIGN.fullmatch(answer)
+    if sign is not None:
+        yield f"{sign.group(1)} mal"
+        yield f"{sign.group(1)}-mal"
+    items = [_SO_MANY_TIMES.fullmatch(item.strip()) for item in answer.split(";")]
+    if len(items) > 1 and all(items) and _asks(prompts[:1], r"\bwie ?viel ?mal\b|\bwie oft\b|wievielfache"):
+        yield ";".join(item.group(1) for item in items if item)
+
+
 # `35 m hoch`, where the question asks how high.
 _DIMENSIONS = tuple(
     (asks, re.compile(rf"(\d(?:[.\d]*) [^\W\d_]+) (?:{words})"))
@@ -709,7 +754,7 @@ def _all_described(prompt: str, noun: str, said: list[str], *, after: bool) -> b
 
 _RULES = (
     _logarithm, _two_steps, _described, _signs, _mixed, _solution_set, _roots, _calculated, _with_rate, _rest, _about, _times,
-    _question_words, _direction, _where, _box, _whose, _asked_thing, _chance, _lists, _money, _dimension, _times_letter,
+    _question_words, _direction, _where, _box, _whose, _asked_thing, _chance, _lists, _money, _price_of_one, _so_many_times, _dimension, _times_letter,
     _other_words,
 )
 
@@ -785,3 +830,34 @@ def of_several_numbers(submitted: str, prompts: Iterable[str]) -> list[str]:
     if result != int(match.group("result")) or not set(numbers) <= shown:
         return []
     return [f"{result}{match.group('rest')}"]
+
+
+_TUPLE = re.compile(r"\s*\(([^()=]+)\)\s*=\s*\(([^()=]+)\)\s*")
+_ONE_NAME = re.compile(r"\s*[^\W\d_](?:_?\d)?\s*")
+_ONE_VALUE = re.compile(r"\s*[-−]?\d+(?:[.,]\d+)?(?:/\d+)?\s*")
+_CHOOSES = re.compile(r"\s*([^\W\d_])\s*\((\d+),(\d+)\)\s*=(.*)")
+
+
+def by_places(submitted: str, prompts: Iterable[str]) -> list[str]:
+    """`(x|y|z)=(2|3|6)` as `x=2; y=3; z=6`, for names the prompt has or a point's, and `C(5,0)=1` with its comma as a separator.
+    Read as typed: normalized, `5,0` is a decimal."""
+    chooses = _CHOOSES.fullmatch(submitted)
+    if chooses is not None:
+        return [f"{chooses.group(1)}({chooses.group(2)};{chooses.group(3)})={chooses.group(4)}"]
+    both = _TUPLE.fullmatch(submitted)
+    if both is None:
+        return []
+    names = re.split(r"[,;|/]", both.group(1))
+    if len(names) < 2 or len(set(map(str.strip, names))) < len(names) or not all(map(_ONE_NAME.fullmatch, names)):
+        return []
+    known = {"x", "y"}.union(*(re.findall(r"(?<![^\W\d_])[^\W\d_](?![^\W\d_])", prompt) for prompt in prompts))
+    letters = {name.strip()[0] for name in names}
+    # `a=(1, 0)`: a vector is no coordinate.
+    vectors = {letter for prompt in prompts for letter in re.findall(r"([^\W\d_])\s*=\s*\(", prompt)}
+    if not letters <= known - vectors:
+        return []
+    for separator in (r"[;|]", r",\s+", r",", r"/"):
+        values = re.split(separator, both.group(2))
+        if len(values) == len(names) and all(map(_ONE_VALUE.fullmatch, values)):
+            return ["; ".join(f"{name.strip()}={value.strip()}" for name, value in zip(names, values, strict=True))]
+    return []

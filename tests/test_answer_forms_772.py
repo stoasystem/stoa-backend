@@ -1,4 +1,4 @@
-"""The findings of the eleventh and twelfth sample of the exercise bank (stoa-backend#772): articles,
+"""The findings of the eleventh to thirteenth sample of the exercise bank (stoa-backend#772): articles,
 points, degrees and unit prefixes that say something else, and right answers written with
 their calculation, their two steps or as a fraction."""
 
@@ -206,6 +206,50 @@ CASES: list[tuple[dict[str, Any], list[str], list[str]]] = [
     (row("Wie viele m hoch ist das Gebäude?", "35"),
      ["35 m hoch", "35 m high", "35 m de haut", "35 m alto"], ["35 m lang", "35 m tief", "35 cm hoch"]),
     (row("Wie lang ist die Feder in cm?", "13"), ["13 cm lang", "13 cm long"], ["13 cm hoch"]),
+    # --- the thirteenth sample ---
+    # A given value in scientific notation is given all the same.
+    (row("Im Feld $E = 2\\times 10^{3}$ N/C wird $q = -5\\times 10^{-6}$ C um 0.2 m verschoben. "
+         "Um wie viele J ändert sich ihre potentielle Energie?", "0.002", "0.002 J"),
+     ["ΔE=0.002 J", "W=0.002 J", "0.002 J"], ["q=0.002 J", "E=0.002", "q=0.002"]),
+    # No times sign before a bracket.
+    (row("Berechne $a$.", "8"),
+     ["2(1+3)=8", "(3-1)(1+3)=8", "(1+3)(2) = 8", "2(1+3)=2·4=8"],
+     ["2(1+4)=8", "2(1+3)=9", "2+(1+3)=8", "(3-1)(1+4)=8"]),
+    (row("Berechne den grössten Tagesgewinn. (Einheit: Fr.)", "450", "450 Fr"),
+     ["(35-20)(100-70)=450"], ["(35-20)(100-60)=450"]),
+    # `von` between a fraction and a number; between two numbers it is no product.
+    (row("Berechne $\\frac{4}{13}$ von 169.", "52"),
+     ["4/13 von 169 = 52", "4/13 of 169 = 52", "4/13 de 169 = 52", "4/13 di 169 = 52"],
+     ["4/13 von 169 = 53", "13/4 von 169 = 52", "4 von 13 = 52"]),
+    # The unknowns in brackets, each with its value.
+    (row("Löse das System $x=2$, $x+y=5$, $y+z=9$. (Gib $x$, $y$ und $z$ in dieser Reihenfolge an, "
+         "durch Semikolons getrennt.)", "2; 3; 6", "x=2; y=3; z=6"),
+     ["(x|y|z)=(2|3|6)", "(x,y,z)=(2,3,6)", "(x; y; z) = (2; 3; 6)", "(z|y|x)=(6|3|2)"],
+     ["(x|y|z)=(6|3|2)", "(z|y|x)=(2|3|6)", "(x|y|z)=(2|3)", "(a|b|c)=(2|3|6)", "(x|x|x)=(2|3|6)"]),
+    (row("$a=(1, 0)$, $b=(0, 1)$. Wie lauten die beiden Koordinaten von $a+b$? "
+         "(Durch ein Semikolon getrennt: $x$; $y$)", "1; 1", "(1; 1)"),
+     ["(x|y)=(1|1)"], ["(a|b)=(1|1)"]),
+    # How many times.
+    (row("Wie oft prellt Lena den Ball mehr als Mia?", "8", "8-mal"),
+     ["8x", "8×", "8 x", "8-mal"], ["9x", "x8", "8y", "8x=8y"]),
+    (row("Wie viele Kinder sind es?", "8", "8 Kinder"), ["8 Kinder"], ["8x", "8×", "8-mal"]),
+    (row("Wievielmal so hoch ist die zweite Säule, und wievielmal so gross ist der Umsatz? "
+         "(durch ein Semikolon getrennt)", "2; 1.25"),
+     ["2-mal; 1.25-mal", "2 times; 1.25 times", "2 fois; 1.25 fois", "2 volte; 1.25 volte"],
+     ["1.25-mal; 2-mal", "2 kg; 1.25 kg", "2-mal; 1.5-mal"]),
+    # The price of one.
+    (row("Zu welchem Stückpreis muss sie die übrigen Setzlinge verkaufen, damit sie 96 Fr. einnimmt?",
+         "1.50", "1.50 Fr."),
+     ["1.50 Fr. pro Setzling", "CHF 1.50 pro Setzling", "1.50 Fr. pro Stück"],
+     ["1.50 Fr. pro kg", "1.60 Fr. pro Setzling", "1.50 kg pro Setzling"]),
+    (row("Wie viele Franken kostet 1 kg Bergkäse?", "42.50", "42.50 Fr."),
+     ["42.50 Fr. pro kg", "42.50 Fr./kg", "42.50 CHF per kg", "42.50 Fr. pro Kilogramm"],
+     ["42.50 Fr. pro g", "42.50 Fr. pro Stück", "42.50 Fr. pro 100 g", "4.25 Fr. pro kg"]),
+    (row("Wie viele Franken kostet eine Fahrt von 12 km?", "42", "42 Fr."),
+     ["42 Fr."], ["42 Fr. pro km"]),
+    # The comma in `C(5,0)` separates.
+    (row("Wie viel ist $C(5,0)$?", "1"),
+     ["C(5,0)=1", "C(5, 0)=1", "C(5;0)=1"], ["C(5,1)=1", "C(6,0)=1", "C(5,0)=5"]),
 ]
 
 
@@ -221,3 +265,20 @@ def test_the_right_answer_counts(answer: str, exercise: dict[str, Any]) -> None:
 )
 def test_what_says_something_else_is_wrong(answer: str, exercise: dict[str, Any]) -> None:
     assert not judge_challenge(answer, exercise, locale="de")
+
+
+@pytest.mark.parametrize(
+    ("german", "italian", "locale", "right"),
+    [
+        ("Wie viele Zentimeter misst sein Umfang?", "Quanti centimetri misura il suo perimetro?", "it", True),
+        ("Wie viele Zentimeter misst sein Umfang?", "Quanti centimetri misura il suo perimetro?", "de", False),
+        # Of a circle, and where the perimeter is not what is asked for.
+        ("Wie viele Zentimeter misst sein Umfang?", "Quanti cm misura la sua circonferenza?", "it", False),
+        ("Der Umfang ist 40 cm. Wie lang ist die Seite in cm?",
+         "Il perimetro è 40 cm. Quanto è lungo il lato in cm?", "it", False),
+    ],
+)
+def test_the_italian_name_of_a_perimeter(german: str, italian: str, locale: str, right: bool) -> None:
+    challenge = row(german, "26", "26 cm", it=italian)
+    assert judge_challenge("2p = 26 cm", challenge, locale=locale) is right
+    assert not judge_challenge("2p = 13 cm", challenge, locale=locale)

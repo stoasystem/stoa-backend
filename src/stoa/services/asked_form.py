@@ -783,6 +783,11 @@ def _singulars(plural: str) -> set[str]:
     return forms
 
 
+def is_one_of(word: str, plural: str) -> bool:
+    """Whether a word names one of what another names, or is that word."""
+    return word in _singulars(plural)
+
+
 def _without_french_accents(word: str) -> str:
     """`élèves` as many type it; an umlaut is a letter of its own."""
     return word.translate(str.maketrans("éèêëàâçîïôûù", "eeeeaaciiouu"))

@@ -419,7 +419,7 @@ def _with_preposition(answer: str, prompts: list[str]) -> Iterator[str]:
         yield _MORE.sub("", said)
 
 
-_CALCULATION = re.compile(r"((?:[\d.+\-·:/() x^√%]|(?<=%) (?:von|of|de|di)(?= )){3,60})=(-?\d+(?:\.\d+)?(?:/\d+)?)([^=]*)")
+_CALCULATION = re.compile(r"((?:[\d.+\-·:/() x^√%]|(?<=[%\d]) (?:von|of|de|di)(?= )){3,60})=(-?\d+(?:\.\d+)?(?:/\d+)?)([^=]*)")
 _OPERATIONS = {
     ast.Add: lambda a, b: a + b,
     ast.Sub: lambda a, b: a - b,
@@ -438,6 +438,11 @@ def _root(value: Fraction) -> Fraction:
     if value < 0 or Fraction(parts[0] ** 2, parts[1] ** 2) != value:
         raise ValueError(value)
     return Fraction(*parts)
+
+
+def part_of(text: str) -> str:
+    """A calculation with a times sign for the `von` after a percentage or a fraction."""
+    return re.sub(r"(%|(?<![\d./])\d+/\d+) (?:von|of|de|di) (?=\d)", r"\1·", text)
 
 
 def value_of(text: str) -> Fraction | None:
@@ -461,13 +466,14 @@ def value_of(text: str) -> Fraction | None:
             return Fraction(str(node.value))
         raise ValueError(text)
 
-    # `45% von 1200` is `45/100·1200`.
-    plain = re.sub(r"(?<=%) (?:von|of|de|di) (?=\d)", "*", text)
+    # `45% von 1200` is `45/100·1200` and `4/13 von 169` is `4/13·169`; `3 von 5` is no product.
+    plain = part_of(text)
     plain = re.sub(r"(\d+(?:\.\d+)?)%", r"(\1/100)", plain)
     plain = re.sub(r" ?x ?", "*", plain.replace("·", "*").replace(":", "/")).strip()
     if "**" in plain or "//" in plain or re.search(r"[^\W\d_]", plain):
         return None
     plain = re.sub(r"√(\d+(?:\.\d+)?)", r"√(\1)", plain).replace("^", "**")
+    plain = re.sub(r"(?<=[\d)]) ?(?=\()", "*", plain)  # `2(1+3)`, `(35-20)(100-70)`
     plain = re.sub(r"(?<=[\d)])√", "*√", plain).replace("√", "root")
     try:
         return of(ast.parse(plain, mode="eval").body)
@@ -478,7 +484,7 @@ def value_of(text: str) -> Fraction | None:
 def _calculated(answer: str, _prompts: list[str]) -> Iterator[str]:
     match = _CALCULATION.fullmatch(answer)
     if match is None or not re.search(
-        r"[\d)%] ?(?:[+\-·:/x^]|von|of|de|di) ?[\d(√]|√", match.group(1)
+        r"[\d)%] ?(?:[+\-·:/x^]|von|of|de|di) ?[\d(√]|√|[\d)] ?\(", match.group(1)
     ):
         return
     value = value_of(match.group(1))

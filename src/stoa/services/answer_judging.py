@@ -664,7 +664,12 @@ def judge_challenge(
         return True
     if not typed:
         return False
-    several = written_form.of_several_numbers(submitted, prompts)
+    several = written_form.of_several_numbers(submitted, prompts) + written_form.by_places(submitted, prompts)
+    if locale == "it" and (half := re.fullmatch(r"\s*2\s?p\s*=(.*)", submitted)) and (
+        asked_name.takes_half_perimeter(asked)
+        and any("perimetro" in prompt.lower() for prompt in prompts)  # no `circonferenza`
+    ):
+        several.append(f"p={half.group(1)}")  # `2p = 26`, the perimeter
     if any(map(right, several)):
         return True
     written += several
