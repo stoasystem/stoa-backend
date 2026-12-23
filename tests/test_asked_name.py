@@ -185,6 +185,85 @@ def test_what_the_question_does_not_name_outright(
     test_the_asked_name_counts_and_another_does_not(prompt, key, good, bad)
 
 
+@pytest.mark.parametrize(
+    ("prompt", "key", "good", "bad"),
+    [
+        # A point: its coordinates are `x` and `y`, whatever letters the prompt gives them.
+        ("$P$ hat die Koordinaten $(a, b)$. Bestimme $a$ und $b$ (getrennt: $a$; $b$).", "5; -2",
+         ["x=5; y=-2", "a=5; b=-2", "P=(5|-2)", "P = (5, -2)", "P=(5; -2)"],
+         ["x=-2; y=5", "Q=(5|-2)", "P=(-2|5)", "m=5; n=-2"]),
+        ("Welche Koordinaten hat das Spiegelbild von P(2|-7) an der $x$-Achse? Gib $x$- und "
+         "$y$-Koordinate durch ein Semikolon getrennt ein $(x; y)$.", "2; 7",
+         ["x=2; y=7", "P'=(2|7)"], ["x=7; y=2", "P=(2|7)", "Q=(2|7)"]),
+        ("Es ist $B(3, 0)$. Gib die Koordinaten des Bildpunkts $B'$ an ($x$-Koordinate, dann "
+         "$y$-Koordinate, z. B. A(1; 5)).", "6; 3", ["x=6; y=3", "B'=(6|3)"], ["B=(6|3)", "A=(6|3)"]),
+        ("Bestimme den Scheitelpunkt von $y=-2x^{2}+8x-3$. Gib $x$- und $y$-Koordinate an.", "2; 5",
+         ["S=(2|5)", "x=2; y=5"], ["x=5; y=2"]),
+        ("Schnittpunkte von $y=x^{2}-2x-3$ mit der $x$-Achse. (Gib nur die beiden "
+         "$x$-Koordinaten an.)", "-1; 3", ["x=-1; x=3", "x_1=-1; x_2=3"], ["x=-1; y=3"]),
+        ("Der Punkt $(2, m)$ liegt auf dem Graphen von $y=2x-1$. Bestimme $m$.", "3",
+         ["m=3", "y=3"], ["x=3"]),
+        ("Der Punkt $P(a, 5)$ liegt auf dem Graphen von $y=-x+3$. Bestimme $a$.", "-2",
+         ["a=-2", "x=-2"], ["y=-2"]),
+        # The side of a triangle has the letter of the corner opposite, not of an angle at it.
+        ("Im Dreieck $ABC$ ist $\\angle B=\\angle C$ und $AB=7$. Wie lang ist $AC$?", "7",
+         ["b=7", "AC=7", "CA=7"], ["a=7", "c=7", "BC=7"]),
+        ("In $\\triangle ABC$ ist $\\angle A=30^{\\circ}$ und $AB=10$. Wie lang ist $BC$?", "5",
+         ["a=5"], ["b=5", "c=5"]),
+        # The term of a sequence.
+        ("Wie lautet das 3. Glied der Folge 3, 5, 7, 9?", "7",
+         ["a_3=7", "u_3=7", "u3=7", "u₃=7", "T_3=7", "b_3=7"], ["a_2=7", "u_2=7", "u_1=7"]),
+        ("Geometrische Folge mit $a_{1}=2$, $q=3$. Wie gross ist $a_{4}$?", "54",
+         ["a_4=54", "u_4=54"], ["a_1=54", "u_1=54", "q=54"]),
+        # The index of a quantity; one the prompt asks about has to be that one.
+        ("$R_{2} = 6$ Ω und $R_{3} = 3$ Ω sind parallel. Wie gross ist der Strom durch $R_{3}$ in A?",
+         "2", ["I_3 = 2", "I_3 = 2 A", "I₃ = 2 A", "I = 2 A"], ["I_1 = 2 A", "I_2=2", "R_3=2", "U_3=2"]),
+        ("Es fliessen 0.2 A. Die Spannung wird erhöht. Wie gross ist jetzt die Stromstärke in A?",
+         "0.6", ["I_2 = 0.6 A", "I=0.6"], ["U_2=0.6"]),
+        ("Die Primärspule liegt an 230 V. Berechne die Spannung an der Sekundärspule. (in V)", "12",
+         ["U_2=12", "U=12 V"], ["U_1=12", "I_2=12"]),
+        ("$U_{1} = 230$ V. Berechne die Stromstärke $I_{1}$ in der Primärspule. (in A)", "0.2",
+         ["I_1=0.2", "I_1 = 0.2 A"], ["I_2=0.2", "U_1=0.2"]),
+        # One kind of energy or force is not another.
+        ("Wie gross ist die potentielle Energie der Kugel in J?", "13",
+         ["E_pot = 13 J", "E_p=13", "E_1=13", "E=13"], ["E_kin = 13 J", "E_k = 13"]),
+        ("Wie gross ist seine kinetische Energie in J?", "9", ["E_kin=9"], ["E_pot=9", "E_p=9"]),
+        ("Wie viele N beträgt die mittlere Kraft des Seils auf ihn?", "1000",
+         ["F = 1000 N", "F_1=1000", "F_S = 1000 N"], ["F_G = 1000", "F_N = 1000 N", "F_R=1000"]),
+        ("Wie gross ist die Widerstandskraft in N?", "5000",
+         ["F = 5000 N", "F_R=5000", "F_W = 5000 N", "F_D=5000"], ["F_G=5000", "F_N = 5000 N", "G=5000"]),
+        ("Wie gross ist ihre Gewichtskraft in N?", "500", ["F_G=500", "G = 500 N"], ["F_N=500", "F_R=500"]),
+        # A number of corners, not an area.
+        ("Ein Prisma hat 21 Kanten. Wie viele Ecken hat seine Grundfläche?", "7",
+         ["n=7", "x=7"], ["V=7", "U=7"]),
+        ("Wie viele cm² hat seine Grundfläche?", "7", ["A=7"], ["V=7", "n=7"]),
+        ("Wie viele N zeigt die Waage an?", "720", ["F_N=720"], ["F_G=720"]),
+    ],
+)
+def test_a_name_that_says_the_same_in_another_way(
+    prompt: str, key: str, good: list[str], bad: list[str]
+) -> None:
+    # The bank lists a point's coordinates as a pair too.
+    pair = key.replace("; ", "|")
+    listed = [f"({pair})", f"({pair.replace('|', ', ')})", f"({key})"] if "|" in pair else []
+    exercise = row(prompt, key, *listed)
+    for answer in good:
+        assert right(answer, exercise), answer
+    for answer in bad:
+        assert not right(answer, exercise), answer
+
+
+def test_the_other_solution_has_an_index_or_none() -> None:
+    exercise = row(
+        "Eine Lösung von $x^{2}+kx+6=0$ ist 2. Bestimme $k$ und die andere Lösung.",
+        "-5; 3", "k=-5; x=3", "k=-5; x2=3",
+    )
+    for answer in ("k=-5; x=3", "k=-5; x_1=3", "k=-5; x_2=3"):
+        assert right(answer, exercise)
+    for answer in ("k=3; x_1=-5", "k=-5; y=3"):
+        assert not right(answer, exercise)
+
+
 def test_a_name_the_author_lists_always_counts() -> None:
     exercise = row("Hyperbel mit $a=3$. Wie lang ist die Hauptachse?", "6", "2a=6")
     assert right("2a=6", exercise)

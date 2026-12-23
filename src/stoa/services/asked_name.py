@@ -166,13 +166,30 @@ _BY_UNIT = {
         ("m/s2", "a g"),
         ("mg g kg t", "m"),
         ("s min h d", "t δt"),
-        ("n kn", "f fg fn fr g n t r"),
+        ("n kn", "f"),
         ("pa", "p"),
         ("ml cl dl l hl", "v"),
         ("°c", "t θ δt δθ"),
     )
     for unit in units.split()
 }
+# The names of one kind of force or energy, only where the question asks for that kind.
+_FORCES = tuple(
+    (re.compile(asked, re.IGNORECASE), frozenset(names.split()))
+    for asked, names in (
+        (r"^(?!.*komponente).*(?:gewicht|gravitation|schwerkraft)", "g fg"),
+        (r"normalkraft|druckkraft|\bdrückt\b|\bwaage\b|\bauf (?:die|den) (?:fahr)?(?:bahn|boden|tisch)\b",
+         "n fn"),
+        (r"reibung|widerstand|bremsend", "r fr fw fd ff fres"),
+        (r"resultierend|rückstell", "r fr fres"),
+        (r"zugkraft|\w*seil(?:s|es)?\b|schnur", "t fs ft fz fseil fzug"),
+        (r"lorentz|leiter|draht", "fl"),
+        (r"auftrieb", "fa fb"),
+        (r"zentripetal", "fz fc fr"),
+    )
+)
+_KINETIC = frozenset({"ek", "ekin"})
+_POTENTIAL = frozenset({"ep", "epot"})
 _FORMULA = r"\$([^$]+)\$"
 _ASKS = (
     r"(?:berechne|bestimme|ermittle|was ist|wie (?:gross|lang|hoch|breit|weit|viel) (?:ist|sind|muss)"
@@ -242,6 +259,16 @@ class _Named:
     orders: tuple[tuple[str, ...], ...]
     #: The names of the values asked for together, in their order; empty for one value.
     listed: tuple[str, ...]
+    #: Other names of what is asked for: `y` for the `$m$` of a point `$(2, m)$`.
+    also: frozenset[str]
+    #: Names of something else, though the prompt does not use them.
+    never: frozenset[str]
+    #: The index a quantity has where the question gives one: `durch $R_{3}$`.
+    index: str
+    #: Whether both coordinates of one point are asked for.
+    coordinates: bool
+    #: Each point of the prompt with the coordinates it gives it, if any.
+    points: tuple[tuple[str, str], ...]
 
 
 def _spellings(formula: str) -> frozenset[str]:
@@ -323,6 +350,12 @@ def _read(prompt: str) -> _Named:
     limit = _ASKS_LIMIT.search(asking)
     solves = _SOLVES.search(text)
     noun = next(reversed(list(_ASKS_NOUN.finditer(asking))), None)
+    if (
+        noun is not None
+        and re.match(r"wie viele? \S+ hat", noun.group(0), re.IGNORECASE)
+        and asked_form.counts_things(prompt)
+    ):
+        noun = None  # `Wie viele Ecken hat seine Grundfläche`: a number, no area.
     if only:
         asked = _spellings(only[-1].group(1))
     elif direct:
@@ -389,14 +422,120 @@ def _read(prompt: str) -> _Named:
     if not asked and quantity is None and not units:
         if re.search(r"\bwie vielen?\b", asking, re.IGNORECASE) is not None:
             quantity = _COUNT
+    question = sentences[questions[-1]] if questions else next(
+        (sentence for sentence in reversed(sentences) if not sentence.startswith("(")), text
+    )
+    listed = _listed(asking)
+    also, never = _sides(text, asked)
+    also |= (_in_point(text, asked) | (_in_sequence(text, asked) - letters)) - given
     orders = tuple(
         tuple(dict.fromkeys(_canonical(match) for match in re.findall(_FORMULA, sentence)))
         for sentence in sentences
     )
     return _Named(
-        asked, quantity, frozenset(letters), frozenset(given), frozenset(given_as_written),
-        orders, _listed(asking),
+        asked,
+        _of_its_kind(quantity, question) if quantity is not None else None,
+        frozenset(letters), frozenset(given), frozenset(given_as_written),
+        orders, listed, also, never, _index(question),
+        _asks_coordinates(text, listed) and given.isdisjoint({"x", "y"}), _points(text),
     )
+
+
+def _of_its_kind(quantity: _Quantity, question: str) -> _Quantity:
+    """The names of the force or the energy a question asks for, without those of another."""
+    names = quantity.names
+    if names == frozenset({"f"}) and quantity.strict:
+        names = names.union(*(more for asked, more in _FORCES if asked.search(question)))
+    elif "ekin" in names:
+        if re.search(r"potentiell|lageenergie|höhenenergie", question, re.IGNORECASE):
+            names -= _KINETIC
+        if re.search(r"kinetisch|bewegungsenergie", question, re.IGNORECASE):
+            names -= _POTENTIAL
+    return quantity if names == quantity.names else replace(quantity, names=names)
+
+
+def _index(question: str) -> str:
+    """The one index in a question: 3 for `der Strom durch $R_{3}$`, 2 for the secondary."""
+    found = set(re.findall(r"\$[^$]*?[A-Za-z]_\{?(\d)\}?[^$]*\$", question))
+    if not found:
+        found = {digit for word, digit in (("primär", "1"), ("sekundär", "2"))
+                 if word in question.lower()}
+    return found.pop() if len(found) == 1 else ""
+
+
+def _sides(text: str, asked: frozenset[str]) -> tuple[frozenset[str], frozenset[str]]:
+    """The letter of the side `$AC$` of a triangle `$ABC$`, and those of its other sides."""
+    triangles = set(re.findall(r"(?:dreiecks?\s+\$|\\triangle\s*)([A-Z]{3})(?![A-Z'])", text, re.I))
+    corners = {frozenset(name) for name in triangles if name.isupper()}
+    if len(corners) != 1 or not asked:
+        return frozenset(), frozenset()
+    letters = {letter.lower() for letter in next(iter(corners))}
+    ends = set(min(asked, key=len))
+    if len(ends) != 2 or not ends < letters or len(asked) != 2:
+        return frozenset(), frozenset()
+    small = {
+        letter
+        for formula in re.findall(_FORMULA, text)
+        for letter in re.findall(r"(?<![A-Za-z\\])[a-z](?![A-Za-z])", formula)
+    }
+    side = letters - ends
+    return frozenset(side - small), frozenset(ends)
+
+
+# `$(2, m)$`, `$P(a, b)$`: a point by its coordinates.
+_PAIR = re.compile(r"\(\s*([^(),;|$]+?)\s*[,;|]\s*([^(),;|$]+?)\s*\)")
+
+
+def _in_point(text: str, asked: frozenset[str]) -> frozenset[str]:
+    """`y` where the letter asked for is the second coordinate of a point, `x` for the first."""
+    if len(asked) != 1 or not re.search(r"\bpunkt", text, re.I) or "ntervall" in text:
+        return frozenset()
+    letter = next(iter(asked))
+    places = {
+        "xy"[index]
+        for pair in _PAIR.findall(text)
+        for index, value in enumerate(pair)
+        if value.lower() == letter
+    }
+    return frozenset(places) if len(places) == 1 else frozenset()
+
+
+def _in_sequence(text: str, asked: frozenset[str]) -> frozenset[str]:
+    """`u3` for the third term of a sequence, as French and English books write it."""
+    if not re.search(r"folge\b|\bglied\b", text, re.IGNORECASE):
+        return frozenset()
+    term = next((name for name in asked if re.fullmatch(r"a\d+", name)), None)
+    if term is None:
+        return frozenset()
+    return frozenset(f"{letter}{term[1:]}" for letter in ("utbx" if "a" in asked else "u"))
+
+
+def _asks_coordinates(text: str, listed: tuple[str, ...]) -> bool:
+    """Whether the two values asked for are the coordinates of one point."""
+    if not re.search(
+        r"(?<!-)koordinaten|\$x\$-(?:koordinate)?,?\s*(?:und|dann)[^$]*\$y\$-koordinate"
+        r"|\$x\$-koordinate[^$]*\$y\$-koordinate",
+        text, re.IGNORECASE,
+    ):
+        return False
+    return listed in {(), ("x", "y")} or listed in _PAIR.findall(text)
+
+
+def _points(text: str) -> tuple[tuple[str, str], ...]:
+    """The points a prompt names: `P` with `5.-2`, or with nothing."""
+    text = re.sub(r"\bz\. ?B\.", "", text.replace("′", "'"))
+    found = dict.fromkeys(re.findall(r"(?<![^\W\d_])(?<!\\)([A-Z]'*)(?![^\W\d_]|')", text), "")
+    found |= {
+        name: _canonical(f"{x},{y}")
+        for name, x, y in re.findall(rf"(?<![A-Za-z\\])([A-Z]'*)\s*{_PAIR.pattern}", text)
+        if not re.search(r"[A-Za-z]", x + y)
+    }
+    # The usual letters of a vertex and of a centre.
+    found |= {name: "" for name, word in (("S", "scheitel"), ("M", "mittelpunkt"))
+              if name not in found and word in text.lower()}
+    # The image of `$P(2|-7)$` is `P'`, whether or not the prompt says so.
+    found |= {f"{name}'": "" for name in tuple(found) if f"{name}'" not in found}
+    return tuple((name.lower(), place) for name, place in found.items())
 
 
 def _listed(asking: str) -> tuple[str, ...]:
@@ -443,6 +582,10 @@ def _is_given(name: str, named: _Named, written: frozenset[str]) -> bool:
 
 def _may_be(name: str, named: _Named, written: frozenset[str]) -> bool:
     base = name.rstrip("0123456789") if len(name) > 1 else name
+    if name in named.never:
+        return False
+    if name in named.also:
+        return True
     if named.asked:
         # `x1` is one of the solutions `x`; `a3` is not `a2`.
         if name in named.asked or (
@@ -460,6 +603,11 @@ def _may_be(name: str, named: _Named, written: frozenset[str]) -> bool:
             return not _is_given(name, named, written) and not (
                 named.quantity is _COUNT and name in named.letters
             )
+        if named.quantity.strict and base in named.quantity.names:
+            # `$I_{3}$` is the current through `$R_{3}$`, `$I_{1}$` another.
+            return not _is_given(name, named, written) and (
+                name[len(base):] == named.index if named.index else name not in named.letters
+            )
         if named.quantity.strict and name not in {"x", "y", "z"}:
             return False
         return not {name, base} & (named.quantity.others | named.letters | named.given)
@@ -470,6 +618,19 @@ def _may_be(name: str, named: _Named, written: frozenset[str]) -> bool:
 
 _NAMED_VALUE = re.compile(r"([^\W\d_](?:_?\d+)?)=([^=]+)")
 _ANY_NAME = re.compile(r"(?<![\w'])([^\W\d_](?:_?\d+)?)\s*=")
+
+
+# `P=(5|-2)`.
+_POINT = re.compile(r"([^\W\d_]'*) ?= ?\(([^()]*[,;|][^()]*)\)")
+
+
+def _is_point(answer: re.Match[str], named: _Named) -> bool:
+    """Whether an answer names a point of the prompt, and not one it gives another place:
+    `$P(2|-7)$` is not its own mirror image."""
+    place = _canonical(answer.group(2).replace("|", ","))
+    return not named.points or any(
+        name == answer.group(1) and at in {"", place} for name, at in named.points
+    )
 
 
 def names_in(answers: Iterable[str]) -> frozenset[frozenset[str]]:
@@ -492,8 +653,18 @@ def allows(
     """Whether every letter an answer names a value by can be what the prompt asks for,
     or is one the author lists. `written` are the names as the pupil typed them."""
     named = _read(prompt)
+    if (point := _POINT.fullmatch(answer.lower())) is not None:
+        return _is_point(point, named)
     names = [name.replace("_", "") for name in _ANY_NAME.findall(answer.lower())]
-    if frozenset(names) in by_author:
+    # The other solution may be `x`, `x1` or `x2`, whichever the author lists beside `k`.
+    plain = [re.sub(r"^x[12]$", "x", name) for name in names]
+    if frozenset(names) in by_author or (
+        len(set(plain)) == len(names) > 1
+        and frozenset(plain) in {frozenset(re.sub(r"^x[12]$", "x", name) for name in listed)
+                                 for listed in by_author}
+    ):
+        return True
+    if named.coordinates and names in (["x", "y"], ["y", "x"]):
         return True
     if len({name.rstrip("0123456789") for name in names}) > 1:
         # `k=2;b=-1`: each value has a name of its own.
@@ -588,10 +759,14 @@ def readings(
 ) -> Iterator[str]:
     """The value of a normalized answer that names it the way the prompt does."""
     named = _read(prompt)
+    if (point := _POINT.fullmatch(answer)) is not None:
+        if _is_point(point, named):
+            yield f"({point.group(2)})"
+        return
     for value in (_in_place(answer, named), _written_in_full(answer, prompt, named)):
         if value is not None:
             yield value
-    names = named.asked
+    names = named.asked | named.also
     if named.quantity is not None and "wahrscheinlichkeit" in named.quantity.asked.pattern:
         # The event has no name in the prompt.
         names = names | ({"p(a)", "p(e)"} if not named.letters else set())
