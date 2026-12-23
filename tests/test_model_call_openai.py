@@ -449,3 +449,111 @@ def test_any_other_refusal_is_not_asked_again() -> None:
 def test_the_default_model_has_a_configuration() -> None:
     [model_id] = Settings.model_fields["preferred_model_ids"].default
     assert MODELS[model_id] is SOL
+
+
+# ── A model's own prompt and answer format ───────────────────────────────────
+
+
+def _configure(monkeypatch: pytest.MonkeyPatch, **fields: Any) -> ModelConfig:
+    model = ModelConfig(**{**TERRA.model_dump(), **fields})
+    monkeypatch.setitem(MODELS, TERRA.model_id, model)
+    return model
+
+
+def _json_reply() -> httpx.Response:
+    text = json.dumps(INPUT)
+    return _sse(
+        CREATED,
+        {"type": "response.output_item.added", "output_index": 1, "item": {"type": "message"}},
+        {"type": "response.output_text.delta", "output_index": 1, "delta": text[:5]},
+        {"type": "response.output_text.delta", "output_index": 1, "delta": text[5:]},
+        {"type": "response.completed", "response": {"usage": USAGE}},
+    )
+
+
+def test_each_model_is_sent_the_prompt_written_for_it() -> None:
+    own = model_call.Prompt("Own.", " Own tail.", TOOL)
+    shared = model_call.Prompt("System.", "Tail.", TOOL)
+    provider = OpenAI(lambda: _refused(429, "rate_limit_exceeded"))
+    bedrock = FakeAdapter(answer=INPUT)
+
+    result = _call(
+        provider,
+        bedrock,
+        admission=lambda *_: model_call.Admit(),
+        prompt_for=lambda model: own if model.provider is Provider.OPENAI else shared,
+    )
+
+    assert isinstance(result, model_call.Answered)
+    assert provider.sent[0]["instructions"] == provider.counted[0]["instructions"] == "Own. Own tail."
+    assert "Own." not in json.dumps(bedrock.requests[0])
+
+
+def test_a_model_may_be_asked_for_json_text_instead_of_the_tool(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    _configure(monkeypatch, answer_format="json_schema")
+    provider, partials = OpenAI(_json_reply), []
+
+    result = _call(
+        provider,
+        FakeAdapter(),
+        admission=lambda *_: model_call.Admit(),
+        on_partial=partials.append,
+    )
+
+    assert isinstance(result, model_call.Answered)
+    assert json.loads(result.tool_input) == INPUT
+    assert partials == [json.dumps(INPUT)[:5], json.dumps(INPUT)]
+    (sent,), (counted,) = provider.sent, provider.counted
+    assert not {"tools", "tool_choice", "parallel_tool_calls"} & set(sent)
+    assert sent["text"] == counted["text"] == {
+        "format": {
+            "type": "json_schema",
+            "name": "give_it",
+            "description": "Give it.",
+            "strict": True,
+            "schema": dict(TOOL.input_schema),
+        }
+    }
+
+
+def test_json_text_is_not_an_answer_from_a_model_that_was_given_the_tool() -> None:
+    result = _call(OpenAI(_json_reply), FakeAdapter())
+
+    assert isinstance(result, model_call.PaidUnusable)
+    assert result.category == model_call.MALFORMED_RESPONSE
+
+
+def test_only_openai_can_be_asked_for_json_text() -> None:
+    with pytest.raises(ValueError, match="only the OpenAI adapter"):
+        ModelConfig(model_id="m", provider=Provider.BEDROCK, answer_format="json_schema")
+
+
+@pytest.mark.parametrize("star_map", [False, True])
+@pytest.mark.parametrize("style", ["standard", "vivid"])
+def test_the_ask_prompt_follows_the_models_configuration(
+    monkeypatch: pytest.MonkeyPatch, star_map: bool, style: str
+) -> None:
+    asker = ask_answer.Asker(
+        student_id="s", subject="math", grade="Grade 6", locale="de", answer_style=style
+    )
+    system, tail = ask_answer.system_prompts(asker, star_map=star_map)
+    tool = ask_answer.answer_tool(star_map=star_map)
+
+    def prompt(model: ModelConfig) -> model_call.Prompt:
+        return ask_answer.model_prompt(model, system=system, system_tail=tail, tool=tool)
+
+    assert prompt(TERRA) == model_call.Prompt(system, tail, tool)
+
+    held = prompt(_configure(monkeypatch, prompt="hold_back_result"))
+    assert "Never give the final answer directly" not in held.system
+    assert "leave the last step to the student" in held.system
+    assert "never the result itself" in held.tool.input_schema["properties"]["answer"]["description"]
+    assert held.system_tail == tail
+    # The shared tool is left as every other model gets it.
+    assert ask_answer.answer_tool(star_map=star_map) == tool
+
+    as_json = prompt(_configure(monkeypatch, answer_format="json_schema"))
+    assert "give_answer" not in as_json.system + as_json.system_tail
+    assert "one JSON object" in as_json.system

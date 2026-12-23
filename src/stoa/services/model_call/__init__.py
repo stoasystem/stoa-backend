@@ -249,6 +249,15 @@ class Usage:
 
 
 @dataclass(frozen=True, slots=True)
+class Prompt:
+    """What a model is told, and the tool it answers through."""
+
+    system: str
+    system_tail: str
+    tool: Tool
+
+
+@dataclass(frozen=True, slots=True)
 class Answered:
     """The tool was called: its input as the model wrote it, as JSON text."""
 
@@ -346,8 +355,11 @@ class _Candidate:
     connection: Connection | None = None
 
 
-def _route(body: Mapping[str, Any]) -> list[_Candidate]:
-    """The models to ask, in order: the preferred ones that can be reached, then Bedrock's."""
+def _route(body_for: Callable[[ModelConfig], dict[str, Any]]) -> list[_Candidate]:
+    """The models to ask, in order: the preferred ones that can be reached, then Bedrock's.
+
+    `body_for` writes the request the way one model takes it.
+    """
     settings = config.settings()
     bedrock_id = settings.bedrock_model_id
     chosen: list[tuple[ModelConfig, str]] = []
@@ -367,7 +379,7 @@ def _route(body: Mapping[str, Any]) -> list[_Candidate]:
     for model, invoked_id in chosen:
         adapter = _adapter(model.provider)
         if adapter is not None:
-            route.append(_Candidate(model, invoked_id, adapter, _body_for(model, body)))
+            route.append(_Candidate(model, invoked_id, adapter, body_for(model)))
     return route
 
 
@@ -378,6 +390,8 @@ def _body_for(model: ModelConfig, body: Mapping[str, Any]) -> dict[str, Any]:
         fitted.pop("temperature", None)
     if model.reasoning_effort is not None:
         fitted["reasoning_effort"] = model.reasoning_effort
+    if model.answer_format != "tool":
+        fitted["answer_format"] = model.answer_format
     return fitted
 
 
@@ -397,24 +411,35 @@ def call(
     on_partial: Callable[[str], None] | None = None,
     correlation_id: str | None = None,
     clock: Callable[[], float] = time.monotonic,
+    prompt_for: Callable[[ModelConfig], Prompt] | None = None,
 ) -> Result:
     """Ask the model once for `tool`'s input, done by `deadline` (on `clock`).
+
+    `prompt_for` gives the prompt one model is to have in place of `system`,
+    `system_tail` and `tool`; the tool keeps its name.
 
     `on_partial` is told the tool input received so far each time more of it
     arrives. Only what the admission hook raises comes out as an exception.
     """
     if clock() >= deadline:
         return NotSent(DEADLINE_EXCEEDED, retryable=True)
-    route = _route(
-        _invoke_body(
-            system=system,
-            system_tail=system_tail,
-            messages=messages,
-            tool=tool,
-            max_tokens=max_tokens,
-            temperature=temperature,
+    shared = Prompt(system=system, system_tail=system_tail, tool=tool)
+
+    def body_for(model: ModelConfig) -> dict[str, Any]:
+        prompt = shared if prompt_for is None else prompt_for(model)
+        return _body_for(
+            model,
+            _invoke_body(
+                system=prompt.system,
+                system_tail=prompt.system_tail,
+                messages=messages,
+                tool=prompt.tool,
+                max_tokens=max_tokens,
+                temperature=temperature,
+            ),
         )
-    )
+
+    route = _route(body_for)
     if admission is not None:
         route = _counted(route, deadline=deadline, clock=clock, correlation_id=correlation_id)
         if not route:
@@ -771,9 +796,11 @@ __all__ = [
     "AdmissionHook",
     "Answered",
     "CostClass",
+    "ModelConfig",
     "NotInstalled",
     "NotSent",
     "PaidUnusable",
+    "Prompt",
     "Refuse",
     "Result",
     "Tool",

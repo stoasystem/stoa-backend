@@ -73,8 +73,14 @@ def request_body(model_id: str, body: Mapping[str, Any]) -> dict[str, Any]:
     """The Responses request that asks what `body` asks."""
     request = {
         **_counted_fields(model_id, body),
-        "tool_choice": {"type": "function", "name": body["tool_choice"]["name"]},
-        "parallel_tool_calls": False,
+        **(
+            {}
+            if _asks_for_json(body)
+            else {
+                "tool_choice": {"type": "function", "name": body["tool_choice"]["name"]},
+                "parallel_tool_calls": False,
+            }
+        ),
         "max_output_tokens": body["max_tokens"],
         "store": False,
         "stream": True,
@@ -86,28 +92,39 @@ def request_body(model_id: str, body: Mapping[str, Any]) -> dict[str, Any]:
     return request
 
 
+def _asks_for_json(body: Mapping[str, Any]) -> bool:
+    """Whether the answer comes as JSON text rather than as the tool's input."""
+    return body.get("answer_format") == "json_schema"
+
+
 def _counted_fields(model_id: str, body: Mapping[str, Any]) -> dict[str, Any]:
     """The part of the request that is input tokens, which is all the count takes."""
-    return {
+    tools = [
+        {
+            "type": "function",
+            "name": tool["name"],
+            "description": tool["description"],
+            "strict": tool["strict"],
+            "parameters": (
+                _strict_schema(tool["input_schema"]) if tool["strict"] else tool["input_schema"]
+            ),
+        }
+        for tool in body["tools"]
+    ]
+    fields = {
         "model": model_id,
         "instructions": "".join(block["text"] for block in body["system"]),
         "input": [
             {"role": message["role"], "content": _content(message["content"])}
             for message in body["messages"]
         ],
-        "tools": [
-            {
-                "type": "function",
-                "name": tool["name"],
-                "description": tool["description"],
-                "strict": tool["strict"],
-                "parameters": (
-                    _strict_schema(tool["input_schema"]) if tool["strict"] else tool["input_schema"]
-                ),
-            }
-            for tool in body["tools"]
-        ],
     }
+    if not _asks_for_json(body):
+        return {**fields, "tools": tools}
+    (tool,) = tools
+    schema = {"type": "json_schema", "schema": tool["parameters"]}
+    schema.update({key: tool[key] for key in ("name", "description", "strict")})
+    return {**fields, "text": {"format": schema}}
 
 
 def _content(content: Any) -> Any:
@@ -193,7 +210,9 @@ class OpenAIConnection:
         return Stream(
             # The reply's usage is not read without one.
             request_id=response.headers.get("x-request-id", "").strip() or "openai-unidentified",
-            events=_events(response),
+            events=_events(
+                response, text_as=body["tool_choice"]["name"] if _asks_for_json(body) else None
+            ),
         )
 
     def _send(
@@ -270,8 +289,14 @@ def _payloads(response: httpx.Response) -> Iterator[Mapping[str, Any]]:
             yield payload
 
 
-def _events(response: httpx.Response) -> Iterator[Mapping[str, Any]]:
-    """The stream as the events the call reads; it ends only on OpenAI's own last event."""
+def _events(
+    response: httpx.Response, *, text_as: str | None = None
+) -> Iterator[Mapping[str, Any]]:
+    """The stream as the events the call reads; it ends only on OpenAI's own last event.
+
+    `text_as` names the tool whose input the reply's text is, when it was asked for as JSON.
+    """
+    text_index: object = None
     try:
         for payload in _payloads(response):
             kind = payload.get("type")
@@ -289,6 +314,22 @@ def _events(response: httpx.Response) -> Iterator[Mapping[str, Any]]:
                         "index": payload.get("output_index"),
                         "content_block": {"type": "tool_use", "name": item.get("name")},
                     }
+            elif kind == "response.output_text.delta" and text_as is not None:
+                if text_index is None:
+                    text_index = payload.get("output_index")
+                    yield {
+                        "type": "content_block_start",
+                        "index": text_index,
+                        "content_block": {"type": "tool_use", "name": text_as},
+                    }
+                yield {
+                    "type": "content_block_delta",
+                    "index": payload.get("output_index"),
+                    "delta": {
+                        "type": "input_json_delta",
+                        "partial_json": payload.get("delta", ""),
+                    },
+                }
             elif kind == "response.function_call_arguments.delta":
                 yield {
                     "type": "content_block_delta",

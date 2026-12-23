@@ -35,12 +35,24 @@ class ModelConfig(BaseModel):
     # count may come out under what the reply is billed. A reply that read
     # more than was reserved cannot be settled.
     count_headroom: int = Field(default=0, ge=0)
+    # Which version of a prompt the model is given, where the caller has more
+    # than one (`ask_answer.model_prompt`): models read the same words differently.
+    prompt: Literal["standard", "hold_back_result"] = "standard"
+    # How the answer is asked for: as the forced call of the caller's tool, or
+    # as JSON text held to the tool's schema.
+    answer_format: Literal["tool", "json_schema"] = "tool"
 
     @model_validator(mode="after")
     def _reasoning_has_room(self) -> Self:
         reasons = self.reasoning_effort not in (None, "none")
         if reasons != (self.reasoning_tokens > 0):
             raise ValueError("a model that reasons needs reasoning_tokens, and only such a model")
+        return self
+
+    @model_validator(mode="after")
+    def _format_is_supported(self) -> Self:
+        if self.answer_format == "json_schema" and self.provider is not Provider.OPENAI:
+            raise ValueError("only the OpenAI adapter asks for JSON text")
         return self
 
 

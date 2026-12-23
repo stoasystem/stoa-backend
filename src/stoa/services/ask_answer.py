@@ -14,7 +14,7 @@ the message.
 """
 from __future__ import annotations
 
-from dataclasses import dataclass, field
+from dataclasses import dataclass, field, replace
 from decimal import Decimal
 import base64
 import json
@@ -1007,6 +1007,12 @@ def _reply(
         system_tail=student_prompt,
         messages=messages,
         tool=answer_tool(star_map=bool(star_map)),
+        prompt_for=lambda model: model_prompt(
+            model,
+            system=system_prompt,
+            system_tail=student_prompt,
+            tool=answer_tool(star_map=bool(star_map)),
+        ),
         max_tokens=config.settings().bedrock_max_tokens,
         temperature=ANSWER_TEMPERATURE,
         deadline=call.deadline_monotonic,
@@ -1055,6 +1061,69 @@ def system_prompts(
             student += _MEMORY_CONTEXT_BLOCK.format(memory_context=safe_memory)
     student = student.rstrip() + _LAST_INSTRUCTION.format(language_name=language_name(language))
     return shared, student
+
+
+# ── What one model is told differently ────────────────────────────────────────
+#
+# The prompt above is the standard one. A model whose `ModelConfig` names
+# another version gets it with these passages exchanged, each found exactly
+# once, so a change to the standard wording cannot leave one behind unseen.
+
+# "Never give the final answer directly" can be read as "steps first, then the
+# answer", and next to a field named `answer` some models read it so
+# (2026-12-23: gpt-6.3-astra stated the result in 12 of 12 questions).
+_HOLD_BACK_RESULT = (
+    (
+        "- Never give the final answer directly. Always explain step-by-step.",
+        "- Explain step by step, and leave the last step to the student. When the question has "
+        "a result (a number, a solved equation, a factorised expression, a finished sentence), "
+        "do not state that result anywhere in your reply: not in the steps, the answer, the "
+        "hints, the quick replies or the common mistakes. Work up to the step before it, then "
+        "ask the student to do that step and send you what they get. When the question asks how "
+        "something works or what a rule is, there is no result to hold back: explain it fully.",
+    ),
+    (
+        '"answer" sums up what the steps showed instead of working through them again.',
+        '"answer" sums up the method in a sentence or two and, when there is a result to find, '
+        "hands the last step to the student.",
+    ),
+)
+_HOLD_BACK_ANSWER_FIELD = (
+    "The closing text: the method in brief and, when the question has a result, the last step "
+    "for the student to do; never the result itself."
+)
+_AS_JSON_TEXT = (
+    (
+        "Give your whole reply as one call of the tool `give_answer` and write nothing else. "
+        "Its input has exactly this JSON shape",
+        "Give your whole reply as one JSON object and write nothing else. "
+        "It has exactly this shape",
+    ),
+)
+_STYLE_TOOL_REMINDER = "the one call of `give_answer`"
+
+
+def _exchanged(text: str, passages: Sequence[tuple[str, str]]) -> str:
+    for standard, other in passages:
+        if text.count(standard) != 1:
+            raise ValueError(f"the standard prompt no longer says once: {standard[:60]}")
+        text = text.replace(standard, other)
+    return text
+
+
+def model_prompt(
+    model: model_call.ModelConfig, *, system: str, system_tail: str, tool: model_call.Tool
+) -> model_call.Prompt:
+    """The standard prompt of an Ask answer, as `model` is configured to be told it."""
+    if model.prompt == "hold_back_result":
+        system = _exchanged(system, _HOLD_BACK_RESULT)
+        properties = dict(tool.input_schema["properties"])
+        properties["answer"] = {**properties["answer"], "description": _HOLD_BACK_ANSWER_FIELD}
+        tool = replace(tool, input_schema={**tool.input_schema, "properties": properties})
+    if model.answer_format == "json_schema":
+        system = _exchanged(system, _AS_JSON_TEXT)
+        system_tail = system_tail.replace(_STYLE_TOOL_REMINDER, "that one JSON object")
+    return model_call.Prompt(system=system, system_tail=system_tail, tool=tool)
 
 
 def _step_reporter(on_step: Callable[[int, str], None]) -> Callable[[str], None]:
