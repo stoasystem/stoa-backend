@@ -85,6 +85,9 @@ CASES: list[tuple[dict[str, Any], list[str], list[str]]] = [
     (row("Das Wievielfache der Fallbeschleunigung ist es?", "2"), ["2-fache"], ["m=2", "R=2"]),
     (row("Wie gross ist ein Nebenwinkel? (In Grad)", "110"), ["alpha=110°"], ["lambda=110"]),
     (row("Wie heisst der neue Zähler?", "3"), ["3"], ["lambda=3"]),
+    (row("Wie gross ist die spezifische Ladung $\\frac{q}{m}$ des Ions?", "2000"),
+     ["q/m=2000"], ["q=2000", "m=2000", "m/q=2000"]),
+    (row("Berechne $|-12|-|5|+|0|$.", "7"), ["x=7", "|-12|-|5|+|0|=7"], []),
     # The value of a function, an expression, an equation.
     (row("Gegeben ist $y=2x^{2}-1$. Wie gross ist $y$ für $x=-3$?", "17"),
      ["f(-3)=17", "y(-3)=17", "y=17"], ["f(2)=17", "f(3)=17", "x=17"]),

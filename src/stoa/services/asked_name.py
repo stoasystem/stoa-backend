@@ -472,6 +472,8 @@ def _read(prompt: str) -> _Named:
             own = _spellings(noun.group(3))
             if quantity is _GREATEST and own and not own & quantity.names:
                 asked, quantity = own, None
+            elif not noun.group(2) and any("/" in name for name in own):
+                asked, quantity = own, None  # `die spezifische Ladung $\\frac{q}{m}$`
             elif not noun.group(2) and own and quantity.names & {"zahl", "koeffizient"}:
                 asked, quantity = own | quantity.names, None
             elif not noun.group(2) and len(min(own, key=len, default="  ")) == 1:
@@ -738,7 +740,7 @@ def _may_be(name: str, named: _Named, written: frozenset[str]) -> bool:
         return True
     if named.asked:
         # `x1` is one of the solutions `x`; `a3` is not `a2`.
-        if any(asked.startswith("|") for asked in named.asked):
+        if any(re.fullmatch(r"\|[^|]+\|", asked) for asked in named.asked):
             return False  # nothing but `|a|` is the size of `a`
         if name[0] in "xnt" and any(re.match(r"[a-z]'*\(", asked) for asked in named.asked):
             return False  # `x = 7` for `$f(-2)$`
