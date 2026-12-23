@@ -698,7 +698,7 @@
         "36 litres",
         "48 litres"
       ],
-      "explanation": "V = 0,6·0,3·0,4 m³ ou 6·3·4 dm³ = 72 dm³. 3/4 × 72 = 54 litres.",
+      "explanation": "V = 0.6·0.3·0.4 m³ ou 6·3·4 dm³ = 72 dm³. 3/4 × 72 = 54 litres.",
       "correct_feedback": "Juste ! 54 litres.",
       "incorrect_feedback": "Calcule le volume en dm³ (1 dm = 10 cm), puis prends-en les 3/4."
     },
@@ -710,7 +710,7 @@
         "36 litri",
         "48 litri"
       ],
-      "explanation": "V = 0,6·0,3·0,4 m³ oppure 6·3·4 dm³ = 72 dm³. 3/4 × 72 = 54 litri.",
+      "explanation": "V = 0.6·0.3·0.4 m³ oppure 6·3·4 dm³ = 72 dm³. 3/4 × 72 = 54 litri.",
       "correct_feedback": "Giusto! 54 litri.",
       "incorrect_feedback": "Calcola il volume in dm³ (1 dm = 10 cm), poi prendine i 3/4."
     }
@@ -723,17 +723,17 @@
       "incorrect_feedback": "Area of a rectangle = length × width."
     },
     "fr": {
-      "prompt": "Une pièce rectangulaire mesure 4,5 m de long et 3,6 m de large. Combien de mètres carrés de moquette faut-il pour couvrir tout le sol ?",
-      "correct_answer": "16,2",
-      "explanation": "A = 4,5 × 3,6 = 16,2 m².",
-      "correct_feedback": "Juste ! 16,2 m².",
+      "prompt": "Une pièce rectangulaire mesure 4.5 m de long et 3.6 m de large. Combien de mètres carrés de moquette faut-il pour couvrir tout le sol ?",
+      "correct_answer": "16.2",
+      "explanation": "A = 4.5 × 3.6 = 16.2 m².",
+      "correct_feedback": "Juste ! 16.2 m².",
       "incorrect_feedback": "Aire du rectangle = longueur × largeur."
     },
     "it": {
-      "prompt": "Una stanza rettangolare è lunga 4,5 m e larga 3,6 m. Quanti metri quadrati di moquette servono per coprire tutto il pavimento?",
-      "correct_answer": "16,2",
-      "explanation": "A = 4,5 × 3,6 = 16,2 m².",
-      "correct_feedback": "Giusto! 16,2 m².",
+      "prompt": "Una stanza rettangolare è lunga 4.5 m e larga 3.6 m. Quanti metri quadrati di moquette servono per coprire tutto il pavimento?",
+      "correct_answer": "16.2",
+      "explanation": "A = 4.5 × 3.6 = 16.2 m².",
+      "correct_feedback": "Giusto! 16.2 m².",
       "incorrect_feedback": "Area del rettangolo = lunghezza × larghezza."
     }
   },
@@ -766,13 +766,13 @@
     },
     "fr": {
       "prompt": "Calcule 25 % de 80.",
-      "explanation": "25 % de 80 = 0,25 × 80 = 20.",
+      "explanation": "25 % de 80 = 0.25 × 80 = 20.",
       "correct_feedback": "Juste ! 25 % de 80 = 20.",
       "incorrect_feedback": "25 % = 1/4. Divise 80 par 4."
     },
     "it": {
       "prompt": "Calcola il 25 % di 80.",
-      "explanation": "Il 25 % di 80 = 0,25 × 80 = 20.",
+      "explanation": "Il 25 % di 80 = 0.25 × 80 = 20.",
       "correct_feedback": "Giusto! Il 25 % di 80 = 20.",
       "incorrect_feedback": "25 % = 1/4. Dividi 80 per 4."
     }
@@ -818,13 +818,13 @@
     },
     "fr": {
       "prompt": "30 % d’un nombre valent 45. Quel est ce nombre (100 %) ?",
-      "explanation": "45 / 0,3 = 150.",
+      "explanation": "45 / 0.3 = 150.",
       "correct_feedback": "Super ! Le nombre est 150.",
       "incorrect_feedback": "100 % = partie : pourcentage × 100 = 45 : 30 × 100."
     },
     "it": {
       "prompt": "Il 30 % di un numero è 45. Qual è il numero (100 %)?",
-      "explanation": "45 / 0,3 = 150.",
+      "explanation": "45 / 0.3 = 150.",
       "correct_feedback": "Ottimo! Il numero è 150.",
       "incorrect_feedback": "100 % = parte : percentuale × 100 = 45 : 30 × 100."
     }
@@ -875,15 +875,15 @@
     },
     "fr": {
       "prompt": "Après un rabais de 20 %, un t-shirt coûte encore CHF 32.–. Quel était son prix de départ ?",
-      "explanation": "80 % du prix de départ = 32 → prix de départ = 32 : 0,8 = CHF 40.–.",
+      "explanation": "80 % du prix de départ = 32 → prix de départ = 32 : 0.8 = CHF 40.–.",
       "correct_feedback": "Exact ! Prix de départ : CHF 40.–.",
-      "incorrect_feedback": "80 % du prix de départ = 32. Donc prix de départ = 32 : 0,8."
+      "incorrect_feedback": "80 % du prix de départ = 32. Donc prix de départ = 32 : 0.8."
     },
     "it": {
       "prompt": "Dopo uno sconto del 20 %, una maglietta costa ancora CHF 32.–. Qual era il prezzo iniziale?",
-      "explanation": "L’80 % del prezzo iniziale = 32 → prezzo iniziale = 32 : 0,8 = CHF 40.–.",
+      "explanation": "L’80 % del prezzo iniziale = 32 → prezzo iniziale = 32 : 0.8 = CHF 40.–.",
       "correct_feedback": "Esatto! Prezzo iniziale: CHF 40.–.",
-      "incorrect_feedback": "L’80 % del prezzo iniziale = 32. Quindi prezzo iniziale = 32 : 0,8."
+      "incorrect_feedback": "L’80 % del prezzo iniziale = 32. Quindi prezzo iniziale = 32 : 0.8."
     }
   },
   "prozentrechnung-l2-c3": {
@@ -1035,13 +1035,13 @@
     },
     "fr": {
       "prompt": "Un vélo coûte CHF 450.–. Son prix augmente de 10 %, puis baisse de 10 %. Combien coûte le vélo maintenant ?",
-      "explanation": "450 × 1,1 = 495. 495 × 0,9 = 445,5, donc CHF 445.50. La hausse et la baisse ne s’annulent pas.",
+      "explanation": "450 × 1.1 = 495. 495 × 0.9 = 445.5, donc CHF 445.50. La hausse et la baisse ne s’annulent pas.",
       "correct_feedback": "Exact ! CHF 445.50.",
       "incorrect_feedback": "+10 % de 450 = 495. Puis −10 % de 495 (et non de 450) !"
     },
     "it": {
       "prompt": "Una bicicletta costa CHF 450.–. Il prezzo aumenta del 10 % e poi diminuisce del 10 %. Quanto costa ora la bicicletta?",
-      "explanation": "450 × 1,1 = 495. 495 × 0,9 = 445,5, quindi CHF 445.50. L’aumento e la riduzione non si compensano.",
+      "explanation": "450 × 1.1 = 495. 495 × 0.9 = 445.5, quindi CHF 445.50. L’aumento e la riduzione non si compensano.",
       "correct_feedback": "Esatto! CHF 445.50.",
       "incorrect_feedback": "+10 % di 450 = 495. Poi −10 % di 495 (non di 450)!"
     }
