@@ -974,6 +974,23 @@ def _with_symbol(answer: str) -> str | None:
     return None if unit is None else f"{words[0]}{'' if unit in {'%', '°', '°c'} else ' '}{unit}"
 
 
+# The units a pupil meets with `m` for a thousandth and `M` for a million. A capital in
+# `15 CM` or `3 ML` says nothing else, so those stay.
+_WITH_PREFIX = r"([mM])(?i:Hz|eV|Wh|Pa|Ohm|[AVWJNCTFΩ])(?![^\W_])"
+_PREFIX_IN_TEXT = re.compile(rf"(?<![^\W_]){_WITH_PREFIX}")
+_PREFIX_IN_ANSWER = re.compile(rf"\d\s*{_WITH_PREFIX}")
+
+
+def another_prefix(submitted: str, texts: Iterable[str]) -> bool:
+    """Whether an answer, as typed, has a unit in millions where the exercise has it in
+    thousandths (`3 MA` for 3 mA), or the other way round."""
+    given = set(_PREFIX_IN_ANSWER.findall(submitted))
+    if not given:
+        return False
+    shown = {prefix for text in texts for prefix in _PREFIX_IN_TEXT.findall(text)}
+    return not given <= shown and ("M" in given or bool(shown))
+
+
 def takes_degrees(prompt: str) -> bool:
     """Whether a value a prompt asks for may be written in degrees: not where it counts
     things or asks for a length or for another unit."""
@@ -991,6 +1008,15 @@ def asked_units(prompt: str) -> frozenset[str]:
     if asked.counted is not None and asked.counted.unit is not None:
         return frozenset({asked.counted.unit})
     return asked.units
+
+
+def counted_noun(prompt: str, noun: str) -> tuple[str, ...] | None:
+    """The describing words of the noun a prompt counts, if it is this one (`small` for
+    `How many small cubes`)."""
+    asked = _read(prompt)
+    if not asked.counts or asked.counted is None or asked.counted.noun != noun:
+        return None
+    return asked.counted.before
 
 
 def counts_things(prompt: str) -> bool:

@@ -419,7 +419,7 @@ def _with_preposition(answer: str, prompts: list[str]) -> Iterator[str]:
         yield _MORE.sub("", said)
 
 
-_CALCULATION = re.compile(r"([\d.+\-·:/() x^√]{3,60})=(-?\d+(?:\.\d+)?(?:/\d+)?)([^=]*)")
+_CALCULATION = re.compile(r"((?:[\d.+\-·:/() x^√%]|(?<=%) (?:von|of|de|di)(?= )){3,60})=(-?\d+(?:\.\d+)?(?:/\d+)?)([^=]*)")
 _OPERATIONS = {
     ast.Add: lambda a, b: a + b,
     ast.Sub: lambda a, b: a - b,
@@ -455,11 +455,16 @@ def value_of(text: str) -> Fraction | None:
             return _OPERATIONS[type(node.op)](of(node.left), of(node.right))
         if isinstance(node, ast.UnaryOp) and isinstance(node.op, ast.USub):
             return -of(node.operand)
+        if isinstance(node, ast.UnaryOp) and isinstance(node.op, ast.UAdd):
+            return of(node.operand)
         if isinstance(node, ast.Constant) and isinstance(node.value, int | float):
             return Fraction(str(node.value))
         raise ValueError(text)
 
-    plain = re.sub(r" ?x ?", "*", text.replace("·", "*").replace(":", "/")).strip()
+    # `45% von 1200` is `45/100·1200`.
+    plain = re.sub(r"(?<=%) (?:von|of|de|di) (?=\d)", "*", text)
+    plain = re.sub(r"(\d+(?:\.\d+)?)%", r"(\1/100)", plain)
+    plain = re.sub(r" ?x ?", "*", plain.replace("·", "*").replace(":", "/")).strip()
     if "**" in plain or "//" in plain or re.search(r"[^\W\d_]", plain):
         return None
     plain = re.sub(r"√(\d+(?:\.\d+)?)", r"√(\1)", plain).replace("^", "**")
@@ -472,7 +477,9 @@ def value_of(text: str) -> Fraction | None:
 
 def _calculated(answer: str, _prompts: list[str]) -> Iterator[str]:
     match = _CALCULATION.fullmatch(answer)
-    if match is None or not re.search(r"[\d)] ?[+\-·:/x^] ?[\d(√]|√", match.group(1)):
+    if match is None or not re.search(
+        r"[\d)%] ?(?:[+\-·:/x^]|von|of|de|di) ?[\d(√]|√", match.group(1)
+    ):
         return
     value = value_of(match.group(1))
     if value is not None and not match.group(2).endswith("/0") and value == Fraction(match.group(2)):

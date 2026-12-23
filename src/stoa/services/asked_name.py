@@ -468,6 +468,8 @@ def _read(prompt: str) -> _Named:
             ),
             None,
         )
+        if quantity is not None and "fläche" in quantity.names:
+            quantity = _without_points(quantity, text)
         if quantity is not None and noun.group(3):
             own = _spellings(noun.group(3))
             if quantity is _GREATEST and own and not own & quantity.names:
@@ -539,6 +541,18 @@ def _read(prompt: str) -> _Named:
         re.search(r"gesamt(?!heit)", question, re.IGNORECASE) is not None,
         _asks_coordinates(text, listed) and given.isdisjoint({"x", "y"}), _points(text),
     )
+
+
+def _without_points(area: _Quantity, text: str) -> _Quantity:
+    """The names of an area without the letters the prompt has for a point: `O` is the centre
+    there. `A` stays, the letter of an area in every triangle `$ABC$` as well."""
+    formulas = " ".join(re.findall(_FORMULA, text))
+    points = {
+        letter.lower()
+        for run in re.findall(r"(?<![A-Za-z\\])[A-Z]{1,5}(?![A-Za-z_])", formulas)
+        for letter in run
+    }
+    return replace(area, names=area.names - (points - {"a"}))
 
 
 def _which(question: str) -> _Quantity | None:
@@ -638,6 +652,10 @@ def _sides(text: str, asked: frozenset[str]) -> tuple[frozenset[str], frozenset[
 _PAIR = re.compile(r"\(\s*([^(),;|$]+?)\s*[,;|]\s*([^(),;|$]+?)\s*\)")
 
 
+# `in der Form (x/y)`: coordinates with a bar between them, not a fraction.
+_WRITES_WITH_A_BAR = re.compile(r"\(\s*x\s*/\s*y\s*\)")
+
+
 def _in_point(text: str, asked: frozenset[str]) -> frozenset[str]:
     """`y` where the letter asked for is the second coordinate of a point, `x` for the first."""
     if len(asked) != 1 or not re.search(r"\bpunkt", text, re.I) or "ntervall" in text:
@@ -682,6 +700,11 @@ def _points(text: str) -> tuple[tuple[str, str], ...]:
         for name, x, y in re.findall(rf"(?<![A-Za-z\\])([A-Z]'*)\s*{_PAIR.pattern}", text)
         if not re.search(r"[A-Za-z]", x + y)
     }
+    if _WRITES_WITH_A_BAR.search(text):
+        found |= {
+            name: _canonical(f"{x},{y}")
+            for name, x, y in re.findall(r"(?<![A-Za-z\\])([A-Z]'*)\s*\((-?\d+)/(-?\d+)\)", text)
+        }
     # The usual letters of a vertex and of a centre.
     found |= {name: "" for name, word in (("S", "scheitel"), ("M", "mittelpunkt"))
               if name not in found and word in text.lower()}
@@ -783,11 +806,31 @@ _ANY_NAME = re.compile(r"(?<![\w'])([^\W\d_](?:_?\d+)?)\s*=")
 
 # `P=(5|-2)`.
 _POINT = re.compile(r"([^\W\d_]'*) ?= ?\(([^()]*[,;|][^()]*)\)")
+_POINT_WITH_A_BAR = re.compile(r"([^\W\d_]'*) ?= ?\((-?\d+/-?\d+)\)")
+_AUTHOR_POINT = re.compile(r"([^\W\d_]'*) ?=? ?\([^()]*[,;|/][^()]*\)")
 
 
-def _is_point(answer: re.Match[str], named: _Named) -> bool:
+def _point_in(answer: str, prompt: str) -> re.Match[str] | None:
+    """`P=(5|-2)`, and `P=(5/-2)` where the prompt writes a point so."""
+    return _POINT.fullmatch(answer) or (
+        _POINT_WITH_A_BAR.fullmatch(answer) if _WRITES_WITH_A_BAR.search(prompt) else None
+    )
+
+
+def points_in(answers: Iterable[str]) -> frozenset[str]:
+    """The names an author gives the asked point in some normalized answers (`D(7/7)`)."""
+    found = (_AUTHOR_POINT.fullmatch(answer) for answer in answers)
+    return frozenset(match.group(1) for match in found if match)
+
+
+def _is_point(answer: re.Match[str], named: _Named, by_author: frozenset[str]) -> bool:
     """Whether an answer names a point of the prompt, and not one it gives another place:
-    `$P(2|-7)$` is not its own mirror image."""
+    `$P(2|-7)$` is not its own mirror image. Where the author names the asked one, no other
+    point of the prompt will do."""
+    if by_author and answer.group(1) not in by_author and any(
+        name == answer.group(1) for name, _at in named.points
+    ):
+        return False
     place = _canonical(answer.group(2).replace("|", ","))
     return not named.points or any(
         name == answer.group(1) and at in {"", place} for name, at in named.points
@@ -810,12 +853,14 @@ def allows(
     prompt: str,
     by_author: frozenset[tuple[str, ...]] = frozenset(),
     written: frozenset[str] = frozenset(),
+    points: frozenset[str] = frozenset(),
 ) -> bool:
     """Whether every letter an answer names a value by can be what the prompt asks for,
-    or is one the author lists. `written` are the names as the pupil typed them."""
+    or is one the author lists. `written` are the names as the pupil typed them, `points`
+    those the author gives the asked point."""
     named = _read(prompt)
-    if (point := _POINT.fullmatch(answer.lower())) is not None:
-        return _is_point(point, named)
+    if (point := _point_in(answer.lower(), prompt)) is not None:
+        return _is_point(point, named, points)
     names = [name.replace("_", "") for name in _ANY_NAME.findall(answer.lower())]
     if set(names) in map(set, by_author) or _author_order(names, by_author) is not None:
         return True
@@ -852,12 +897,13 @@ def unnamed(
     prompt: str,
     by_author: frozenset[tuple[str, ...]] = frozenset(),
     written: frozenset[str] = frozenset(),
+    points: frozenset[str] = frozenset(),
 ) -> str | None:
     """A normalized answer whose every value has a letter, with the letters left out
     (`x=20;y=30` is `20;30`) and the values in the order the prompt names them; `None`
     for any other answer and for a letter that names something else."""
     items = [_NAMED_VALUE.fullmatch(item) for item in answer.split(";")]
-    if not all(items) or not allows(answer, prompt, by_author, written):
+    if not all(items) or not allows(answer, prompt, by_author, written, points):
         return None
     values = [(item.group(1).replace("_", ""), item.group(2)) for item in items if item]
     names = [name for name, _value in values]
@@ -943,10 +989,14 @@ _ANGLE_LETTERS = frozenset("αβγδεφθ")
 _GREEK_WORD = re.compile(rf"(?:^|(?<=;))({'|'.join(sorted(_GREEK, key=len, reverse=True))})(?==)")
 
 
-def _chain(answer: str, prompt: str, names: frozenset[str]) -> Iterator[str]:
+def _chain(
+    answer: str, prompt: str, names: frozenset[str], named: _Named, written: frozenset[str]
+) -> Iterator[str]:
     """`OP²=1+9=10` without the asked name, and `CD=AB=7` where the prompt gives `AB=7`."""
     first, *rest = answer.split("=")
-    if len(rest) < 2 or _canonical(first) not in names:
+    if len(rest) < 2 or ";" in answer or _canonical(first) not in names and not (
+        re.fullmatch(r"[^\W\d_]_?\d*", first) and _may_be(first.replace("_", ""), named, written)
+    ):
         return
     if len(rest) == 2 and _canonical("=".join(rest)) in map(_canonical, re.findall(_FORMULA, prompt)):
         yield rest[1]
@@ -977,12 +1027,15 @@ _ARTICLE = re.compile(r"^(?:(?:der|die|das|the|le|la|il|lo) |l')")
 
 
 def readings(
-    answer: str, prompt: str, written: frozenset[str] = frozenset()
+    answer: str,
+    prompt: str,
+    written: frozenset[str] = frozenset(),
+    points: frozenset[str] = frozenset(),
 ) -> Iterator[str]:
     """The value of a normalized answer that names it the way the prompt does."""
     named = _read(prompt)
-    if (point := _POINT.fullmatch(answer)) is not None:
-        if _is_point(point, named):
+    if (point := _point_in(answer, prompt)) is not None:
+        if _is_point(point, named, points):
             yield f"({point.group(2)})"
         return
     names = named.asked | named.also
@@ -992,7 +1045,7 @@ def readings(
         letters <= names or letters <= _ANGLE_LETTERS and may_be_degrees(prompt)
     ):
         yield spelled  # `alpha=110°`
-    yield from _chain(answer, prompt, names)
+    yield from _chain(answer, prompt, names, named, written)
     yield from _worked_out(answer, prompt)
     for value in (_in_place(answer, named), _by_name(answer, prompt), _written_in_full(answer, prompt, named)):
         if value is not None:
@@ -1020,17 +1073,29 @@ def readings(
 
 # --- degrees ------------------------------------------------------------------------
 
-_ABOUT_ANGLES = re.compile(
-    r"winkel|\bgrad\b|°|\\circ|\\angle|∠|temperatur|dreh|rotation|bogenmass|\brad\b|neigung"
-    r"|\\(?:alpha|beta|gamma|delta|varphi|phi|theta)\b|[αβγδφθ]|\\?(?:sin|cos|tan)\b|celsius",
-    re.IGNORECASE,
-)
-
-
 _NO_ANGLE = re.compile(
-    r"\bwie (?:lang|weit|hoch)\b|\b(?:flächeninhalt|fläche|abstand|quadrat|volumen|amplitude)\b",
+    r"\bwie (?:lang|weit|hoch)\b|\b(?:flächeninhalt|fläche|abstand|quadrat|volumen|amplitude"
+    r"|bogenmass|bruchteil|verhältnis|absolute temperatur)\b|\$[^$]*\\(?:sin|cos|tan)\b|\btangens\b|\b(?:ko)?sinus\b",
     re.IGNORECASE,
 )
+# What a question has to ask for; an angle it gives (`mit Zentriwinkel 60°`) is none.
+_ASKS_ANGLE = re.compile(
+    r"winkel|\bgrad\b|temperatur|dreh|rotation|neigung|\\angle|∠|celsius"
+    r"|\\(?:alpha|beta|gamma|delta|varphi|phi|theta)\b|[αβγδφθ]",
+    re.IGNORECASE,
+)
+_GIVEN_ANGLE = re.compile(r"\w*winkel\w* (?:von |ist |=)?\$?\d+[^\s?]*", re.IGNORECASE)
+_IN_DEGREES = re.compile(r"\b(?:in|viele?) grad\b|\bgradzahl\b", re.IGNORECASE)
+
+
+def _of_an_angle(letter: str, prompt: str) -> bool:
+    """Whether a letter stands in the size of an angle: `$\\angle A=2x$`, `$x^{\\circ}$`."""
+    letters = rf"(?<![A-Za-z\\]){letter}(?![A-Za-z])"
+    return any(
+        re.search(letters, formula, re.IGNORECASE)
+        and re.search(r"\\angle|∠|\\circ|°|\\(?:alpha|beta|gamma|delta)\b|[αβγδ]", formula)
+        for formula in re.findall(_FORMULA, prompt)
+    ) or re.search(rf"winkel[^.?!$]*(?:\$[^$]*\$[^.?!$]*){{0,3}}\$[^$]*{letters}", prompt, re.IGNORECASE) is not None
 
 
 def may_be_degrees(prompt: str) -> bool:
@@ -1047,6 +1112,11 @@ def may_be_degrees(prompt: str) -> bool:
     question = next(
         (part for part in reversed(_SENTENCE.split(prompt)) if not part.startswith("(")), prompt
     )
-    if _NO_ANGLE.search(question) and not re.search(r"\bgrad\b|temperatur|°", question, re.I):
+    if _IN_DEGREES.search(prompt) or re.search(r"(?<!absolute )(?<!absoluten )\b\w*temperatur", question, re.I):
+        return True
+    if _NO_ANGLE.search(question) and not re.search(r"\bgrad\b", question, re.I):
         return False
-    return _ABOUT_ANGLES.search(prompt) is not None
+    letters = [name[0] for name in named.asked if re.fullmatch(r"[a-z]\d?", name)]
+    if letters:
+        return any(_of_an_angle(letter, prompt) for letter in letters)
+    return _ASKS_ANGLE.search(_GIVEN_ANGLE.sub("", question)) is not None

@@ -21,7 +21,11 @@ words. This module reads what a pupil writes around or instead of the plain valu
   values are put in the prompt's order, so exchanged names stay wrong;
 - **a list joined by `und`** where the prompt asks for a semicolon;
 - **a time in two units** however each is written (`1 Tag 18 h`), **francs** with their sign
-  before or after, **Schüler:innen** in every spelling, a **bracket** around a fraction.
+  before or after, **Schüler:innen** in every spelling, a **bracket** around a fraction;
+- **a logarithm** or **a common multiple** that is true: `log2(8) = 3`, `kgV(4,6) = 12`;
+- **two steps** where the prompt asks for both and both are right: `3x+4=22; x=6`;
+- **the prompt's own word** for all it counts: `35 rote Blumen`, not `35 gelbe Blumen`;
+- **a fraction** for a decimal key, where the prompt does not ask for the decimal.
 
 Every reading is judged like an answer, so none makes another value right. Answers come
 normalized (`answer_judging.normalize_answer`).
@@ -30,6 +34,7 @@ normalized (`answer_judging.normalize_answer`).
 from __future__ import annotations
 
 from collections.abc import Iterable, Iterator
+from decimal import Decimal
 from fractions import Fraction
 import math
 import re
@@ -524,8 +529,131 @@ def _other_words(answer: str, prompts: list[str]) -> Iterator[str]:
         yield f"{work.group(1)} nm"
 
 
+# --- logarithms, two steps, words of the prompt ------------------------------------------------------------------
+
+_LOGARITHM = re.compile(r"(lg|log)_?(?:\{?(\d+)\}?)??(?: ?\((\d+(?:\.\d+)?)\)| (\d+(?:\.\d+)?))=(-?\d+(?:/\d+)?)")
+
+
+def _logarithm(answer: str, prompts: list[str]) -> Iterator[str]:
+    """`lg 1000=3` and `log2(8)=3`, if it is true."""
+    match = _LOGARITHM.fullmatch(answer)
+    if match is None:
+        return
+    name, base, inside, after, result = match.groups()
+    if name == "lg" and base or result.endswith("/0"):
+        return
+    number, power = Fraction(inside or after), Fraction(result)
+    if max(abs(power.numerator), power.denominator) > 20 or not number or len(base or "") > 4:
+        return
+    if Fraction(base or 10) ** power.numerator == number**power.denominator:
+        yield result
+
+
+_STEP = r"(?:\d+(?:\.\d+)?|[a-z]|[+\-·:/() ^])+"
+_TWO_STEPS = re.compile(rf"({_STEP}(?:={_STEP})?)[;,] ?(?:([a-z])=)?(-?\d+(?:\.\d+)?(?:/\d+)?)")
+_ASKS_EQUATION = re.compile(r"\bstelle\b[^.?!]*\bgleichung\b", re.IGNORECASE)
+_ASKS_SIMPLER = re.compile(r"\bvereinfache\b[^$]*\bberechne\b[^$]*\$([^$=]+)\$ für \$([a-z])=(-?\d+)\$", re.IGNORECASE)
+
+
+def _at(expression: str, letter: str, value: Fraction | int) -> Fraction | None:
+    """An expression in one letter worked out for a value of it."""
+    text = re.sub(rf"(?<=[\d)]) ?(?=[{letter}(])", "·", expression)
+    return worded_form.value_of(text.replace(letter, f"({value})"))
+
+
+def _two_steps(answer: str, prompts: list[str]) -> Iterator[str]:
+    """`3x+4=22;x=6` where an equation and its solution are asked for, `3x+2;-1` where a
+    term is to be made simpler first; each only if its first step is right."""
+    match = _TWO_STEPS.fullmatch(answer)
+    if match is None:
+        return
+    step, name, result = match.groups()
+    letters = set(re.findall(r"[a-z]", step))
+    if len(letters) != 1 or name not in {None, *letters} or result.endswith("/0"):
+        return
+    letter = letters.pop()
+    left, equals, right = step.partition("=")
+    asked = _ASKS_SIMPLER.search(prompts[0])
+    if equals:
+        if _ASKS_EQUATION.search(prompts[0]) is None or {left.strip(), right.strip()} & {letter}:
+            return
+        sides = [_at(side, letter, Fraction(result)) for side in (left, right)]
+        # What holds for any number says nothing about this one.
+        others = [_at(side, letter, Fraction(result) + 1) for side in (left, right)]
+        if None not in sides and sides[0] == sides[1] and others[0] != others[1]:
+            yield result
+    elif asked is not None and asked.group(2) == letter:
+        # Two terms that agree this often are the same one.
+        if all(
+            (value := _at(step, letter, at)) is not None and value == _at(asked.group(1), letter, at)
+            for at in range(2, 9)
+        ):
+            yield result
+
+
+# No adjective, though it ends like one, after a French or Italian noun.
+_NO_ADJECTIVE = frozenset(
+    "dans sans sous vers plus moins tous toutes puis chez après delle dalle nelle sulle alle ogni "
+    "come dove tutti tutte altri altre piace anche oltre viene entre".split()
+)
+_NOT_DESCRIBING = frozenset("are is have has fewer more less other weniger mehr viele andere".split())
+_ANOTHER_LOT = r"(?:,|und|and|et|e|sowie) (?:\d+|einige|some|quelques|alcun[ei])"
+
+
+def _described(answer: str, prompts: list[str]) -> Iterator[str]:
+    """`35 rote blumen` as `35 blumen`, where all the flowers a prompt speaks of are `rote`.
+    French and Italian say it after the noun: `35 fleurs rouges`."""
+    number, _space, rest = answer.partition(" ")
+    words = rest.split()
+    if not 2 <= len(words) <= 3 or not re.fullmatch(r"\d+|[^\W\d_]+", number) or not all(
+        re.fullmatch(r"[^\W\d_][\w-]{2,}", word) and word not in _NOT_DESCRIBING for word in words
+    ):
+        return
+    before = words[:-1]
+    if any(_all_described(prompt, words[-1], before, after=False) for prompt in prompts):
+        yield f"{number} {words[-1]}"
+    if (
+        len(words) == 2
+        and re.search(r"[sxie]$", words[1])
+        and len(words[1]) > 3
+        and words[1] not in _NO_ADJECTIVE
+        and any(
+            _all_described(prompt, words[0], words[1:], after=True)
+            for prompt in prompts
+            if re.search(r"\bcombien\b|\bquant[ie]\b", _low(prompt))
+        )
+    ):
+        yield f"{number} {words[0]}"
+
+
+def _all_described(prompt: str, noun: str, said: list[str], *, after: bool) -> bool:
+    """Whether a prompt counts a noun and gives a number of it with `said` (`7 rote Blumen`),
+    and never has the noun with another word or none, but in its question and for a single
+    one (`a large cube`)."""
+    describing = asked_form.counted_noun(prompt, noun)
+    if describing is None or not set(describing) <= {*said, noun}:
+        return False
+    given = " ".join(part for part in _SENTENCE.split(_low(prompt)) if "?" not in part)
+    phrase = re.escape(" ".join([noun, *said] if after else [*said, noun]))
+    # `small wooden cubes` to `How many small cubes`.
+    lead = r"(?<![\w-])" if not after and said[0] in describing else r"(?<![\w.,-])\d+ "
+    if not re.search(rf"{lead}{phrase}(?![\w-])", given):
+        return False
+    # `42 rote und 30 gelbe Blumen`: only some of them are.
+    if re.search(rf"{phrase} ?{_ANOTHER_LOT}" if after else rf"{_ANOTHER_LOT} {phrase}", given):
+        return False
+    stem = re.escape(noun[: max(4, len(noun) - 2)])
+    for mention in re.finditer(
+        rf"(?:(?P<one>\b(?:a|an|ein|einen|einem|une?|uno|una) (?:[^\W\d_]+ )?)|(?P<before>[\w-]+) )?"
+        rf"\b{stem}\w{{0,3}}\b(?: (?P<after>[\w-]+))?", given
+    ):
+        if mention.group("one") is None and mention.group("after" if after else "before") not in said:
+            return False
+    return True
+
+
 _RULES = (
-    _signs, _mixed, _solution_set, _roots, _calculated, _with_rate, _rest, _about, _times,
+    _logarithm, _two_steps, _described, _signs, _mixed, _solution_set, _roots, _calculated, _with_rate, _rest, _about, _times,
     _question_words, _direction, _where, _box, _whose, _asked_thing, _chance, _lists, _other_words,
 )
 
@@ -539,3 +667,65 @@ def readings(answer: str, prompts: Iterable[str]) -> list[str]:
         found.update(dict.fromkeys(rule(answer, asked)))
     found.pop(answer, None)
     return list(found)
+
+
+# --- a fraction for a decimal ---------------------------------------------------------------------------------------
+
+# A prompt that wants the decimal, a rounded value or a time of day, in any language; one that
+# works with a rounded value or reads an instrument has a key that is only about right.
+_WANTS_THE_DECIMAL = re.compile(
+    r"dezimal|decimal|décimal|komma(?:zahl|stelle)|\brunde\b|\brunden\b|gerundet|\\approx|≈|ungefähr"
+    r"|signifikant|\d genau\b|\bum (?:wie ?viel|welche\w*) (?:uhr|zeit)|uhrzeit|wie ?viel uhr|in der form|\bmess(?:ungen|schieber|schraube|trommel)"
+    r"|mal gemessen|stoppuhr|\bprozent(?:satz)?\b",
+    re.IGNORECASE,
+)
+_DECIMAL_KEY = re.compile(r"[^/]*\d\.\d[^/]*")
+_FRACTION_ALONE = re.compile(
+    r"(?:^|(?<=[;=(|,])|(?<=[;,] ))(-?)(\d{1,7})/(\d{1,7})(?=$|[;)|,°%]| [^\W\d])"
+)
+
+
+def takes_equal_fraction(key: str, prompts: Iterable[str]) -> bool:
+    """Whether a fraction counts for a key that is a decimal: where no prompt asks for the
+    decimal and the key is exact (decided in #772)."""
+    return _DECIMAL_KEY.fullmatch(key) is not None and not any(
+        map(_WANTS_THE_DECIMAL.search, prompts)
+    )
+
+
+def fractions_as_decimals(answer: str) -> Iterator[str]:
+    """`6/5` as `1.2`, `x=1/2` as `x=0.5`; nothing for `1/3`, which no decimal is."""
+
+    def decimal(match: re.Match[str]) -> str:
+        sign, above, below = match.group(1), int(match.group(2)), int(match.group(3))
+        if not below or 10**12 % Fraction(above, below).denominator:
+            return match.group(0)
+        value = Decimal(above) / Decimal(below)
+        return f"{sign}{value.normalize():f}"
+
+    said = _FRACTION_ALONE.sub(decimal, answer)
+    if said != answer:
+        yield said
+
+
+# --- read as typed ---------------------------------------------------------------------------------------------------
+
+_OF_SEVERAL = re.compile(
+    r"\s*(?:(?P<multiple>kgv|lcm|ppcm|mcm|ppmc)|ggt|gcd|hcf|gcf|pgcd|mcd|pgdc)\s*"
+    r"\((?P<numbers>\s*\d{1,5}(?:\s*[,;]\s*\d{1,5}){1,5}\s*)\)\s*=\s*(?P<result>\d{1,9})(?P<rest>(?:\s*[^\W\d]+)*)\s*",
+    re.IGNORECASE,
+)
+
+
+def of_several_numbers(submitted: str, prompts: Iterable[str]) -> list[str]:
+    """The value of `kgV(4,6)=12`, if it is true and the numbers are the prompt's. Read as it is
+    typed: normalized, `4,6` is a decimal."""
+    match = _OF_SEVERAL.fullmatch(submitted)
+    if match is None:
+        return []
+    numbers = [int(number) for number in re.findall(r"\d+", match.group("numbers"))]
+    result = math.lcm(*numbers) if match.group("multiple") else math.gcd(*numbers)
+    shown = {int(number) for prompt in prompts for number in re.findall(r"\d+", prompt)}
+    if result != int(match.group("result")) or not set(numbers) <= shown:
+        return []
+    return [f"{result}{match.group('rest')}"]
