@@ -543,6 +543,11 @@ RIGHT_WITH_MORE: list[tuple[str, dict[str, Any]]] = [
         "segments": [["P'", "Q'"], ["Q'", "R'"], ["R'", "S'"]],
         "polygons": [["B", "C", "X", "Y"]],
     }),
+    # Helping lines from a point to its mirror image, and one from the axis.
+    (MIRROR, {
+        **deepcopy(EXERCISES[MIRROR]["solutions"][0]),
+        "segments": [*EXERCISES[MIRROR]["solutions"][0]["segments"], ["P", "P'"], ["D", "Q'"]],
+    }),
     # Both diagonals drawn in as helping lines.
     (BOTH_DIAGONALS, {
         **deepcopy(EXERCISES[BOTH_DIAGONALS]["solutions"][0]),
@@ -563,6 +568,13 @@ def test_a_helping_line_beside_the_answer_does_not_make_it_wrong(
 # ── almost right is wrong ────────────────────────────────────────────────────
 
 _SYMMETRIC = EXERCISES[BOTH_DIAGONALS]["solutions"][0]
+
+
+def _closed(places: list[tuple[int, int]], extra: tuple[str, str] = ("N", "K")) -> dict[str, Any]:
+    """The line through four places with one more segment between two of them (#772)."""
+    named = [(label, *place) for label, place in zip("KLMN", places, strict=True)]
+    return {"points": _points(*named), "segments": [["K", "L"], ["L", "M"], ["M", "N"], list(extra)]}
+
 
 ALMOST: list[tuple[str, str, dict[str, Any]]] = [
     (PLOT, "x and y of K swapped", {"points": _points(("K", 7, 3), ("L", 8, 2), ("M", 6, 9))}),
@@ -589,6 +601,10 @@ ALMOST: list[tuple[str, str, dict[str, Any]]] = [
      {"points": _points(("R", 2, 3), ("S", 10, 5), ("T", 4, 11)), "segments": [["R", "S"], ["S", "T"]]}),
     (TRIANGLE, "the right triangle with the names of R and S swapped",
      {"points": _points(("S", 2, 3), ("R", 10, 5), ("T", 4, 11)), "polygons": [["R", "S", "T"]]}),
+    (TURN_RIGHT, "the line closed to a polygon", _closed([(10, 10), (7, 10), (7, 8), (10, 7)])),
+    (TURN_LEFT, "the line closed to a polygon", _closed([(7, 7), (7, 9), (9, 10), (10, 8)])),
+    (MIRROR, "the line closed to a polygon", _closed([(3, 10), (3, 8), (5, 7), (6, 9)])),
+    (MIRROR, "a diagonal across the line", _closed([(3, 10), (3, 8), (5, 7), (6, 9)], ("K", "M"))),
     (AREA_18, "6 by 3 small squares, which is 3 cm by 1.5 cm", _box(1, 1, 3, 1.5)),
     (AREA_18, "5 cm by 4 cm: 20 cm²", _box(1, 1, 5, 4)),
     (AREA_18, "a parallelogram of 18 cm²", _polygon([(1, 1), (7, 1), (8, 4), (2, 4)])),
