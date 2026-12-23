@@ -575,7 +575,7 @@ class ReportAllowance:
         except Exception as exc:  # noqa: BLE001 - an allowance that cannot be read cannot admit
             return model_call.Refuse(ALLOWANCE_UNAVAILABLE, detail=type(exc).__name__)
         if reservation.disposition is allowance_repo.ReservationDisposition.LIMIT_EXCEEDED:
-            return model_call.Refuse(ALLOWANCE_EXHAUSTED)
+            return model_call.Refuse(ALLOWANCE_EXHAUSTED, too_large=True)
         held = allowance_service.held_by_an_earlier_attempt(
             reservation, plan_id=plan_id, allowance_version=version
         )

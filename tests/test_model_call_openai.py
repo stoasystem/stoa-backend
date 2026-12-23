@@ -15,6 +15,7 @@ import httpx
 import pytest
 
 from stoa import config
+from stoa.config import Settings
 from stoa.services import ask_answer, model_call
 from stoa.services.model_call import openai
 from stoa.services.model_call.fake import FakeAdapter
@@ -394,3 +395,57 @@ def test_a_reservation_that_covers_no_model_sends_nothing() -> None:
 def test_reasoning_and_its_room_are_configured_together(fields: dict[str, Any]) -> None:
     with pytest.raises(ValueError, match="reasoning_tokens"):
         ModelConfig(model_id="m", provider=Provider.OPENAI, **fields)
+
+
+def _room_for(output_tokens: int, asked: list[int]) -> model_call.AdmissionHook:
+    def admit(_input_tokens: int, output_limit: int) -> model_call.Admit | model_call.Refuse:
+        asked.append(output_limit)
+        if output_limit > output_tokens:
+            return model_call.Refuse("allowance_exhausted", too_large=True)
+        return model_call.Admit()
+
+    return admit
+
+
+def test_an_allowance_too_small_for_a_model_that_reasons_still_gets_an_answer() -> None:
+    _prefer(SOL.model_id)
+    provider, bedrock = OpenAI(), FakeAdapter(answer=INPUT)
+    asked: list[int] = []
+
+    result = _call(provider, bedrock, admission=_room_for(1000, asked))
+
+    assert isinstance(result, model_call.Answered)
+    assert asked == [512 + SOL.reasoning_tokens, 512]
+    assert provider.sent == []
+    assert len(bedrock.requests) == 1
+
+
+def test_an_allowance_too_small_for_every_model_is_refused() -> None:
+    _prefer(SOL.model_id)
+    provider, bedrock = OpenAI(), FakeAdapter(answer=INPUT)
+    asked: list[int] = []
+
+    result = _call(provider, bedrock, admission=_room_for(100, asked))
+
+    assert result == model_call.NotSent("allowance_exhausted", retryable=True)
+    assert asked == [512 + SOL.reasoning_tokens, 512]
+    assert provider.sent == bedrock.requests == []
+
+
+def test_any_other_refusal_is_not_asked_again() -> None:
+    _prefer(SOL.model_id)
+    asked: list[int] = []
+
+    def refuse(_input_tokens: int, output_limit: int) -> model_call.Refuse:
+        asked.append(output_limit)
+        return model_call.Refuse("lease_lost")
+
+    assert _call(OpenAI(), FakeAdapter(), admission=refuse) == model_call.NotSent(
+        "lease_lost", retryable=True
+    )
+    assert len(asked) == 1
+
+
+def test_the_default_model_has_a_configuration() -> None:
+    [model_id] = Settings.model_fields["preferred_model_ids"].default
+    assert MODELS[model_id] is SOL

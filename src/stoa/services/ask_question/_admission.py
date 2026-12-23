@@ -628,7 +628,9 @@ class Admission:
             account_fence_generation=self.account_fence_generation,
         )
         if reservation.disposition is allowance_repo.ReservationDisposition.LIMIT_EXCEEDED:
-            return model_call.Refuse(AskQuestionErrorCode.ALLOWANCE_EXHAUSTED.value)
+            return model_call.Refuse(
+                AskQuestionErrorCode.ALLOWANCE_EXHAUSTED.value, too_large=True
+            )
         held = allowance_service.held_by_an_earlier_attempt(
             reservation, plan_id=self.plan_id, allowance_version=self.allowance_version
         )

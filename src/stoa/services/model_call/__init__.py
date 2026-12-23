@@ -22,14 +22,16 @@ Inside, the order is fixed:
 1. build the request: the body that is sent, and from it the body that is
    counted (`_count_body`, the one place the two differ);
 2. count its input tokens, when there is an admission hook to tell;
-3. ask the admission hook, once, with the input tokens and the output limit;
+3. ask the admission hook with the input tokens and the output limit;
 4. check the deadline;
 5. send it, streamed, once.
 
 There may be several models to ask (`_route`): the preferred ones, in order,
 then Bedrock's. All go through the same steps, and what sets one apart is its
-`models.ModelConfig`. The request is counted for each and admitted once, for
-the most any of them may use, so the reservation holds whichever answers. It is
+`models.ModelConfig`. The request is counted for each and admitted for the most
+any of them may use, so one reservation holds whichever answers; when the
+allowance cannot hold that much, the models with the largest output limit are
+left out and it is asked for the rest. The request is
 then sent to the first; when a model does not take it (a spent credit, a
 refusal, no connection) to the next. A reply that has started is never begun
 again elsewhere.
@@ -158,14 +160,19 @@ class Refuse:
     """The admission hook's no, under the failure category the caller stores.
 
     `detail` is for the caller's own diagnostics; it is never shown.
+    `too_large` says that nothing was reserved because the allowance cannot
+    hold this much: the hook may be asked again for less.
     """
 
     category: str
     detail: str | None = None
+    too_large: bool = False
 
 
 AdmissionHook = Callable[[int, int], "Admit | Refuse"]
-"""Called once, after the count: (input tokens, output limit) -> Admit or Refuse.
+"""Called after the count: (input tokens, output limit) -> Admit or Refuse.
+
+Called once, and again for less only after it refused as `too_large`.
 
 It reserves what the call may cost and records that the call is about to be
 made; anything it raises is the caller's and is not caught here.
@@ -412,10 +419,15 @@ def call(
         route = _counted(route, deadline=deadline, clock=clock, correlation_id=correlation_id)
         if not route:
             return NotSent(TOKEN_COUNT_UNAVAILABLE, retryable=True)
-        decision = admission(
-            max(candidate.input_tokens for candidate in route),
-            max(candidate.body["max_tokens"] for candidate in route),
-        )
+        decision = _admitted(admission, route)
+        while isinstance(decision, Refuse) and decision.too_large:
+            # A model with a smaller output limit may still fit what is left.
+            largest = max(candidate.body["max_tokens"] for candidate in route)
+            smaller = [c for c in route if c.body["max_tokens"] < largest]
+            if not smaller:
+                break
+            route = smaller
+            decision = _admitted(admission, route)
         if isinstance(decision, Refuse):
             return NotSent(decision.category, retryable=True, detail=decision.detail)
         route = [
@@ -459,6 +471,14 @@ def call(
             correlation_id=correlation_id,
         )
     return failed
+
+
+def _admitted(admission: AdmissionHook, route: Sequence[_Candidate]) -> Admit | Refuse:
+    """The hook's answer for the most any model of `route` may use."""
+    return admission(
+        max(candidate.input_tokens for candidate in route),
+        max(candidate.body["max_tokens"] for candidate in route),
+    )
 
 
 def _counted(

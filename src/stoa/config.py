@@ -397,7 +397,7 @@ class Settings(BaseSettings):
     # can be reached; what each one needs is its entry in `model_call.models`.
     # OpenAI can be reached with a key, until its monthly credit is spent. The
     # key is never in source control; empty, only Bedrock is asked.
-    preferred_model_ids: list[str] = ["gpt-6.1-terra"]
+    preferred_model_ids: list[str] = ["gpt-6.2-sol"]
     openai_api_key: str = ""
 
     # Voice questions (#469, #477). Which transcriber the endpoint uses (#732):
