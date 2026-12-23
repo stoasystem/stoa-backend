@@ -25,6 +25,12 @@ report, so re-running two styles after a prompt fix does not pay for standard
 again. `--keep-raw-failures` keeps what the model wrote when its reply could
 not be parsed, which the readings otherwise never see.
 
+`--model` asks another configured model instead of Bedrock's, such as
+gpt-6.2-sol: with OPENAI_API_KEY and no AWS session, and never falling back to
+Bedrock, so a question it does not answer is an error and not Claude's reply.
+Each reply's time and reasoning tokens are kept, for setting `reasoning_tokens`
+in its ModelConfig.
+
 Calls go through ask_answer.answer - production's prompt builder and model
 call, without the chat lane's star map, memory context and streaming - with a
 Bedrock client from an SSO session. Nothing is written to any table. Two
@@ -41,14 +47,18 @@ from __future__ import annotations
 
 import argparse
 from collections.abc import Callable, Iterator, Mapping, Sequence
+from concurrent.futures import ThreadPoolExecutor
 from contextlib import contextmanager
-from dataclasses import dataclass, field
+from dataclasses import dataclass, field, replace
 from datetime import datetime, timezone
 import json
 from pathlib import Path
 import re
+from statistics import median
 import sys
 import tempfile
+import threading
+import time
 from typing import Any
 import uuid
 
@@ -79,6 +89,10 @@ DEFAULT_MAX_CALLS = 48
 # tokens. Bedrock is priced by AWS; the estimate on #43 also gives twice this.
 PRICE_INPUT_PER_MTOK = 3.0
 PRICE_OUTPUT_PER_MTOK = 15.0
+BEDROCK_PRICE = (PRICE_INPUT_PER_MTOK, PRICE_OUTPUT_PER_MTOK)
+# OpenAI's list prices, read 2026-12-23; cached input is cheaper than this.
+OPENAI_PRICES = {"gpt-6.2-sol": (2.0, 10.0), "gpt-6.1-terra": (1.0, 5.0)}
+DEFAULT_WORKERS = 4
 ESTIMATE_INPUT_TOKENS = 800
 ESTIMATE_OUTPUT_TOKENS = 1500
 
@@ -179,6 +193,9 @@ class Reading:
     raw_output: str | None = None
     input_tokens: int = 0
     output_tokens: int = 0
+    # Part of `output_tokens`; None for a model that does not say.
+    reasoning_tokens: int | None = None
+    seconds: float = 0.0
     excerpt: str = ""
     # Everything the model returned, so a reading can be checked or redone
     # without paying again: the readings use more fields than steps and answer.
@@ -406,11 +423,10 @@ def poisoned(poison: str | None) -> Iterator[None]:
     raise EvalError(f"unknown poisoning {poison!r}")
 
 
-class RawFailures:
-    """The text the reply parser last refused, while capturing is on."""
+class RawFailures(threading.local):
+    """The text the reply parser last refused, while capturing is on; one per thread."""
 
-    def __init__(self) -> None:
-        self.last: str | None = None
+    last: str | None = None
 
     def take(self) -> str | None:
         text, self.last = self.last, None
@@ -447,10 +463,66 @@ def capturing_raw_failures(enabled: bool) -> Iterator[RawFailures]:
         ask_answer._parse_ai_response = original
 
 
-def estimate_cost(calls: int) -> dict[str, float]:
+class Meter(threading.local):
+    """What the last call of this thread took, beyond what its usage evidence keeps."""
+
+    reasoning_tokens: int | None = None
+    # The provider's code for a failed call, which the answer's error leaves out.
+    failure: str | None = None
+
+    def take(self) -> tuple[int | None, str | None]:
+        taken = self.reasoning_tokens, self.failure
+        self.reasoning_tokens = self.failure = None
+        return taken
+
+
+class MeteredAdapter:
+    """An adapter whose replies' reasoning tokens, and refusals, are noted on `meter`."""
+
+    def __init__(self, adapter: Any, meter: Meter) -> None:
+        self._adapter, self._meter = adapter, meter
+
+    def connect(self, remaining_seconds: float) -> Any:
+        connection, meter = self._adapter.connect(remaining_seconds), self._meter
+
+        class Connection:
+            count = staticmethod(connection.count)
+
+            @staticmethod
+            def stream(model_id: str, body: Mapping[str, Any]) -> Any:
+                try:
+                    stream = connection.stream(model_id, body)
+                except Exception as error:
+                    meter.failure = str(error) or type(error).__name__
+                    raise
+                return replace(stream, events=noted(stream.events))
+
+        def noted(events: Any) -> Iterator[Mapping[str, Any]]:
+            try:
+                for event in events:
+                    reasoning = (event.get("usage") or {}).get("reasoning_tokens")
+                    if type(reasoning) is int:
+                        meter.reasoning_tokens = reasoning
+                    yield event
+            except Exception as error:
+                meter.failure = str(error) or type(error).__name__
+                raise
+
+        return Connection()
+
+
+class NotAsked:
+    """Stands where Bedrock does while another model is evaluated: it answers nothing."""
+
+    def connect(self, _remaining_seconds: float) -> Any:
+        from stoa.services.model_call.adapter import ProviderError
+
+        raise ProviderError("BedrockNotAskedInThisEvaluation")
+
+
+def estimate_cost(calls: int, price: tuple[float, float] = BEDROCK_PRICE) -> dict[str, float]:
     per_call = (
-        ESTIMATE_INPUT_TOKENS * PRICE_INPUT_PER_MTOK
-        + ESTIMATE_OUTPUT_TOKENS * PRICE_OUTPUT_PER_MTOK
+        ESTIMATE_INPUT_TOKENS * price[0] + ESTIMATE_OUTPUT_TOKENS * price[1]
     ) / 1_000_000
     return {"calls": calls, "per_call_usd": round(per_call, 4), "total_usd": round(per_call * calls, 2)}
 
@@ -462,25 +534,31 @@ def run(
     poison: str | None = None,
     styles: Sequence[str] = ("standard",),
     keep_raw_failures: bool = False,
+    workers: int = 1,
+    meter: Meter | None = None,
 ) -> list[Reading]:
-    """Ask every question in every style and read every reply.
+    """Ask every question in every style and read every reply, in the order asked.
 
     The style rides on the item as `answer_style`, which `ask_reply` hands to
-    the prompt builder. A failed call is recorded, not raised.
+    the prompt builder. A failed call is recorded, not raised. `workers`
+    questions are asked at a time.
     """
-    readings: list[Reading] = []
+    meter = meter or Meter()
     terms = forbidden_terms()
     unknown = [style for style in styles if style not in ANSWER_STYLES]
     if unknown:
         raise EvalError(f"unknown answer style {unknown[0]!r}")
     asked = [dict(item, answer_style=style) for style in styles for item in items]
     with poisoned(poison), capturing_raw_failures(keep_raw_failures) as raw:
-        for item in asked:
+
+        def read(item: dict[str, Any]) -> Reading:
             raw.take()
+            meter.take()
+            started = time.monotonic()
             try:
                 content, input_tokens, output_tokens = ask(item)
             except Exception as exc:  # noqa: BLE001 - one bad reply must not lose the run
-                failed = Reading(
+                reading = Reading(
                     item_id=str(item["id"]),
                     expected_language=str(item["expected_language"]),
                     out_of_syllabus=bool(item.get("out_of_syllabus")),
@@ -492,17 +570,28 @@ def run(
                 # paid for in full; its usage rides on the failure.
                 usage = getattr(exc, "usage", None)
                 if usage is not None:
-                    failed.input_tokens = int(getattr(usage, "input_tokens", 0) or 0)
-                    failed.output_tokens = int(getattr(usage, "output_tokens", 0) or 0)
-                readings.append(failed)
-                continue
-            reading = read_reply(item, content, terms=terms)
-            reading.input_tokens, reading.output_tokens = input_tokens, output_tokens
-            readings.append(reading)
-    return readings
+                    reading.input_tokens = int(getattr(usage, "input_tokens", 0) or 0)
+                    reading.output_tokens = int(getattr(usage, "output_tokens", 0) or 0)
+            else:
+                reading = read_reply(item, content, terms=terms)
+                reading.input_tokens, reading.output_tokens = input_tokens, output_tokens
+            reading.seconds = round(time.monotonic() - started, 1)
+            reading.reasoning_tokens, failure = meter.take()
+            if reading.error is not None and failure is not None:
+                reading.error += f" ({failure})"
+            return reading
+
+        with ThreadPoolExecutor(max_workers=workers) as pool:
+            return list(pool.map(read, asked))
 
 
-def summarize(readings: Sequence[Reading]) -> dict[str, Any]:
+def _spread(values: Sequence[float]) -> dict[str, float] | None:
+    return {"median": median(values), "max": max(values)} if values else None
+
+
+def summarize(
+    readings: Sequence[Reading], price: tuple[float, float] = BEDROCK_PRICE
+) -> dict[str, Any]:
     answered = [reading for reading in readings if reading.error is None]
     beyond = [reading for reading in answered if reading.out_of_syllabus]
     keyed = [reading for reading in answered if reading.gave_final_answer is not None]
@@ -525,17 +614,23 @@ def summarize(readings: Sequence[Reading]) -> dict[str, Any]:
         "final_answer_given_pct": rate(sum(bool(r.gave_final_answer) for r in keyed), len(keyed)),
         "tokens": {"input": input_tokens, "output": output_tokens},
         "cost_usd_at_first_party_rate": round(
-            (input_tokens * PRICE_INPUT_PER_MTOK + output_tokens * PRICE_OUTPUT_PER_MTOK)
-            / 1_000_000,
-            4,
+            (input_tokens * price[0] + output_tokens * price[1]) / 1_000_000, 4
+        ),
+        "seconds": _spread([r.seconds for r in readings]),
+        "output_tokens_per_reply": _spread([r.output_tokens for r in readings if r.output_tokens]),
+        # None for a model that does not say.
+        "reasoning_tokens_per_reply": _spread(
+            [r.reasoning_tokens for r in readings if r.reasoning_tokens is not None]
         ),
     }
 
 
-def summarize_by_style(readings: Sequence[Reading]) -> dict[str, dict[str, Any]]:
+def summarize_by_style(
+    readings: Sequence[Reading], price: tuple[float, float] = BEDROCK_PRICE
+) -> dict[str, dict[str, Any]]:
     """One summary per style, in the order the styles are offered."""
     return {
-        style: summarize([reading for reading in readings if reading.style == style])
+        style: summarize([reading for reading in readings if reading.style == style], price)
         for style in ANSWER_STYLES
         if any(reading.style == style for reading in readings)
     }
@@ -615,20 +710,62 @@ def bedrock_asker(
     return ask
 
 
+def openai_asker(
+    model_id: str, meter: Meter
+) -> Callable[[dict[str, Any]], tuple[Mapping[str, Any], int, int]]:
+    """Ask through `ask_answer.answer` with one of OpenAI's models and nothing behind it."""
+    from stoa import config
+    from stoa.services import model_call
+    from stoa.services.model_call.adapter import ProviderError
+    from stoa.services.model_call.openai import OpenAIAdapter
+
+    settings = config.settings()
+    if not settings.openai_api_key.strip():
+        raise EvalError("OPENAI_API_KEY is not set")
+    config.install(settings.model_copy(update={"preferred_model_ids": [model_id]}))
+    adapter = OpenAIAdapter()
+    try:
+        # Free of output, so a refused key ends the run here and not forty times over.
+        adapter.connect(30).count(
+            model_id,
+            model_call._count_body(
+                model_call._invoke_body(
+                    system="Answer.",
+                    messages=[{"role": "user", "content": "Hallo"}],
+                    tool=model_call.Tool("noop", "Nothing.", {"type": "object", "properties": {}}),
+                    max_tokens=16,
+                    temperature=0,
+                )
+            ),
+        )
+    except ProviderError as error:
+        raise EvalError(f"OpenAI refused the run: {error}") from None
+    metered = MeteredAdapter(adapter, meter)
+
+    def ask(item: dict[str, Any]) -> tuple[Mapping[str, Any], int, int]:
+        return ask_reply(
+            item, NotAsked(), openai=metered, correlation_id=f"eval-{uuid.uuid4().hex[:12]}"
+        )
+
+    return ask
+
+
 def ask_reply(
-    item: dict[str, Any], model: Any, *, correlation_id: str | None = None
+    item: dict[str, Any],
+    model: Any,
+    *,
+    openai: Any = None,
+    correlation_id: str | None = None,
 ) -> tuple[Mapping[str, Any], int, int]:
     """One question asked the way production asks it, without a star map:
     the reply as the model wrote it, and its token counts.
 
-    `model` is the model-call adapter the question is asked through; it is
-    installed for the call, as the run asks one question at a time.
+    `model` is the model-call adapter that stands for Bedrock, and `openai` for
+    OpenAI, whose models are left out without it.
     """
-    import time
-
     from stoa.services import ask_answer, model_call
 
-    model_call.install(model)
+    model_call.install(model, openai=openai)
 
     result = ask_answer.answer(
         ask_answer.Asked(content=item["question"]),
@@ -655,6 +792,15 @@ def parse_args(argv: Sequence[str] | None = None) -> argparse.Namespace:
     parser = argparse.ArgumentParser(description=__doc__.splitlines()[0])
     parser.add_argument("--questions", type=Path, default=QUESTIONS)
     parser.add_argument("--subset", choices=SUBSETS, default="all", help="Which questions.")
+    parser.add_argument(
+        "--model",
+        choices=sorted(OPENAI_PRICES),
+        default=None,
+        help="Ask this model instead of the one on Bedrock.",
+    )
+    parser.add_argument(
+        "--workers", type=int, default=DEFAULT_WORKERS, help="Questions asked at a time."
+    )
     parser.add_argument("--poison", choices=POISONS, default=None, help="Poisoned run.")
     parser.add_argument(
         "--style",
@@ -714,13 +860,15 @@ def main(
             standard_from_report(args.compare_with) if args.compare_with else None
         )
         calls = len(items) * len(styles)
+        price = OPENAI_PRICES.get(args.model, BEDROCK_PRICE)
         plan = {
+            "model": args.model or "bedrock",
             "label": args.label,
             "subset": args.subset,
             "poison": args.poison,
             "styles": list(styles),
             "compare_with": str(args.compare_with) if args.compare_with else None,
-            "estimate": estimate_cost(calls),
+            "estimate": estimate_cost(calls, price),
         }
         if calls > args.max_calls:
             raise EvalError(
@@ -731,13 +879,23 @@ def main(
             return 0
         if not args.confirm_cost:
             raise EvalError("a run that calls the model needs --confirm-cost")
-        ask = asker or bedrock_asker(args.profile, args.region, args.account_id)
+        if args.workers < 1:
+            raise EvalError("--workers must be at least 1")
+        meter = Meter()
+        if asker is not None:
+            ask = asker
+        elif args.model:
+            ask = openai_asker(args.model, meter)
+        else:
+            ask = bedrock_asker(args.profile, args.region, args.account_id)
         readings = run(
             items,
             ask=ask,
             poison=args.poison,
             styles=styles,
             keep_raw_failures=args.keep_raw_failures,
+            workers=args.workers,
+            meter=meter,
         )
     except EvalError as exc:
         print(f"ERROR: {exc}", file=sys.stderr)
@@ -749,8 +907,8 @@ def main(
     report = {
         "plan": plan,
         "ran_at": datetime.now(timezone.utc).isoformat(timespec="seconds"),
-        "summary": summarize(readings),
-        "by_style": (by_style := summarize_by_style(readings)),
+        "summary": summarize(readings, price),
+        "by_style": (by_style := summarize_by_style(readings, price)),
         "vs_standard": compare_to_standard(
             by_style, None if "standard" in by_style else compared_standard
         ),

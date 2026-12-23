@@ -336,6 +336,8 @@ def _usage(usage: Any) -> dict[str, Any]:
         "cache_read_input_tokens": read,
         "cache_creation_input_tokens": written,
         "output_tokens": usage.get("output_tokens"),
+        # Already in `output_tokens`; the evaluation reads how much of it this was.
+        "reasoning_tokens": (usage.get("output_tokens_details") or {}).get("reasoning_tokens"),
     }
 
 
