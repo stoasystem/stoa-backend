@@ -710,7 +710,7 @@ def _read(prompt: str) -> _Asked:
                 units.add("%")
             elif _ASKS_LENGTH.search(question) and not _SHOWS_UNIT.search(text):
                 units.add(_LENGTH_UNIT)
-            elif (space := _ASKS_SPACE.search(question)) and not _SHOWS_UNIT.search(text):
+            elif (space := _ASKS_SPACE.search(question)) and "gib nur $" not in text and not _SHOWS_UNIT.search(text):
                 units.add(_AREA_UNIT if space.group("area") else _VOLUME_UNIT)
 
     powers = {

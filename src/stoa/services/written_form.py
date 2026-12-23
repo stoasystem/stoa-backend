@@ -342,11 +342,11 @@ def _times(answer: str, prompts: list[str]) -> Iterator[str]:
 
 _SAID_WITH = (
     (
-        r"\bnoch\b|\bfehl(?:t|en)\b|\bbis\b|\bhelfen\b|\bzusätzlich", r"noch |encore |ancora |another ",
+        r"\bnoch\b|\bfehl(?:t|en)\b|\bbis\b(?! ?(?:\$|\d|zur\b|zum\b|und\b))|\bhelfen\b|\bzusätzlich", r"noch |encore |ancora |another ",
         r" (?:more|noch|de plus|in più)",
     ),
-    (r"\bmehr\b", "", r" (?:mehr|more|de plus|in più)"),
-    (r"\bweniger\b", "", r" (?:weniger|less|fewer|de moins|in meno)"),
+    (r"\bmehr\b(?! als \$?\d)", "", r" (?:mehr|more|de plus|in più)"),
+    (r"\bweniger\b(?! als \$?\d)", "", r" (?:weniger|less|fewer|de moins|in meno)"),
     (
         r"\bübrig\b|\bbleib(?:t|en)\b",
         r"(?:es bleiben |es bleibt |il (?:en )?reste |ne restano |restano |ne resta )",
@@ -433,8 +433,8 @@ def _box(answer: str, prompts: list[str]) -> Iterator[str]:
 def _whose(answer: str, prompts: list[str]) -> Iterator[str]:
     """`Nico=151.4 fr` to `How much money does Nico get?`: the one person in the question."""
     match = re.fullmatch(r"([^\W\d_]{3,}) ?[=:] ?(\d[^=:;]*)", answer)
-    if match is None:
-        return
+    if match is None or _asks(prompts[:1], r"\bum wie viel|\bals\b"):
+        return  # `Um wie viel ist Nicos Varianz grösser als Leas?`
     for prompt in prompts[1:]:
         # Only in German do other nouns have a capital.
         asking = [part for part in _SENTENCE.split(" ".join(prompt.split())) if "?" in part]

@@ -291,7 +291,9 @@ _ASKS_LIST = re.compile(
 )
 _ASKS_TERM = re.compile(r"\bdas (\d+)\.Glied\b(?! und)")
 _ASKS_SUM = re.compile(r"\bdie Summe der ersten (\d+) Glieder")
-_ONLY_THE_VALUE = re.compile(rf"\b(?:nur|also) (?:den )?wert von {_FORMULA}", re.IGNORECASE)
+_ONLY_THE_VALUE = re.compile(
+    rf"\b(?:(?:nur|also) (?:den )?wert von {_FORMULA}|gib nur \$([A-Za-z])\$ an)", re.IGNORECASE
+)
 _SOLVES = re.compile(rf"\blöse\b[^$?]*{_FORMULA}(?: nach {_FORMULA} auf)?", re.IGNORECASE)
 _ASKS_NOUN = re.compile(
     rf"\b(?i:{_ASKS})\s+(?:der|die|das|den|ihr\w*|sein\w*)\s+"
@@ -428,7 +430,7 @@ def _read(prompt: str) -> _Named:
     ):
         noun = None  # `Wie viele Ecken hat seine Grundfläche`: a number, no area.
     if only:
-        asked = _spellings(only[-1].group(1))
+        asked = _spellings(only[-1].group(1) or only[-1].group(2))
     elif direct:
         asked = _spellings(direct[-1].group(1))
     elif limit is not None:
@@ -470,7 +472,7 @@ def _read(prompt: str) -> _Named:
             own = _spellings(noun.group(3))
             if quantity is _GREATEST and own and not own & quantity.names:
                 asked, quantity = own, None
-            elif not noun.group(2) and own and "zahl" in quantity.names:
+            elif not noun.group(2) and own and quantity.names & {"zahl", "koeffizient"}:
                 asked, quantity = own | quantity.names, None
             elif not noun.group(2) and len(min(own, key=len, default="  ")) == 1:
                 quantity = replace(
@@ -485,6 +487,10 @@ def _read(prompt: str) -> _Named:
     )
     if not asked and quantity is None and not direct:
         quantity = _which(question)
+    if quantity is not None and "mittelwert" in quantity.names:
+        # The mean of some times is a time.
+        for unit in asked_form.asked_units(prompt) & _BY_UNIT.keys():
+            quantity = replace(quantity, names=quantity.names | _BY_UNIT[unit].names)
     units = asked_form.asked_units(prompt) if not asked and quantity is None else frozenset()
     if not asked and quantity is None and not units:
         # `gib sie in Gramm an: ...`
@@ -732,6 +738,8 @@ def _may_be(name: str, named: _Named, written: frozenset[str]) -> bool:
         return True
     if named.asked:
         # `x1` is one of the solutions `x`; `a3` is not `a2`.
+        if any(asked.startswith("|") for asked in named.asked):
+            return False  # nothing but `|a|` is the size of `a`
         if name[0] in "xnt" and any(re.match(r"[a-z]'*\(", asked) for asked in named.asked):
             return False  # `x = 7` for `$f(-2)$`
         if name in named.asked or (
@@ -929,6 +937,7 @@ def _written_in_full(answer: str, prompt: str, named: _Named) -> str | None:
     return None
 
 
+_ANGLE_LETTERS = frozenset("αβγδεφθ")
 _GREEK_WORD = re.compile(rf"(?:^|(?<=;))({'|'.join(sorted(_GREEK, key=len, reverse=True))})(?==)")
 
 
@@ -962,7 +971,10 @@ def readings(
         return
     names = named.asked | named.also
     spelled = _GREEK_WORD.sub(lambda match: _GREEK[match.group(1)], answer)
-    if spelled != answer:
+    letters = set(re.findall(r"(?:^|(?<=;))(\w)=", spelled))
+    if spelled != answer and (
+        letters <= names or letters <= _ANGLE_LETTERS and may_be_degrees(prompt)
+    ):
         yield spelled  # `alpha=110°`
     yield from _chain(answer, prompt, names)
     for value in (_in_place(answer, named), _by_name(answer, prompt), _written_in_full(answer, prompt, named)):
