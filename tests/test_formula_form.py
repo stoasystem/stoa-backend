@@ -235,3 +235,8 @@ def test_what_says_something_else_is_wrong(answer: str, exercise: dict[str, Any]
 
 def test_a_long_answer_is_left_alone() -> None:
     assert list(formula_form.readings("a=" + "b·h" * 60 + "=30", ["Berechne die Fläche."])) == []
+
+
+def test_no_formula_stops_the_judge() -> None:
+    asked = ["Berechne die Fläche in cm²."]
+    assert list(formula_form.readings("a=" + "a_bcd" * 18 + "!=5", asked)) == []

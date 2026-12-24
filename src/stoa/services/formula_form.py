@@ -30,7 +30,8 @@ _LONGEST = 100
 _LETTER = r"[^\W\d_]"
 _NAME = re.compile(rf"{_LETTER}(?:_?\w{{1,3}})?")
 _RESULT = re.compile(r"(-?\d+(?:\.\d+)?(?:/\d+)?)(?: ?([^\d=]\S*(?: \S+)?))?")
-_FORMULA_SIGNS = re.compile(rf"(?:{_LETTER}(?:_\w{{1,3}})?|[\d.+\-·*:/()^√ ])+")
+# One way to read each sign, so that a long answer takes no longer than its length.
+_FORMULA_SIGNS = re.compile(rf"(?:[^\W_]|(?<={_LETTER})_(?=\w)|[.+\-·*:/()^√ ])+")
 _OPERATOR = re.compile(r"[+\-·*:/^√]|\d ?[^\W\d_]|[^\W\d_] [^\W\d_]")
 
 
