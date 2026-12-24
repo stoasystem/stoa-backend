@@ -606,6 +606,18 @@ def _without_comma_thousands(value: object) -> object:
     return _COMMA_THOUSANDS.sub(lambda match: match.group(0).replace(",", ""), value)
 
 
+_WHOLE_POINT = re.compile(r"\(\s*-?\d+\s*[/|;,]\s*-?\d+\s*\)")
+
+
+def _is_no_point(submitted: str, key: str) -> bool:
+    """Whether an answer gives one number for a point of two whole ones: `(13/9)` is no
+    fraction, so not `1 4/9`, and `(13, 9)` not `(13.9)`."""
+    return _WHOLE_POINT.fullmatch(key.strip()) is not None and (
+        re.search(r"\d\s+\d+\s*/\s*\d", submitted) is not None
+        or len(re.findall(r"\d+(?:\.\d+)?", submitted)) == 1
+    )
+
+
 # Words with the mark of a command, no factorial.
 _EXCLAIMED = re.compile(r"[^\W\d_]{2,}(?: [^\W\d_]+)* ?!")
 
@@ -651,6 +663,8 @@ def judge_challenge(
         return False  # `200 Nm` for 200 nm
     if typed and asked_name.adds_bars(normalize_answer(submitted), asked):
         return False  # `|x|=5` for `$x$`
+    if typed and _is_no_point(submitted, str(key)):
+        return False  # `1 4/9` for the point `(13/9)`
     if typed and formula_form.names_its_place(normalize_answer(submitted), asked):
         return False  # `n=2n+1` for the `n`th term
 
