@@ -24,8 +24,8 @@ What a caller can rely on:
   pointer still names that release, so a slow one cannot write over the one that
   replaced it. Overtaken, it stops; the later release writes all the rows.
 - **One release, one manifest, one audit entry.** The manifest keeps who started
-  it; the audit entry names who finished it, or replaced it unfinished. Every refusal is audited too, except
-  a version that does not exist.
+  it; the audit entry names who finished it, or replaced it unfinished. Every
+  refusal is audited too, except a version that does not exist.
 - **Going live stores `published`** on the version, whichever way it went live.
   Whether it is live is still only the pointer's to say.
 
@@ -124,6 +124,20 @@ class Current:
     def finished(self) -> bool:
         """Whether the rows students read were written, or removed, to the end."""
         return self.pointer.get("unfinished_release") is None
+
+    @property
+    def unmarked(self) -> bool:
+        """Whether an unfinished release was replaced by one that left no mark.
+
+        Code from before `lesson_release` moves the pointer and leaves the earlier
+        mark on it, during a deployment or after one is taken back. The mark then
+        says nothing about the version the pointer names, and cannot finish it."""
+        mark = self.pointer.get("unfinished_release")
+        if mark is None:
+            return False
+        if self.version_id is None:
+            return not curriculum_ops_repo.is_withdrawal_id(str(mark))
+        return mark != self.pointer.get("manifest_id")
 
     def manifest(self) -> _Row:
         """The live release's manifest, read now; empty when nothing is live."""
@@ -255,10 +269,11 @@ def go_offline(
         if now_live.version_id != expected_live_version_id:
             break
         _record_replaced(now_live, actor)
-        withdrawal_id = f"withdrawal_{uuid4().hex}"
+        withdrawal_id = curriculum_ops_repo.new_withdrawal_id()
         try:
             curriculum_ops_repo.start_withdrawal(
                 public_id=public_id,
+                version_id=expected_live_version_id,
                 withdrawal_id=withdrawal_id,
                 seen=now_live.pointer,
                 actor_id=actor.id,
@@ -282,6 +297,23 @@ def _repeated(now_live: Current, version: _Row, actor: Actor) -> Release:
     manifest = now_live.manifest() or {"manifest_id": now_live.pointer.get("manifest_id")}
     if now_live.finished:
         return Release(version, manifest, now_live.pointer, changed=False)
+    if now_live.unmarked:
+        # Nothing to go on with, so the version is released once more.
+        operation: Operation = "rollback" if manifest.get("operation") == "rollback" else "publish"
+        manifest = _manifest(
+            now_live.public_id,
+            version,
+            actor,
+            operation,
+            _text(manifest.get("previous_published_version_id")),
+            _text(manifest.get("reason")),
+        )
+        try:
+            curriculum_ops_repo.start_release(manifest, seen=now_live.pointer)
+        except curriculum_ops_repo.StalePointerError as exc:
+            code = CurriculumErrorCode.STALE_POINTER
+            _audit_refusal(now_live.public_id, actor, operation, version, code)
+            raise RuleViolation(code) from exc
     return _finish_live(now_live.public_id, version, manifest, actor)
 
 
@@ -316,13 +348,28 @@ def _repeated_offline(now_live: Current, actor: Actor, reason: str) -> Offline:
     version_id = str(now_live.withdrawn_version_id)
     if now_live.finished:
         return Offline(version_id, 0, changed=False)
-    return _finish_offline(
-        now_live.public_id,
-        version_id,
-        str(now_live.pointer["unfinished_release"]),
-        actor,
-        _text(now_live.pointer.get("withdrawal_reason")) or reason,
-    )
+    public_id = now_live.public_id
+    withdrawal_id = str(now_live.pointer["unfinished_release"])
+    if now_live.unmarked:
+        # As in `_repeated`: the lesson is taken offline once more.
+        withdrawal_id = curriculum_ops_repo.new_withdrawal_id()
+        try:
+            curriculum_ops_repo.start_withdrawal(
+                public_id=public_id,
+                version_id=version_id,
+                withdrawal_id=withdrawal_id,
+                seen=now_live.pointer,
+                actor_id=actor.id,
+                updated_at=_now(),
+                reason=reason,
+            )
+        except curriculum_ops_repo.StalePointerError as exc:
+            code = CurriculumErrorCode.STALE_POINTER
+            _audit_refusal(public_id, actor, "withdraw", _version(public_id, version_id), code)
+            raise RuleViolation(code) from exc
+    else:
+        reason = _text(now_live.pointer.get("withdrawal_reason")) or reason
+    return _finish_offline(public_id, version_id, withdrawal_id, actor, reason)
 
 
 def _finish_offline(
@@ -348,7 +395,7 @@ def _record_replaced(replaced: Current, actor: Actor) -> None:
     more: its version gets its state and it gets its audit entry here. Its rows need
     nothing, the new release writes its own. The new one starts only if the pointer
     is still as read here, so no release is replaced without this."""
-    if replaced.finished:
+    if replaced.finished or replaced.unmarked:
         return
     public_id = replaced.public_id
     version_id = replaced.version_id or replaced.withdrawn_version_id

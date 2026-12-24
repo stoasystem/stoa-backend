@@ -670,6 +670,102 @@ def test_the_rows_to_retire_are_read_consistently(table: CutTable) -> None:
     assert reads and all(request.get("ConsistentRead") is True for request in reads)
 
 
+# -- beside code from before lesson_release ----------------------------------------------
+
+
+def _older_code_moves_the_pointer(table: CutTable, version_id: str | None) -> None:
+    """As the code before #786 did: the version and manifest, and no release mark."""
+    pointer = table.rows[(f"CURRICULUM_POINTER#{LESSON_ID}", "META")]
+    if version_id is None:
+        pointer["withdrawn_version_id"] = pointer.pop("published_version_id")
+        del pointer["manifest_id"]
+        return
+    manifest_id = f"manifest_older_{version_id}"
+    pointer.update(published_version_id=version_id, manifest_id=manifest_id)
+    table.rows[(f"CURRICULUM_MANIFEST#{LESSON_ID}", f"MANIFEST#{manifest_id}")] = {
+        "PK": f"CURRICULUM_MANIFEST#{LESSON_ID}",
+        "SK": f"MANIFEST#{manifest_id}",
+        "public_id": LESSON_ID,
+        "manifest_id": manifest_id,
+        "operation": "publish",
+        "lesson_version_id": version_id,
+        "created_at": "2026-12-24T00:00:00+00:00",
+    }
+
+
+@pytest.mark.parametrize("slow", ["publish", "withdraw"])
+def test_a_release_stops_when_older_code_publishes_in_between(table: CutTable, slow: str) -> None:
+    first = _first(table)
+    second, third = _second(), _approved(_payload(_exercise(4)))
+    call = _publish_call(second, first) if slow == "publish" else _withdraw_call(first)
+    before: dict[tuple[str, str], dict[str, Any]] = {}
+
+    def older() -> None:
+        _older_code_moves_the_pointer(table, third)
+        before.update(_student_rows(table))
+
+    table.arm(2, older)
+    call(OPERATOR)
+
+    assert _live() == third
+    assert before and _student_rows(table) == before
+
+
+@pytest.mark.parametrize("live", [True, False], ids=["publish", "withdraw"])
+def test_what_older_code_cut_off_over_an_unfinished_release_can_be_finished(
+    table: CutTable, live: bool
+) -> None:
+    """The mark on the pointer is the earlier release's, and cannot finish this one."""
+    first, second = _first(table), _second()
+    table.arm(1, _kill)
+    with pytest.raises(Killed):
+        _publish_call(second, first)(OPERATOR)
+    third = _approved(_payload(_exercise(4)))
+    _older_code_moves_the_pointer(table, third if live else None)
+    call = _publish_call(third, second) if live else _withdraw_call(second)
+
+    assert call(OTHER)["idempotent"] is False
+
+    assert lesson_release.current(LESSON_ID).finished
+    if live:
+        _assert_students_read(third, [f"{LESSON_ID}-q04"])
+    else:
+        _assert_students_read(None, [])
+        stored = curriculum_ops_repo.get_version(LESSON_ID, second)
+        assert stored is not None and stored["state"] == "archived"
+    assert call(OTHER)["idempotent"] is True
+
+
+# -- a busy table -----------------------------------------------------------------------
+
+
+@pytest.mark.parametrize("reason", ["TransactionConflict", "ThrottlingError"])
+def test_a_write_the_table_was_too_busy_for_is_tried_again(
+    table: CutTable, monkeypatch, reason: str
+) -> None:
+    """Every write of a draft and its release is turned away once."""
+    real = table.transact_write_items
+    turned_away: list[str] = []
+
+    def busy_once(**kwargs: Any) -> Any:
+        wanted = repr(kwargs["TransactItems"])
+        if wanted not in turned_away:
+            turned_away.append(wanted)
+            raise transaction_canceled(["None"] * (len(kwargs["TransactItems"]) - 1) + [reason])
+        return real(**kwargs)
+
+    monkeypatch.setattr(curriculum_ops_repo.time, "sleep", lambda seconds: None)
+    monkeypatch.setattr(table, "transact_write_items", busy_once)
+
+    version_id = _approved(_payload(_exercise(1), _exercise(2)))
+    assert _pointer()["draft_version_id"] == version_id
+    _publish_call(version_id, None)(OPERATOR)
+
+    assert turned_away
+    assert lesson_release.current(LESSON_ID).finished
+    _assert_students_read(version_id, [f"{LESSON_ID}-q01", f"{LESSON_ID}-q02"])
+
+
 # -- restoring and refusing -------------------------------------------------------------
 
 

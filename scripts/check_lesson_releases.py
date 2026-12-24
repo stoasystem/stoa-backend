@@ -21,8 +21,15 @@ and for the rest:
 - `release unfinished`: started under `lesson_release` and cut off; the same call
   again finishes it.
 
-A live lesson is mended by the console's rollback to its live version, while the
-code from before `lesson_release` is still deployed; the others one by one.
+A live lesson is mended by rolling it back to its own live version, while the code
+from before `lesson_release` is still deployed: POST
+/admin/curriculum/lessons/{id}/rollback with `versionId` and
+`expectedPublishedVersionId` both the live version, and a `reason`. The console has no
+button for it. Once `lesson_release` is deployed that call changes nothing for such a
+lesson; withdraw it and roll back to the version instead. The others one by one.
+
+Run it again right after that deployment, and release nothing while it goes on: a
+release the old code has begun can still write over one of the new code.
 
     uv run python scripts/check_lesson_releases.py --profile stoa
 

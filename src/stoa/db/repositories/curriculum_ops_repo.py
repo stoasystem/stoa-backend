@@ -7,6 +7,7 @@ from collections.abc import Callable, Iterable, Iterator, Mapping
 from decimal import Decimal
 from itertools import islice
 from typing import NamedTuple, Protocol, SupportsInt, runtime_checkable
+from uuid import uuid4
 
 from boto3.dynamodb.conditions import Attr, Key
 
@@ -240,8 +241,8 @@ def put_pointer(item: CurriculumItem) -> None:
 
     A new draft names only `draft_version_id`. Replacing the row erased the published
     version and manifest, so the next publish that named the live version as expected
-    was refused as stale."""
-    table = db_table.table()
+    was refused as stale. Sent as a transaction to be tried again when a release of
+    the lesson holds the row: the draft it names is already stored."""
     fields = {
         "entity_type": POINTER_ENTITY,
         **{key: value for key, value in item.items() if value is not None},
@@ -249,36 +250,58 @@ def put_pointer(item: CurriculumItem) -> None:
     fields.update(listing_fields(fields))
     names = {f"#f{index}": key for index, key in enumerate(sorted(fields))}
     values: CurriculumItem = {f":f{index}": fields[key] for index, key in enumerate(sorted(fields))}
-    _update_item(
-        table,
-        Key={"PK": f"CURRICULUM_POINTER#{item['public_id']}", "SK": "META"},
-        UpdateExpression="SET " + ", ".join(f"{name} = :{name[1:]}" for name in names),
-        ExpressionAttributeNames=names,
-        ExpressionAttributeValues=values,
+    _transact(
+        [
+            {
+                "Update": {
+                    "Key": {"PK": f"CURRICULUM_POINTER#{item['public_id']}", "SK": "META"},
+                    "UpdateExpression": "SET "
+                    + ", ".join(f"{name} = :{name[1:]}" for name in names),
+                    "ExpressionAttributeNames": names,
+                    "ExpressionAttributeValues": values,
+                }
+            }
+        ]
     )
 
 
-_CONFLICT_ATTEMPTS = 5
-_CONFLICT_WAIT_SECONDS = 0.05
+_TRANSACT_ATTEMPTS = 5
+_TRANSACT_WAIT_SECONDS = 0.05
+# Nothing wrong with the request: it can go through a moment later.
+_PASSING_REASONS = frozenset(
+    {db_table.ReasonKind.TRANSACTION_CONFLICT, db_table.ReasonKind.RETRYABLE}
+)
 
 
 def _transact(operations: list[dict[str, object]]) -> None:
-    """One transaction; tried again while another is on the same rows.
+    """One transaction; tried again while the table is busy.
 
     Two releases of a lesson at once both name its pointer, and the table turns one
-    of them away without looking at its condition."""
-    for attempt in range(1, _CONFLICT_ATTEMPTS + 1):
+    of them away without looking at its condition. The client retries neither that
+    nor a throttled operation inside a transaction."""
+    for attempt in range(1, _TRANSACT_ATTEMPTS + 1):
         try:
             return db_table.transact(operations)
         except db_table.WriteRefused as exc:
             if exc.failed_conditions:
                 raise
-            busy = db_table.ReasonKind.TRANSACTION_CONFLICT in exc.causes
-            if not busy or attempt == _CONFLICT_ATTEMPTS:
-                # Throttled or still busy: nothing was written, and nothing says
+            busy = bool(exc.causes) and exc.causes <= _PASSING_REASONS
+            if not busy or attempt == _TRANSACT_ATTEMPTS:
+                # Still busy, or a fault in the request: nothing was written, and nothing says
                 # another version went live.
                 raise db_table.TableUnavailable(exc.code) from exc
-        time.sleep(_CONFLICT_WAIT_SECONDS * attempt)
+        time.sleep(_TRANSACT_WAIT_SECONDS * attempt)
+
+
+_WITHDRAWAL_ID_PREFIX = "withdrawal_"
+
+
+def new_withdrawal_id() -> str:
+    return f"{_WITHDRAWAL_ID_PREFIX}{uuid4().hex}"
+
+
+def is_withdrawal_id(release_id: str) -> bool:
+    return release_id.startswith(_WITHDRAWAL_ID_PREFIX)
 
 
 def _write_for_release(
@@ -288,12 +311,24 @@ def _write_for_release(
 
     Raises `ReleaseOvertakenError`, with nothing written, once a later release has
     moved the pointer: no release can write over the one that replaced it, however
-    slow it is. Any other condition that fails is `WriteRefused`."""
+    slow it is. Any other condition that fails is `WriteRefused`.
+
+    The manifest is checked beside `release_id` because code from before releases
+    were marked, which answers for a moment during a deployment, moves the pointer
+    without touching the latter."""
+    manifest = (
+        "attribute_not_exists(#manifest_id)"
+        if is_withdrawal_id(release_id)
+        else "#manifest_id = :release_id"
+    )
     check: dict[str, object] = {
         "ConditionCheck": {
             "Key": {"PK": f"CURRICULUM_POINTER#{public_id}", "SK": "META"},
-            "ConditionExpression": "#release_id = :release_id",
-            "ExpressionAttributeNames": {"#release_id": "release_id"},
+            "ConditionExpression": f"#release_id = :release_id AND {manifest}",
+            "ExpressionAttributeNames": {
+                "#release_id": "release_id",
+                "#manifest_id": "manifest_id",
+            },
             "ExpressionAttributeValues": {":release_id": release_id},
         }
     }
@@ -317,7 +352,7 @@ def _move_pointer(
     As seen means the same live version put there by the same release: a version
     taken offline and brought back in between is another release."""
     public_id = fields["public_id"]
-    guards = ("published_version_id", "release_id")
+    guards = ("published_version_id", "manifest_id", "release_id")
     names = {f"#{name}": name for name in (*fields, *removed, *guards)}
     values: CurriculumItem = {f":{name}": value for name, value in fields.items()}
     conditions = []
@@ -385,6 +420,7 @@ def start_release(manifest: CurriculumItem, *, seen: CurriculumItem) -> None:
 def start_withdrawal(
     *,
     public_id: str,
+    version_id: str,
     withdrawal_id: str,
     seen: CurriculumItem,
     actor_id: str,
@@ -400,7 +436,7 @@ def start_withdrawal(
         seen,
         {
             "public_id": public_id,
-            "withdrawn_version_id": seen["published_version_id"],
+            "withdrawn_version_id": version_id,
             "withdrawal_reason": reason,
             "release_id": withdrawal_id,
             "unfinished_release": withdrawal_id,
@@ -414,13 +450,18 @@ def start_withdrawal(
 def finish_release(public_id: str, release_id: str) -> None:
     """Mark a release or withdrawal finished, unless a later one has taken its place."""
     try:
-        db_table.update(
-            table=db_table.table(),
-            Key={"PK": f"CURRICULUM_POINTER#{public_id}", "SK": "META"},
-            UpdateExpression="REMOVE #unfinished_release",
-            ConditionExpression="#unfinished_release = :release_id",
-            ExpressionAttributeNames={"#unfinished_release": "unfinished_release"},
-            ExpressionAttributeValues={":release_id": release_id},
+        _transact(
+            [
+                {
+                    "Update": {
+                        "Key": {"PK": f"CURRICULUM_POINTER#{public_id}", "SK": "META"},
+                        "UpdateExpression": "REMOVE #unfinished_release",
+                        "ConditionExpression": "#unfinished_release = :release_id",
+                        "ExpressionAttributeNames": {"#unfinished_release": "unfinished_release"},
+                        "ExpressionAttributeValues": {":release_id": release_id},
+                    }
+                }
+            ]
         )
     except db_table.WriteRefused:
         pass
