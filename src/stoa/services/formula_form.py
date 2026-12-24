@@ -60,8 +60,54 @@ def _given_values(prompt: str) -> dict[str, float | None]:
     return values
 
 
-def _worth(formula: str, values: dict[str, float | None]) -> float | None:
+_RUN = re.compile(r"(?<![A-Za-z\\])[A-Z]{1,5}(?![A-Za-z_])")
+_CENTRE = re.compile(r"\bkreis(?:es)? um \$([A-Z])\$|\bkreis mit (?:dem )?mittelpunkt \$([A-Z])\$", re.IGNORECASE)
+_RADIUS_GIVEN = re.compile(r"\bradius (?:von )?\$?(\d+(?:[.,]\d+)?)(?![\d.,]*\d)", re.IGNORECASE)
+_ON_THE_CIRCLE = re.compile(
+    r"\bberührt den kreis (?:im punkt|in) \$([A-Z])\$|\b(?:sehne|durchmesser|radius) \$([A-Z]{2})\$"
+    r"|\$([A-Z])\$ liegt auf dem kreis|\$([A-Z]{2})\$ ist (?:ein|der) (?:radius|durchmesser)",
+    re.IGNORECASE,
+)
+
+
+def _segments(prompt: str) -> dict[str, float | None]:
+    """The lengths a prompt gives its segments (`$AD=4$`, and `OA` for a point `$A$` of the circle
+    around `$O$`), and none for the other ones between two of its points. Empty without segments."""
+    formulas = " ".join(re.findall(r"\$([^$]+)\$", prompt))
+    runs = _RUN.findall(formulas)
+    if not any(len(run) > 1 for run in runs):
+        return {}
+    points = {letter.lower() for run in runs for letter in run}
+    lengths: dict[str, float | None] = {a + b: None for a in points for b in points if a != b}
+    given = {name: value for name, value in _given_values(prompt).items() if name in lengths}
+    centre, radius = _CENTRE.search(prompt), _RADIUS_GIVEN.search(prompt)
+    if centre is not None and radius is not None:
+        around = (centre.group(1) or centre.group(2)).lower()
+        for found in _ON_THE_CIRCLE.findall(prompt):
+            for point in "".join(found).lower().replace(around, ""):
+                given.setdefault(around + point, float(radius.group(1).replace(",", ".")))
+    for name, value in given.items():
+        lengths[name] = lengths[name[::-1]] = value
+    return lengths
+
+
+def _worth(formula: str, values: dict[str, float | None], segments: dict[str, float | None]) -> float | None:
     """What a formula comes to with the prompt's numbers; none where one of them is missing."""
+    unknown = False
+
+    def length(match: re.Match[str]) -> str:
+        nonlocal unknown
+        value = segments[match.group(0)]
+        unknown = unknown or value is None
+        return f"({value})"
+
+    if segments:
+        formula = re.sub(
+            r"(?<![^\W_])[a-z]{2}(?![^\W_])",
+            lambda match: length(match) if match.group(0) in segments else match.group(0), formula,
+        )
+        if unknown:
+            return None
     names = {name.replace("_", "") for name in re.findall(rf"{_LETTER}(?:_\w{{1,3}})?", formula)}
     if not names <= values.keys() | {"π"} or any(values.get(name, 1) is None for name in names):
         return None
@@ -90,7 +136,7 @@ def _without_formula(answer: str, prompts: list[str]) -> Iterator[str]:
         return
     if _TRIANGLE.search(_question(prompts[0])) and any(map(_TWO_SIDES.fullmatch, formulas)):
         return
-    values = _given_values(prompts[0])
+    values, segments = _given_values(prompts[0]), _segments(prompts[0])
     result_value = worded_form.number(result.group(1)) if not result.group(1).endswith("/0") else Fraction(0)
     said = abs(float(result_value))
     for formula in formulas:
@@ -100,7 +146,7 @@ def _without_formula(answer: str, prompts: list[str]) -> Iterator[str]:
             if value is None or abs(value - float(result_value)) > 0.007 * abs(value):
                 return
             continue
-        worth = _worth(formula, values)
+        worth = _worth(formula, values, segments)
         if worth is None:
             continue
         if not worth or not said:
@@ -200,7 +246,7 @@ def _angle_function(answer: str, prompts: list[str]) -> Iterator[str]:
             # `tan 37°` where the prompt gives `sin 37° = 0.6, cos 37° = 0.8`.
             given.setdefault(("tan", angle), f"{sine}/{cosine}")
             shown.add("tan")
-    works = re.search(r"\d ?[+\-·*] ?\(?-?\d", _ANY_FUNCTION.sub("1", calculation))
+    works = re.search(r"\d ?[+\-·*/:] ?\(?-?\d", _ANY_FUNCTION.sub("1", calculation))
     # `tan 45°` is 1 too, but no working for `cos 0°`; `22+20·sin(30°)` works a height out.
     if not (
         used <= shown or works and _of_the_other_angle(calculation, prompts[0]) if shown else works
@@ -216,7 +262,7 @@ def _angle_function(answer: str, prompts: list[str]) -> Iterator[str]:
 
 _CHANGE = re.compile(
     r"\bnimmt\b.*\b(?:zu|ab)\b|änder(?!ungsrate)|\bgedehnt\b|zunahme|abnahme|differenz(?!enverfahren)|unterschied|verlänger"
-    r"|verkürz|um wie ?viele?\b[^?]*\bverkleiner|werden frei\b|wird frei\b|benachbart|bindungsenergie",
+    r"|verkürz|um wie ?viele?\b[^?]*\bverkleiner|werden frei\b|wird frei\b|geh(?:t|en)\b[^?]*\bverloren\b|benachbart|bindungsenergie",
     re.IGNORECASE,
 )
 

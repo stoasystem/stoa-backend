@@ -17,7 +17,7 @@
 - **what is rounded** before the result (`3.84≈3.8`), a decimal before its fraction
   (`-0.25=-1/4`), a part `des Kreises`, a weight `42 kg schwer`;
 - **the prompt's own words** once more: `34 Blätter Papier`, `50 Schüler` for the size of a sample,
-  `10% jedes Mal`, `8%=0.08`; and one name for both values (`AC=14;AC=6`).
+  `10% jedes Mal`, `8%=0.08`, `2+3=5` for the other part of 5; and one name for both values (`AC=14;AC=6`).
 
 What a reading leaves is judged like any other answer. `is_another` finds what is not the answer
 though its number is: `3.050` for three significant figures, `a=(1;1)` where `$a+b$` is asked.
@@ -26,6 +26,7 @@ though its number is: `3.050` for three significant figures, `a=(1;1)` where `$a
 from __future__ import annotations
 
 from collections.abc import Iterable, Iterator
+from fractions import Fraction
 import math
 import re
 
@@ -67,6 +68,10 @@ def _result(calculation: str, prompts: list[str]) -> list[str]:
 
 def _steps(answer: str, prompts: list[str]) -> Iterator[str]:
     said = _TIMES_X.sub("·", answer.replace("÷", ":"))
+    # `180°-120°=60°;90°-60°=30°`: every number of an angle has its sign.
+    degrees = "°" in said and not re.search(r"sin|cos|tan|'", said)
+    if degrees:
+        said = said.replace("°", "")
     steps = [step.strip() for step in _NEXT_STEP.split(said)]
     if not 2 <= len(steps) <= _MOST_STEPS:
         return
@@ -82,7 +87,7 @@ def _steps(answer: str, prompts: list[str]) -> Iterator[str]:
                 return
             found = [step.rpartition("=")[2]]
         results.append(found[0])
-    yield results[-1]
+    yield f"{results[-1]}°" if degrees and answer.endswith("°") else results[-1]
 
 
 # --- the condition the prompt gives ---------------------------------------------------------------------
@@ -207,7 +212,7 @@ _DIVISORS = (
 def _divisor(answer: str, prompts: list[str]) -> Iterator[str]:
     name, equals, value = answer.partition("=")
     asked = [names for asks, names in _DIVISORS if asks.search(_question(prompts[0]))]
-    if equals and len(asked) == 1 and name in asked[0]:
+    if equals and len(asked) == 1 and name.replace(".", "") in asked[0]:
         yield value
 
 
@@ -424,8 +429,40 @@ def _truth(answer: str, prompts: list[str]) -> Iterator[str]:
         yield "1" if answer in _TRUE else "0"
 
 
+_ABOUT_A_SEQUENCE = re.compile(r"folge\b|\bglied|\bjede weitere\b")
+_ASKS_TOGETHER = re.compile(r"\bsumme\b|\bzusammen\b")
+_FIRST_ONES = re.compile(r"\bersten (\d+)\b")
+_WHICH_ONE = re.compile(r"\b(\d+)\. ?(?=[^\W\d_])")
+_SUM_AND_PRODUCT = re.compile(r"\bsumme und (?:ihr )?produkt\b")
+
+
+def _ordinals_joined(prompt: str) -> str:
+    """`6. Reihe` as `6.Reihe`, for no sentence ends there."""
+    return re.sub(r"(\d\.) (?=(?:und|Reihe|Glied|Term|Zahl|Tag|Woche|Monat|Jahr|Stufe|Figur)\b)", r"\1", prompt)
+
+
+def _of_another_place(submitted: str, prompt: str) -> bool:
+    """Whether `a_1=30` names another term than the sixth one asked for, or one term for a sum."""
+    said = re.match(r"\s*([abuS])\s*_?\s*\{?(\d+)\}?\s*=", submitted)
+    question = _question(_ordinals_joined(prompt))
+    if said is None or not _ABOUT_A_SEQUENCE.search(_low(prompt)) or re.search(r"[abs]_?\d", question):
+        return False
+    letter, place = said.groups()
+    if _ASKS_TOGETHER.search(question):
+        first = _FIRST_ONES.search(question)
+        return letter != "S" or first is None or first.group(1) != place
+    asked = set(_WHICH_ONE.findall(question))
+    return letter != "S" and len(asked) == 1 and place not in asked
+
+
 def is_another(submitted: str, key: str, prompt: str) -> bool:
     """Whether an answer has the right numbers but says another thing with them."""
+    if _of_another_place(submitted, prompt):
+        return True
+    turned = re.match(r"\s*[Pp]\s*=([^=;]+);\s*[Ss]\s*=", submitted)
+    if turned is not None and _SUM_AND_PRODUCT.search(_question(prompt)):
+        first, _, second = key.partition(";")
+        return first.strip() != second.strip() and turned.group(1).strip() == first.strip()  # `P=5; S=6`
     asked = _COMBINATION.search(_question(prompt))
     if asked is not None and (named := re.match(r"\s*([A-Za-z])\s*=?\s*\(", submitted)):
         return named.group(1) not in "xy"
@@ -568,7 +605,126 @@ def _sample(answer: str, prompts: list[str]) -> Iterator[str]:
                 return
 
 
+_ROOTS_TOGETHER = re.compile(
+    r"x_?([12])\+x_?(?!\1)[12]=([^=;]+?)(?:;|, | (?:und|and|et|e) )x_?([12])(?:·| ?)x_?(?!\3)[12]=([^=;]+)"
+)
+
+
+def _of_the_roots(answer: str, prompts: list[str]) -> Iterator[str]:
+    """`x1+x2=5;x1·x2=6` where the sum and the product of the roots are asked for."""
+    said = _ROOTS_TOGETHER.fullmatch(answer)
+    if said is not None and _SUM_AND_PRODUCT.search(_question(prompts[0])):
+        yield f"{said.group(2)};{said.group(4)}"
+
+
+_TWO_TERMS = re.compile(r"\bsumme aus dem (\d+)\.und dem (\d+)\.glied\b")
+
+
+def _two_terms(answer: str, prompts: list[str]) -> Iterator[str]:
+    """`a_1+a_4=8` for the sum of the first and the fourth term."""
+    asked = _TWO_TERMS.search(_question(_ordinals_joined(prompts[0])))
+    said = re.fullmatch(r"a_?(\d+)\+a_?(\d+)=(.+)", answer)
+    if asked is not None and said is not None and set(said.groups()[:2]) == set(asked.groups()):
+        yield said.group(3)
+
+
+_GIVEN_LETTER = re.compile(r"\$([a-z])\s*=\s*(-?(?:\d+(?:\.\d+)?|\\frac\{\d+\}\{\d+\}))\$")
+_TERM = re.compile(r"[\da-z+\-·()^. ]+")
+
+
+def _term_at(term: str, values: dict[str, str]) -> Fraction | None:
+    """What a term comes to with a value for each of its letters."""
+    text = re.sub(r"[a-z]", lambda letter: f"({values.get(letter.group(0), letter.group(0))})", term)
+    return worded_form.value_of(text)
+
+
+def _simplified(answer: str, prompts: list[str]) -> Iterator[str]:
+    """`3xy^2=6` for a term in `$x$` and `$y$` that is the same one and comes to 6 at the
+    prompt's values."""
+    if "=" not in answer:
+        return
+    term, *between, result = answer.split("=")
+    terms = [formula for formula in re.findall(r"\$([^$]+)\$", prompts[0]) if "=" not in formula and re.search("[a-z]", formula)]
+    given = {letter: _plain(value) for letter, value in _GIVEN_LETTER.findall(prompts[0])}
+    if (
+        len(terms) != 1 or not given or not _TERM.fullmatch(term) or not re.search("[a-z]", term)
+        or not re.fullmatch(_NUMBER, result) or "berechne" not in _low(prompts[0])
+    ):
+        return
+    asked = _plain(terms[0])
+    if set(re.findall("[a-z]", asked)) != given.keys() or not set(re.findall("[a-z]", term)) <= given.keys():
+        return
+    # Two terms that agree this often are the same one.
+    places = [{letter: str(at + 7 * at * index + 2) for index, letter in enumerate(given)} for at in (1, 2, 3, 5)]
+    if any((value := _term_at(term, at)) is None or value != _term_at(asked, at) for at in (*places, given)):
+        return
+    if all(worded_form.value_of(side) == worded_form.number(result) for side in between) and (
+        _term_at(term, given) == worded_form.number(result)
+    ):
+        yield result
+
+
+_NOT_THIS = (
+    r"(?:(?:ist |is |est |è )?(?:ungleich|nicht(?: gleich)?|not(?: equal to)?|unequal to|different from|différente? de|diverso da)"
+    r"|n'est pas(?: égale? à)?|non è(?: uguale a)?|darf nicht(?: gleich)?|(?:cannot|can't|must not) be(?: equal to)?"
+    r"|ne (?:peut|doit) pas être(?: égale? à)?|non (?:può|deve) essere(?: uguale a)?)"
+)
+_ALL_BUT = (
+    r"(?:(?:für |for |pour |per )?(?:alle|all|tous|toutes|tutti|tutte)((?: [^\W\d_]+){0,4})|LETTER)"
+    r",? (?:ausser|except(?: for)?|but|sauf|excepté|tranne|eccetto|salvo)"
+)
+_ONLY_SOME = re.compile(r"\b(?:ganze|natürliche|positive|negative|integer|whole|natural|entier|naturel|positif|inter|natural|positiv)")
+
+
+def _unequal(answer: str, key: str) -> Iterator[str]:
+    """`m ist ungleich 1` and `alle ausser 1` for the author's `m≠1`."""
+    wanted = re.fullmatch(r"\s*([a-z])\s*≠\s*(\d+)\s*", key)
+    if wanted is None:
+        return
+    letter, value = wanted.groups()
+    if re.fullmatch(rf"{letter} {_NOT_THIS} {value}(?: sein)?", answer):
+        yield f"{letter}≠{value}"
+    but = re.fullmatch(rf"{_ALL_BUT.replace('LETTER', letter)} (?:{letter}=)?{value}", answer)
+    if but is not None and not _ONLY_SOME.search(but.group(1) or "") and not (
+        set(re.findall(r"\b[a-z]\b", but.group(1) or "")) - {letter, "i"}
+    ):
+        yield f"{letter}≠{value}"
+
+
+_TWO_PARTS = re.compile(r"\bzerlege (\d+) in zwei teile\. ein teil ist (\d+)\b")
+_CHECKED = re.compile(r"\bmit einer malrechnung\b.*\bergebnis von \$?(\d+) ?(?::|\\div) ?(\d+)\b")
+_THREE_NUMBERS = re.compile(r"(\d+)([+·])(\d+)=(\d+)")
+
+
+def _missing_part(answer: str, prompts: list[str]) -> Iterator[str]:
+    """`2+3=5` for the part that 5 has beside 2, and `6·6=36` for 36:6 checked by a
+    multiplication: the other two numbers are the prompt's."""
+    text = _low(prompts[0])
+    left, equals, right = _TIMES_X.sub("·", answer).partition("=")
+    if equals and re.fullmatch(r"\d+", left):
+        left, right = right, left
+    said = _THREE_NUMBERS.fullmatch(f"{left}={right}")
+    for sign, asked in (("+", _TWO_PARTS.search(text)), ("·", _CHECKED.search(text))):
+        if said is None or asked is None or said.group(2) != sign:
+            continue
+        first, second, whole = int(said.group(1)), int(said.group(3)), int(said.group(4))
+        total, given = map(int, asked.groups())
+        if whole == total == (first + second if sign == "+" else first * second) and given in {first, second}:
+            yield str(second if first == given else first)
+
+
+_ANGLED = re.compile(r"(?:an? )?(right|acute|obtuse)[ -]angled(?: triangle)?")
+
+
+def _angled(answer: str, prompts: list[str]) -> Iterator[str]:
+    """`right angled` and `a right-angled triangle`, where the kind of triangle is asked for."""
+    said = _ANGLED.fullmatch(answer)
+    if said is not None and written_form.asks(prompts, r"\bwas für ein dreieck\b|\bkind of triangle\b"):
+        yield f"{said.group(1)}-angled"
+
+
 _RULES = (
+    _missing_part, _angled, _of_the_roots, _two_terms, _simplified,
     _function, _scalar_product, _percent_as_decimal, _same_name, _material, _sample,
     _steps, _condition, _side, _sizes, _change_of, _divisor, _by_their_places, _named_list, _for_each,
     _greatest, _made_simpler, _rounded, _decimal_first, _of_the_whole, _weight,
@@ -595,6 +751,7 @@ def readings(
     yield from _at_the_point(answer, asked, written)
     yield from _book_letter(answer, asked, written)
     yield from _exactly(answer, asked, key)
+    yield from _unequal(answer, key)
 
 
 _A_POINT = re.compile(r"\s*([A-Z]['’′]*)\s*=?\s*\(\s*([-−]?\d+)\s*,\s*([-−]?\d+)\s*\)\s*")

@@ -329,7 +329,7 @@ def _about(answer: str, prompts: list[str]) -> Iterator[str]:
 
 # --- times --------------------------------------------------------------------------------------------
 
-_ASKS_CLOCK = r"\bum (?:wie ?viel uhr|welche (?:uhr)?zeit)|\bwann\b|\bwelche uhrzeit"
+_ASKS_CLOCK = r"\bum (?:wie ?viel uhr|welche (?:uhr)?zeit)|\bwann\b|\bwelche uhrzeit|\bwie ?viel uhr ist\b"
 _CLOCK = re.compile(
     r"(?:um |at |à |alle ore |alle |ore )?(\d{1,2})(?:([:.])| ?(?:h|uhr) ?)(\d{1,2})(?: ?(?:uhr|h))?"
 )
@@ -377,7 +377,7 @@ _SAID_WITH = (
         r" (?:übrig|left|left over|restants?|restantes?|rimasti|rimaste|rimanenti)",
     ),
     (r"\bjede[rsnm]?\b|\bje\b|\bpro\b", r"je |jeweils ", r" (?:each|chacune?|ciascun[oa]|je)"),
-    (r"\bfür wie ?viele|\bwie lange?\b", r"für |for |pendant |per ", ""),
+    (r"\bfür wie ?viele|\bwie lange?\b", r"für |for |pendant |pour |per ", ""),
 )
 
 
@@ -716,7 +716,14 @@ def _letter_first(answer: str, prompts: list[str]) -> Iterator[str]:
 _TIMES_FIRST = re.compile(rf"(?:[x·*] ?|(?:mal|times|fois|volte|par|per) )({_AMOUNT})")
 
 
+# `3-mal so hoch`, `3 times as tall as the first bar`: the adjective of the question.
+_TIMES_AS = re.compile(r"(\S+?(?:[ -]?(?:mal|times)| ?[x·])) (?:so|as) (\w+)(?: (?:wie|as) .+)?")
+
+
 def _so_many_times(answer: str, prompts: list[str]) -> Iterator[str]:
+    compared = _TIMES_AS.fullmatch(answer)
+    if compared is not None and _asks(prompts, rf"\bwie ?viel ?mal so {compared.group(2)}\b|\bhow many times as {compared.group(2)}\b"):
+        yield compared.group(1)
     sign = _TIMES_SIGN.fullmatch(answer)
     if sign is not None:
         yield f"{sign.group(1)} mal"
@@ -970,6 +977,32 @@ def takes_equal_fraction(key: str, prompts: Iterable[str]) -> bool:
     )
 
 
+# Where only one writing of the fraction is the answer: it is to be reduced or expanded, or to be
+# picked out of the ones the prompt shows.
+_WANTS_THIS_FRACTION = re.compile(
+    r"kürz|erweiter|vereinfach|gleichnamig|\bliste\b|\bvergleiche\b|\bneue\w* bruch"
+    r"|\bwelche[rsnm]? (?:bruch|zahl|dieser|der beiden)\b"
+    r"|lowest terms|simplest|simplify|reduced|irréductible|simplifi|ridott[aoei]|minimi termini|semplific",
+    re.IGNORECASE,
+)
+_FRACTION_KEY = re.compile(r"-?\d+/\d+")
+
+
+def equal_fractions(answer: str, key: str, prompts: Iterable[str]) -> Iterator[str]:
+    """`2/12` as the key `1/6`, unless a prompt wants the fraction in one form (decided in #772)."""
+    if not _FRACTION_KEY.fullmatch(key) or key.endswith("/0") or any(map(_WANTS_THIS_FRACTION.search, prompts)):
+        return
+    wanted = Fraction(key)
+
+    def same(match: re.Match[str]) -> str:
+        sign, above, below = match.group(1), int(match.group(2)), int(match.group(3))
+        return key if below and Fraction(int(f"{sign}{above}"), below) == wanted else match.group(0)
+
+    said = _FRACTION_ALONE.sub(same, answer)
+    if said != answer:
+        yield said
+
+
 def fractions_as_decimals(answer: str) -> Iterator[str]:
     """`6/5` as `1.2`, `x=1/2` as `x=0.5`; nothing for `1/3`, which no decimal is."""
 
@@ -1022,7 +1055,7 @@ _PERMUTED = re.compile(r"(?<![\w.,])(\d{1,2})\s?n?P\s?(\d{1,2})(?![\w.,])")  # `
 _COUNTS_CHOICES = re.compile(
     r"\bC\s*\(\d|\bpascal|binomialkoeff|\bentwicklung von|ohne zurücklegen|ausgewählt|\bB\\left\(\d"
     r"|\bwie viele (?:\w+ ){0,2}(?:möglichkeiten|kombinationen|variationen|permutationen|arten|stichproben|ergebnisse"
-    r"|händedrücke|teilmengen|diagonalen|paare|spiele|strecken|geraden)\b",
+    r"|händedrücke|teilmengen|diagonalen|aufstellungen|anordnungen|reihenfolgen|paare|spiele|strecken|geraden)\b",
     re.IGNORECASE,
 )
 _ASKED_BINOMIAL = re.compile(r"\$C\((\d{1,2}),\s*(\d{1,2})\)\$")
@@ -1036,7 +1069,9 @@ def with_binomials(submitted: str, prompt: str) -> list[str]:
     if len(submitted) > _LONGEST_CALCULATION or not any(
         sign.search(submitted) for sign in (_BINOMIAL, _FACTORIAL, _PERMUTED)
     ) or (
-        _POINT_C.search(prompt) or not _COUNTS_CHOICES.search(prompt)
+        # `3!=6` has no `C` in it.
+        _POINT_C.search(prompt) and (_BINOMIAL.search(submitted) or _PERMUTED.search(submitted))
+        or not _COUNTS_CHOICES.search(prompt)
     ):
         return []
     asked = _ASKED_BINOMIAL.search(prompt)
@@ -1044,7 +1079,10 @@ def with_binomials(submitted: str, prompt: str) -> list[str]:
         # `C(6,0)=1` is true, but not the `$C(5,0)$` asked for; `C(8,3)` is `$C(8,5)$`.
         n, k = map(int, asked.groups())
         said_ones = {(int(above), int(below)) for above, below in _BINOMIAL.findall(submitted)}
-        if said_ones.isdisjoint({(n, k), (n, n - k)}):
+        # `8!/(5!·3!)` has `8!` and what is left out of it.
+        factorials = {int(number) for number in _FACTORIAL.findall(submitted)}
+        written_out = not said_ones and n in factorials and factorials <= {n, k, n - k} and len(factorials) > 1
+        if said_ones.isdisjoint({(n, k), (n, n - k)}) and not written_out:
             return []
     named = _NAME_FIRST.fullmatch(submitted)
     name, submitted = (f"{named.group(1)}=", named.group(2)) if named else ("", submitted)
