@@ -29,7 +29,10 @@ words. This module reads what a pupil writes around or instead of the plain valu
   asked for;
 - **the value of the variable** (`pour x=3`) and **the period** (`0.16 kWh pro Tag`) asked for;
 - **radians** written out, where the author lists `rad`;
-- **how many times**: `8x`, `2-mal; 1.25-mal`;
+- **how many times**: `8x`, `×9`, `mal 9`, `2-mal; 1.25-mal`;
+- **a binomial coefficient** in a calculation that is true: `C(8,2)=28`, `C(4,2)·2^2=24`;
+- **the numbers** of the prompt's questions: `(1) 16; (2) 12`;
+- **the words next to a gap**: `malte ich` for `Gestern ___ ich.`, not `malte er`;
 - **the dimension** asked for (`35 m hoch`) and **a times sign** before a letter (`5+5*i`);
 - **a fraction** for a decimal key, where the prompt does not ask for the decimal.
 
@@ -591,6 +594,8 @@ _PRICE_OF_ONE = re.compile(
     r" ?(?:pro |per |par |je |a |al |the |/)(?:1 )?([^\W\d_]{2,})"
 )
 _ONE_COSTS = re.compile(r"\b(?:1|eine?|a|an|one|une?|un[oa]?)[ '](\w+)")
+# `ein solcher Eimer`, `un tel seau`, `such a bucket`.
+_SUCH = re.compile(r"\b(?:solche[rsn]?|tel(?:le)?|tale) ")
 _ASKS_PRICE_OF_ONE = re.compile(r"\bstückpreis\b|\bkostet (?:1|eine?) \w+")
 _PIECES = frozenset("stück piece pièce pezzo unité".split())
 
@@ -602,7 +607,7 @@ def _price_of_one(answer: str, prompts: list[str]) -> Iterator[str]:
     by_piece = _asks(prompts[:1], r"\bstückpreis\b")
     of_one: set[str] = set(_PIECES) if by_piece else set()
     for question in map(_question, prompts):
-        of_one |= set(re.findall(r"\w{4,}", question) if by_piece else _ONE_COSTS.findall(question)[:1])
+        of_one |= set(re.findall(r"\w{4,}", question) if by_piece else _ONE_COSTS.findall(_SUCH.sub("", question))[:1])
     said = match.group(3)
     if any(asked_form.is_one_of(said, word) for word in of_one) or (
         (unit := asked_form.unit_written(said)) is not None
@@ -615,12 +620,18 @@ def _price_of_one(answer: str, prompts: list[str]) -> Iterator[str]:
 _TIMES_SIGN = re.compile(rf"({_AMOUNT}) ?[x·]")
 _SO_MANY_TIMES = re.compile(rf"({_AMOUNT})(?:[ -]?(?:mal|times|fois|volte|fach)| ?[x·])")
 
+# `×9`, `mal 9`, which French and Italian say with `par` and `per`.
+_TIMES_FIRST = re.compile(rf"(?:[x·*] ?|(?:mal|times|fois|volte|par|per) )({_AMOUNT})")
+
 
 def _so_many_times(answer: str, prompts: list[str]) -> Iterator[str]:
     sign = _TIMES_SIGN.fullmatch(answer)
     if sign is not None:
         yield f"{sign.group(1)} mal"
         yield f"{sign.group(1)}-mal"
+    before = _TIMES_FIRST.fullmatch(answer)
+    if before is not None and _asks(prompts[:1], r"\bwie ?viel ?mal\b|\bwievielfache"):
+        yield before.group(1)
     items = [_SO_MANY_TIMES.fullmatch(item.strip()) for item in answer.split(";")]
     if len(items) > 1 and all(items) and _asks(prompts[:1], r"\bwie ?viel ?mal\b|\bwie oft\b|wievielfache"):
         yield ";".join(item.group(1) for item in items if item)
@@ -634,6 +645,7 @@ _DIMENSIONS = tuple(
         (r"\blang\b|länge\b", r"lang|long|de long(?:ueur)?|lung[oahie]+|(?:di |in )lunghezza"),
         (r"\bbreit\b|breite\b", r"breit|wide|de large(?:ur)?|larg[oahie]+|(?:di |in )larghezza"),
         (r"\btief\b|tiefe\b", r"tief|deep|de profondeur|profond[oaie]|di profondità"),
+        (r"\bwie gross (?:ist|sind|war|waren) (?:er|sie)\b", r"gross|tall|de haut(?:eur)?|de taille|alt[oaie]|di (?:altezza|statura)"),
     )
 )
 
@@ -893,6 +905,90 @@ def of_several_numbers(submitted: str, prompts: Iterable[str]) -> list[str]:
     if result != int(match.group("result")) or not set(numbers) <= shown:
         return []
     return [f"{result}{match.group('rest')}"]
+
+
+_BINOMIAL = re.compile(r"(?<![^\W_])C\s*\(\s*(\d{1,2})\s*[,;|]\s*(\d{1,2})\s*\)")
+_POINT_C = re.compile(
+    r"\bpunkte?n?\b|koordinat|\bgeraden?\b|(?<!pascalschen )\bdreiecks?\b|viereck|\bC\b(?!\s*\(\s*\w+\s*,)|\bABC",
+    re.IGNORECASE,
+)
+# Where a pupil may count with one: choices, Pascal's triangle, `$(a+b)^{5}$`, `$B(4,\\frac{1}{2})$`.
+_COUNTS_CHOICES = re.compile(
+    r"\bC\s*\(\d|\bpascal|binomialkoeff|\bentwicklung von|ohne zurücklegen|ausgewählt|\bB\\left\(\d"
+    r"|\bwie viele (?:\w+ ){0,2}(?:möglichkeiten|kombinationen|arten|stichproben|ergebnisse"
+    r"|händedrücke|teilmengen|diagonalen|paare|spiele|strecken|geraden)\b",
+    re.IGNORECASE,
+)
+_ASKED_BINOMIAL = re.compile(r"\$C\((\d{1,2}),\s*(\d{1,2})\)\$")
+_NAME_FIRST = re.compile(r"\s*((?!C\s*\()[^\W\d_](?:_?\w)?(?:\([^()]*\))?)\s*=(.*=.*)")
+
+
+def with_binomials(submitted: str, prompt: str) -> list[str]:
+    """The result of `C(8,2)=28` or `C(4,2)·2^2=24`, if each step is right. Read as typed:
+    normalized, `8,2` is a decimal. Not where the prompt may have a point `C`."""
+    if len(submitted) > _LONGEST_CALCULATION or not _BINOMIAL.search(submitted) or (
+        _POINT_C.search(prompt) or not _COUNTS_CHOICES.search(prompt)
+    ):
+        return []
+    asked = _ASKED_BINOMIAL.search(prompt)
+    if asked is not None:
+        # `C(6,0)=1` is true, but not the `$C(5,0)$` asked for; `C(8,3)` is `$C(8,5)$`.
+        n, k = map(int, asked.groups())
+        said_ones = {(int(above), int(below)) for above, below in _BINOMIAL.findall(submitted)}
+        if said_ones.isdisjoint({(n, k), (n, n - k)}):
+            return []
+    named = _NAME_FIRST.fullmatch(submitted)
+    name, submitted = (f"{named.group(1)}=", named.group(2)) if named else ("", submitted)
+    plain = _BINOMIAL.sub(lambda match: str(math.comb(int(match.group(1)), int(match.group(2)))), submitted)
+    *steps, last = re.sub(r"\s*([·*×+:/^()=-])\s*", r"\1", plain.replace("−", "-").replace("²", "^2").replace("³", "^3").strip()).split("=")
+    result = re.fullmatch(rf"({_NUMBER})([^\d]*)", last)
+    if result is None or not steps or result.group(1).endswith("/0"):
+        return []
+    said = worded_form.number(result.group(1))
+    values = [worded_form.value_of(re.sub(r"[*×]", "·", step)) for step in steps]
+    return [name + last] if all(value == said for value in values) else []
+
+
+_NUMBERED = re.compile(r"\(?([1-4])\)\s*([^()]*?)[\s,;]*(?=\(?[1-4]\)|$)")
+
+
+def by_number(submitted: str, prompt: str) -> list[str]:
+    """`(1) 16; (2) 12` as `16; 12`, where the prompt numbers its questions so."""
+    parts = _NUMBERED.findall(submitted.strip())
+    numbers = [number for number, _value in parts]
+    if (
+        len(parts) < 2
+        or sorted(numbers) != [str(at) for at in range(1, len(parts) + 1)]
+        or _NUMBERED.sub("", submitted.strip()).strip()
+        or not all(value and f"({number})" in prompt for number, value in parts)
+        or f"({len(parts) + 1})" in prompt
+    ):
+        return []
+    return ["; ".join(value for _number, value in sorted(parts))]
+
+
+_GAP = re.compile(r"_{2,}")
+
+
+def in_the_gap(submitted: str, prompt: str) -> list[str]:
+    """`malte` of `malte ich` for `Gestern ___ ich.`: what stands in the gap, without the very
+    words of the sentence next to it."""
+    gaps = _GAP.split(prompt)
+    if len(gaps) != 2:
+        return []
+    before = re.findall(r"[\w'’-]+", re.split(r"[.!?:;,«»„“\"]", gaps[0])[-1])
+    after = re.findall(r"[\w'’-]+", re.split(r"[.!?:;,«»„“\"]", gaps[1])[0])
+    words = submitted.strip().rstrip(".!?").split()
+    found = []
+    for left in range(min(len(before), len(words) - 1) + 1):
+        for right in range(min(len(after), len(words) - 1 - left) + 1):
+            if (
+                left + right
+                and words[:left] == before[len(before) - left :]
+                and words[len(words) - right :] == after[:right]
+            ):
+                found.append(" ".join(words[left : len(words) - right]))
+    return found
 
 
 _TUPLE = re.compile(r"\s*\(([^()=]+)\)\s*=\s*\(([^()=]+)\)\s*")
