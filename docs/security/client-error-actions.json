@@ -1789,6 +1789,19 @@
         "retryable": false
       }
     },
+    "live_version_blocks_archive": {
+      "action": null,
+      "domain": "curriculum",
+      "http_status": 409,
+      "message_key": "error.live_version_blocks_archive",
+      "public_fields": [],
+      "retry": {
+        "idempotent_only": false,
+        "max_attempts": 0,
+        "retry_after_seconds": null,
+        "retryable": false
+      }
+    },
     "locale_not_supported": {
       "action": "correct_input",
       "domain": "account",

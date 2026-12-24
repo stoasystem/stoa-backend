@@ -72,6 +72,12 @@ TEXT: dict[str, dict[str, str]] = {
         "fr": "Cette leçon est encore attribuée à des élèves et ne peut pas encore être archivée.",
         "it": "Questa lezione è ancora assegnata ad allievi e non può ancora essere archiviata.",
     },
+    "error.live_version_blocks_archive": {
+        "de": "Diese Version ist live und wird von Lernenden gelesen. Nehmen Sie die Lektion offline oder veröffentlichen Sie eine andere Version, bevor Sie diese archivieren.",
+        "en": "This version is live and students are reading it. Take the lesson offline or publish another version before archiving this one.",
+        "fr": "Cette version est en ligne et lue par les élèves. Mettez la leçon hors ligne ou publiez une autre version avant d’archiver celle-ci.",
+        "it": "Questa versione è online e gli allievi la stanno leggendo. Metti la lezione offline o pubblica un’altra versione prima di archiviare questa.",
+    },
     "error.migration_confirmation_mismatch": {
         "de": "Das Bestätigungstoken passt nicht zu diesem Probelauf. Starten Sie den Probelauf erneut und verwenden Sie dessen Token.",
         "en": "The confirmation token does not match this dry run. Run the dry run again and use its token.",

@@ -122,42 +122,33 @@ All data files live outside the repository, e.g. in `.scratch/knowledge-base/`.
     (stoa-backend#125).
     Run it with `--dry-run` first: that prints the seed hash and writes nothing.
 11. **Dry run and apply** each manifest through `POST /admin/curriculum/migrations/dry-run`
-    and `.../apply`. Every practice set becomes a draft; nothing is published.
+    and `.../apply`. Every practice set becomes a draft; nothing is published,
+    and a manifest with a row marked `publish` is refused (stoa-backend#785).
 12. **Review** the drafts in the curriculum workflow. The licence permission is in
-    (see **Licence** above), so the reviewed practice sets can be published with
-    `scripts/publish_curriculum_drafts.py`, which makes the submit-review, approve and
-    publish calls for every draft of the manifests, under your own admin session (its
-    access token in `STOA_ADMIN_TOKEN`):
-
-    ```
-    uv run python scripts/publish_curriculum_drafts.py dry-run --base-url https://api.stoaedu.ch --manifest manifests/ --report plan.json
-    uv run python scripts/publish_curriculum_drafts.py apply --base-url https://api.stoaedu.ch --manifest manifests/ --confirm confirm_...
-    ```
-
-    The session needs the author, reviewer and publisher capabilities; each call is
-    checked as if made by hand. The dry run changes nothing: it lists every practice set
-    with the steps it still needs, or why it stays (already published, a reviewer asked
-    for changes, blocking validation issues), and prints a confirmation code for that
-    list. `apply` takes the code, plans again and refuses if the list changed. `--only` and
-    `--exclude` take a file of publicLessonIds, one per line, to publish part of the
-    import; `--migration ID` names a migration instead of its manifest. The first refused
-    or failed call stops the run and says where (an access token that expired, a stale
-    published version); run the dry run again and apply its new code to go on - published
-    sets are skipped, and a set left in review or approved continues from there.
+    (see **Licence** above), so the reviewed practice sets can be published with the
+    operator operation `publish_curriculum_drafts`, which takes every draft an applied
+    migration wrote through submit-review, approve and publish. Its dry run changes
+    nothing: it lists every practice set with the steps it still needs, or why it stays
+    (already published, a reviewer asked for changes, blocking validation issues, another
+    version live since the import), and gives a confirmation code for that list. The real
+    run takes the code, plans again and refuses if the list changed. `onlyLessonIds` and
+    `excludeLessonIds` publish part of the import. The first refusal stops the run and
+    says where; run the dry run again and pass its new code to go on - published sets are
+    skipped, and a set left in review or approved continues from there. One call moves at
+    most 60 lessons and pauses after about 18 seconds.
 
     An agent does steps 11 and 12 through the stoa-admin MCP server
-    (`scripts/stoa_admin_mcp.py`) on the operator's SSO session instead, with no admin
-    token: `dry_run_curriculum_migration` → `apply_curriculum_migration` →
+    (`scripts/stoa_admin_mcp.py`) on the operator's SSO session, with no admin token:
+    `dry_run_curriculum_migration` → `apply_curriculum_migration` →
     `publish_curriculum_drafts` (dry run, then the real run), reading back with
     `get_migration` and `get_lesson_state`, `rollback_lesson` to undo one lesson, and
     `archive_lesson_version` to retire a draft a superseded import left behind (#727),
     and `withdraw_lesson` to take a live set offline that should not exist any more,
     such as a `--zap` set whose tasks all live in `zap1-*` lessons (#742).
-    It passes a manifest as `manifestPath`. Two confirmations go further than the
-    script: an import naming a lesson that is live now (an `update` row) is refused
-    unless `confirmUpdates` names exactly those lessons, and a publish replacing a live
-    version unless `confirmReplacements` does (stoa-backend#426). One publish call moves
-    at most 60 lessons and pauses after about 18 seconds; a new dry run goes on.
+    It passes a manifest as `manifestPath`. Two things need an explicit confirmation:
+    an import naming a lesson that is live now (an `update` row) is refused unless
+    `confirmUpdates` names exactly those lessons, and a publish replacing a live version
+    unless `confirmReplacements` does (stoa-backend#426).
 13. **Go live:** `seed_practice.py --knowledge-base-live` writes the stars and nebulae
     active, and the English, physics and German subjects with them. A subject goes
     live once its own lessons are published, so the flag can name subjects:

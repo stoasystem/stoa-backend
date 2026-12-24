@@ -518,6 +518,39 @@ def test_a_publish_stops_where_another_version_went_live_meanwhile(
     assert again["replacements"] == []
 
 
+def test_a_draft_not_ready_or_sent_back_stays_and_says_why(table) -> None:
+    unexplained = {**_exercise(NEW_1), "explanation": ""}
+    migration = _ok(_apply(_manifest(_lesson(NEW_1, exercises=[unexplained]), _lesson(NEW_2))))
+    versions = {row["publicLessonId"]: row["versionId"] for row in migration["rows"]}
+    curriculum_ops_service.submit_review(NEW_2, versions[NEW_2], CONSOLE)
+    curriculum_ops_service.request_changes(NEW_2, versions[NEW_2], CONSOLE, "Prompt unklar")
+
+    plan = _ok(_publish(migration["migrationId"], dry=True))
+
+    assert plan["toPublish"] == 0
+    assert {row["publicLessonId"]: row["skipReason"] for row in plan["rows"]} == {
+        NEW_1: "validation issues: exercises[0].explanation",
+        NEW_2: "a reviewer asked for changes",
+    }
+
+
+def test_a_publish_goes_on_from_the_step_a_draft_had_reached(table) -> None:
+    migration = _ok(_apply(_manifest(_lesson(NEW_1), _lesson(NEW_2))))
+    versions = {row["publicLessonId"]: row["versionId"] for row in migration["rows"]}
+    for public_id in (NEW_1, NEW_2):
+        curriculum_ops_service.submit_review(public_id, versions[public_id], CONSOLE)
+    curriculum_ops_service.approve(NEW_2, versions[NEW_2], CONSOLE)
+
+    plan = _ok(_publish(migration["migrationId"], dry=True))
+    assert {row["publicLessonId"]: row["steps"] for row in plan["rows"]} == {
+        NEW_1: ["approve", "publish"],
+        NEW_2: ["publish"],
+    }
+
+    assert _ok(_confirmed_publish(migration["migrationId"]))["published"] == [NEW_1, NEW_2]
+    assert _live(NEW_1) == versions[NEW_1] and _live(NEW_2) == versions[NEW_2]
+
+
 def test_a_long_publish_pauses_within_the_time_limit(table, monkeypatch: pytest.MonkeyPatch) -> None:
     manifest, _ = _batch()
     migration_id = _ok(_apply(manifest))["migrationId"]

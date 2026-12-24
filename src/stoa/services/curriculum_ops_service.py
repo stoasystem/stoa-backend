@@ -429,6 +429,19 @@ def rollback(
 def archive(public_id: str, version_id: str, user: dict[str, Any], *, reason: str) -> dict[str, Any]:
     _require_capability(user, PUBLISHER_CAPABILITY)
     version = _existing_version(public_id, version_id)
+    pointer = curriculum_ops_repo.get_pointer(public_id) or {}
+    if pointer.get("published_version_id") == version_id:
+        # Archiving leaves what students read in place; `withdraw` takes it offline.
+        _audit(
+            public_id,
+            user,
+            "archive_refused",
+            "published",
+            "published",
+            version_id,
+            "live_version_blocks_archive",
+        )
+        raise RuleViolation(CurriculumErrorCode.LIVE_VERSION_BLOCKS_ARCHIVE)
     refs = curriculum_ops_repo.list_active_assignment_refs(public_id)
     if refs:
         _audit(

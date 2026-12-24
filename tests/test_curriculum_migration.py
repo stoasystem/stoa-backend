@@ -1,5 +1,6 @@
 from fastapi import FastAPI
 from fastapi.testclient import TestClient
+import pytest
 
 from stoa.routers import admin
 from actor_helpers import install_actor_overrides
@@ -27,8 +28,7 @@ def _manifest(
     *,
     public_id: str = "lesson-migration-1",
     expected_published_version_id=None,
-    publish: bool = True,
-    explanation: str | None = "Subtract 2 from both sides.",
+    publish: bool | None = False,
 ) -> dict:
     row = {
         "publicLessonId": public_id,
@@ -49,7 +49,7 @@ def _manifest(
                 "exerciseId": "exercise-migration-1",
                 "prompt": "Solve x + 2 = 7.",
                 "answerKey": "x = 5",
-                "explanation": explanation,
+                "explanation": "Subtract 2 from both sides.",
                 "difficulty": "standard",
                 "order": 1,
             }
@@ -71,11 +71,10 @@ def _manifest(
 def _install_curriculum_repo(monkeypatch):
     versions: dict[tuple[str, str], dict] = {}
     pointers: dict[str, dict] = {}
-    manifests: list[dict] = []
+    # What students read; an import must leave it alone.
     projections: list[tuple[dict, dict]] = []
     audits: list[tuple[str, dict]] = []
     evidence: dict[str, dict] = {}
-    analytics: list[tuple[dict, str]] = []
     repo = curriculum_migration_service.curriculum_ops_repo
 
     def put_version(item):
@@ -85,43 +84,14 @@ def _install_curriculum_repo(monkeypatch):
         item = versions.get((public_id, version_id))
         return dict(item) if item else None
 
-    def set_published_pointer(
-        *,
-        public_id,
-        version_id,
-        manifest_id,
-        expected_published_version_id,
-        actor_id,
-        updated_at,
-    ):
-        current = pointers.get(public_id, {"public_id": public_id})
-        current_published = current.get("published_version_id")
-        if expected_published_version_id != current_published:
-            raise repo.StalePointerError("stale")
-        updated = {
-            **current,
-            "public_id": public_id,
-            "published_version_id": version_id,
-            "manifest_id": manifest_id,
-            "updated_by": actor_id,
-            "updated_at": updated_at,
-        }
-        pointers[public_id] = updated
-        return dict(updated)
-
     monkeypatch.setattr(repo, "put_version", put_version)
     monkeypatch.setattr(repo, "get_version", get_version)
     monkeypatch.setattr(repo, "get_pointer", lambda public_id: dict(pointers.get(public_id, {})))
-    monkeypatch.setattr(repo, "set_published_pointer", set_published_pointer)
-    monkeypatch.setattr(repo, "put_manifest", lambda item: manifests.append(dict(item)))
     monkeypatch.setattr(
         repo,
         "put_published_projection",
         lambda version, manifest: projections.append((dict(version), dict(manifest))),
     )
-    # The projection is stubbed, so nothing holds challenge ids for it to collide with;
-    # `test_curriculum_publish_projection` runs the real check against the table.
-    monkeypatch.setattr(repo, "assert_exercise_ids_available", lambda version: None)
     monkeypatch.setattr(repo, "append_audit_event", lambda public_id, event: audits.append((public_id, dict(event))))
     monkeypatch.setattr(repo, "put_migration_evidence", lambda item: evidence.update({item["migration_id"]: dict(item)}))
     monkeypatch.setattr(repo, "get_migration_evidence", lambda migration_id: evidence.get(migration_id))
@@ -138,19 +108,12 @@ def _install_curriculum_repo(monkeypatch):
         lambda unit_id: dict(unit) if unit_id == unit["unit_id"] else None,
     )
     monkeypatch.setattr(repo, "list_practice_units", lambda: [dict(unit)])
-    monkeypatch.setattr(
-        curriculum_migration_service.curriculum_analytics_service,
-        "record_publish_event",
-        lambda version, operation: analytics.append((dict(version), operation)),
-    )
     return {
         "versions": versions,
         "pointers": pointers,
-        "manifests": manifests,
         "projections": projections,
         "audits": audits,
         "evidence": evidence,
-        "analytics": analytics,
     }
 
 
@@ -179,7 +142,6 @@ def test_curriculum_migration_dry_run_is_non_mutating(monkeypatch):
     assert body["rows"][0]["action"] == "create"
     assert state["versions"] == {}
     assert state["pointers"] == {}
-    assert state["projections"] == []
     assert state["evidence"] == {}
 
 
@@ -216,13 +178,13 @@ def test_curriculum_migration_apply_writes_content_evidence_and_audit(monkeypatc
     assert applied.status_code == 200
     assert applied.json()["status"] == "applied"
     assert applied.json()["idempotent"] is False
-    assert state["pointers"]["lesson-migration-1"]["published_version_id"].startswith("lessonv_mig_")
-    assert len(state["versions"]) == 1
-    assert len(state["projections"]) == 1
-    assert len(state["manifests"]) == 1
-    assert len(state["audits"]) == 2
+    # A draft for the review flow: nothing is live yet.
+    assert state["pointers"] == {} and state["projections"] == []
+    [version] = state["versions"].values()
+    assert version["version_id"].startswith("lessonv_mig_")
+    assert version["state"] == "draft" and version["review_state"] is None
+    assert [event["operation"] for _, event in state["audits"]] == ["migration_apply"]
     assert state["evidence"][dry_run["migrationId"]]["rows"][0]["rollback"]["newVersionId"].startswith("lessonv_mig_")
-    assert state["analytics"][0][1] == "migration_publish"
     assert evidence.status_code == 200
     assert evidence.json()["migrationId"] == dry_run["migrationId"]
 
@@ -243,7 +205,7 @@ def test_curriculum_migration_apply_is_idempotent_after_evidence(monkeypatch):
     assert second.status_code == 200
     assert second.json()["idempotent"] is True
     assert len(state["versions"]) == 1
-    assert len(state["audits"]) == 2
+    assert len(state["audits"]) == 1
     assert len(state["evidence"]) == 1
 
 
@@ -289,19 +251,52 @@ def test_curriculum_migration_reports_conflicts_and_blocks_apply(monkeypatch):
     assert state["versions"] == {}
 
 
+@pytest.mark.parametrize("field", ["publish", "publishIntent", "publish_intent"])
+def test_a_manifest_that_asks_to_publish_is_refused_and_writes_nothing(monkeypatch, field):
+    state = _install_curriculum_repo(monkeypatch)
+    client = TestClient(
+        _app_for_user(_operator_user(curriculum_ops_service.PUBLISHER_CAPABILITY))
+    )
+    manifest = _manifest(publish=None)
+    manifest["lessons"][0][field] = True
+
+    dry_run = client.post("/admin/curriculum/migrations/dry-run", json=manifest)
+    applied = client.post(
+        f"/admin/curriculum/migrations/{dry_run.json()['migrationId']}/apply",
+        json={"manifest": manifest, "confirmationToken": dry_run.json()["confirmationToken"]},
+    )
+
+    assert dry_run.status_code == 200
+    assert dry_run.json()["publishReady"] is False
+    assert dry_run.json()["rows"][0]["action"] == "conflict"
+    assert dry_run.json()["rows"][0]["conflicts"] == [{"code": "publish_not_allowed"}]
+    assert_violation(applied, CurriculumErrorCode.MIGRATION_NOT_READY)
+    assert state["versions"] == {} and state["pointers"] == {} and state["projections"] == []
+    assert state["evidence"] == {} and state["audits"] == []
+
+
+def test_a_manifest_keeps_the_id_it_was_applied_under(monkeypatch):
+    """The id is a hash of the manifest; a changed one would import an applied manifest again."""
+    _install_curriculum_repo(monkeypatch)
+    operator = _operator_user(curriculum_ops_service.MIGRATION_OPERATOR_CAPABILITY)
+
+    preview = curriculum_migration_service.dry_run(_manifest(), operator)
+
+    assert preview["migrationId"] == "migration_11a5be872a0105c5"
+
+
 def test_curriculum_migration_reports_validation_failures(monkeypatch):
     state = _install_curriculum_repo(monkeypatch)
     client = TestClient(
         _app_for_user(_operator_user(curriculum_ops_service.MIGRATION_OPERATOR_CAPABILITY))
     )
+    manifest = _manifest()
+    manifest["lessons"][0]["exercises"] = []
 
-    response = client.post(
-        "/admin/curriculum/migrations/dry-run",
-        json=_manifest(explanation=None),
-    )
+    response = client.post("/admin/curriculum/migrations/dry-run", json=manifest)
 
     assert response.status_code == 200
     assert response.json()["publishReady"] is False
     assert response.json()["summary"]["errors"] == 1
-    assert response.json()["rows"][0]["validationIssues"][0]["field"] == "exercises[0].explanation"
+    assert response.json()["rows"][0]["validationIssues"][0]["field"] == "exercises"
     assert state["versions"] == {}

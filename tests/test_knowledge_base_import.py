@@ -839,7 +839,6 @@ def _publish_all(made: list[dict[str, Any]]) -> None:
             preview["migrationId"], manifest, preview["confirmationToken"], OPERATOR
         )
         for row in applied["rows"]:
-            assert row["pointer"] is None
             public_id, version_id = row["publicLessonId"], row["versionId"]
             curriculum_ops_service.submit_review(public_id, version_id, OPERATOR)
             curriculum_ops_service.approve(public_id, version_id, OPERATOR)
