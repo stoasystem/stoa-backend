@@ -570,7 +570,7 @@ _CHANCE_OF = re.compile(r"p\((?:x=)?([^\W\d_][^()=]+)\)=(.+)")
 
 # `P(Kopf)` is not the chance that both coins show heads.
 _ANOTHER_EVENT = re.compile(
-    r"\b(?:und|andere|beide|zwei|zweimal|dreimal|nicht|kein\w*|mindestens|höchstens|both|two|twice|not|no|deux|aucune?|due|nessun\w*"
+    r"\b(?:erwartungswert|varianz|standardabweichung|und|andere|beide|zwei|zweimal|dreimal|nicht|kein\w*|mindestens|höchstens|both|two|twice|not|no|deux|aucune?|due|nessun\w*"
     r"|at least|at most|au moins|au plus|almeno|al massimo)\b"
 )
 

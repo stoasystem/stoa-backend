@@ -324,7 +324,7 @@ _FRINGES = re.compile(r"\babstand der mitten zweier benachbarter\b[^?]* streifen
 def _book_letter(answer: str, prompts: list[str], written: frozenset[str]) -> Iterator[str]:
     question = _question(prompts[0])
     said = re.fullmatch(r"a_?(?:z|zp|n|c|r|rad)=(.+)", answer)
-    if said is not None and _CENTRIPETAL.search(question):
+    if said is not None and not any(name.startswith("A") for name in written) and _CENTRIPETAL.search(question):
         yield f"a={said.group(1)}"
     if answer.startswith("i=") and "I" not in written and _FRINGES.search(question):
         yield answer[2:]

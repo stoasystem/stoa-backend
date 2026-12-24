@@ -57,7 +57,7 @@ CASES: list[tuple[dict[str, Any], list[str], list[str]]] = [
         "12", "12 m/s²", "12 m/s^2"
     ) | {"subject_id": "physics"},
      ["a_z=12 m/s²", "a_n=12", "a_c=12 m/s²", "a=12"],
-     ["a_t=12", "v_z=12", "F_z=12"]),
+     ["a_t=12", "AC=12", "v_z=12", "F_z=12"]),
     (row(
         "An der Erdoberfläche ist $g = 10$ m/s², die Erdrotation wird vernachlässigt. Ein "
         "Satellit bewegt sich gleichförmig auf einer Kreisbahn um die Erde; sein Bahnradius (vom "
@@ -104,6 +104,14 @@ CASES: list[tuple[dict[str, Any], list[str], list[str]]] = [
     ),
      ["270°"],
      ["Winkel=270°"]),
+    (row(
+        r"$X$ nimmt die Werte 1, 2, 3 mit den Wahrscheinlichkeiten $\frac{1}{2}$, $\frac{1}{3}$, "
+        r"$\frac{1}{6}$ an. Wie gross ist der Erwartungswert von $X$? Gib das Ergebnis als Bruch "
+        "an.",
+        "5/3", "1 2/3", "10/6", "1 4/6"
+    ),
+     ["E(X)=5/3", "5/3"],
+     ["P(Erwartungswert)=5/3"]),
     (row(
         "In einem Beutel sind 1 rote und 2 weisse Kugeln (bis auf die Farbe gleich). Luca sagt: "
         "«Es gibt nur zwei Ergebnisse, rot oder weiss, also ist die Wahrscheinlichkeit für Rot "
