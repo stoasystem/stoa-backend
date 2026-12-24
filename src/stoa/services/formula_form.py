@@ -262,7 +262,7 @@ def _angle_function(answer: str, prompts: list[str]) -> Iterator[str]:
 
 _CHANGE = re.compile(
     r"\bnimmt\b.*\b(?:zu|ab)\b|änder(?!ungsrate)|\bgedehnt\b|zunahme|abnahme|differenz(?!enverfahren)|unterschied|verlänger"
-    r"|verkürz|um wie ?viele?\b[^?]*\bverkleiner|werden frei\b|wird frei\b|benachbart|bindungsenergie",
+    r"|verkürz|um wie ?viele?\b[^?]*\bverkleiner|werden frei\b|wird frei\b|geh(?:t|en)\b[^?]*\bverloren\b|benachbart|bindungsenergie",
     re.IGNORECASE,
 )
 

@@ -1055,7 +1055,7 @@ _PERMUTED = re.compile(r"(?<![\w.,])(\d{1,2})\s?n?P\s?(\d{1,2})(?![\w.,])")  # `
 _COUNTS_CHOICES = re.compile(
     r"\bC\s*\(\d|\bpascal|binomialkoeff|\bentwicklung von|ohne zurücklegen|ausgewählt|\bB\\left\(\d"
     r"|\bwie viele (?:\w+ ){0,2}(?:möglichkeiten|kombinationen|variationen|permutationen|arten|stichproben|ergebnisse"
-    r"|händedrücke|teilmengen|diagonalen|paare|spiele|strecken|geraden)\b",
+    r"|händedrücke|teilmengen|diagonalen|aufstellungen|anordnungen|reihenfolgen|paare|spiele|strecken|geraden)\b",
     re.IGNORECASE,
 )
 _ASKED_BINOMIAL = re.compile(r"\$C\((\d{1,2}),\s*(\d{1,2})\)\$")
@@ -1069,7 +1069,9 @@ def with_binomials(submitted: str, prompt: str) -> list[str]:
     if len(submitted) > _LONGEST_CALCULATION or not any(
         sign.search(submitted) for sign in (_BINOMIAL, _FACTORIAL, _PERMUTED)
     ) or (
-        _POINT_C.search(prompt) or not _COUNTS_CHOICES.search(prompt)
+        # `3!=6` has no `C` in it.
+        _POINT_C.search(prompt) and (_BINOMIAL.search(submitted) or _PERMUTED.search(submitted))
+        or not _COUNTS_CHOICES.search(prompt)
     ):
         return []
     asked = _ASKED_BINOMIAL.search(prompt)

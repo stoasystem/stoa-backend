@@ -1,4 +1,4 @@
-"""Formulas in letters that are worked out, equal fractions and other writings (#772, the twenty-first sample).
+"""Formulas in letters that are worked out, equal fractions and other writings (#772, the last two samples).
 
 The prompts and keys are those of the exercises the sample found.
 """
@@ -211,6 +211,110 @@ CASES: list[tuple[dict[str, Any], list[str], list[str]]] = [
      ["6·6=36", "6*6=36", "6 x 6 = 36", "36:6=6", "36=6·6", "6"],
      ["6·5=30", "9·4=36", "5·6=36", "36", "12·3=36"]),
     (row(
+        "Ein Theater hat in der 1. Reihe 20 Plätze, jede weitere Reihe hat 2 Plätze mehr. Wie "
+        "viele Plätze hat die 6. Reihe?",
+        "30", "30 Plätze"
+    ),
+     ["a_6=30", "a6=30", "30", "30 Plätze", "a_6=20+5·2=30", "x=30"],
+     ["a_1=30", "a_5=30", "a1=30", "a_7=30", "a_16=30", "a_1=20+5·2=30"]),
+    (row(
+        "Die ersten vier Glieder einer Folge sind 1, 3, 5, 7. Wie gross ist die Summe aus dem 1. "
+        "und dem 4. Glied?",
+        "8"
+    ),
+     ["8", "1+7=8", "a_1+a_4=8", "S=8", "a_4+a_1=8"],
+     ["a_1=8", "a_4=8", "a1=8", "a_4=1+7=8", "a_1+a_3=8", "S_4=8"]),
+    (row(
+        "Ein Theater hat in der 1. Reihe 20 Plätze, jede weitere Reihe hat 2 Plätze mehr. Wie "
+        "viele Plätze haben die ersten 6 Reihen zusammen?",
+        "150", "150 Plätze"
+    ),
+     ["150", "S_6=150", "S=150"],
+     ["a_6=150", "a_1=150", "S_5=150"]),
+    (row(
+        "Wie lautet das 3. Glied der Folge 3, 5, 7, 9?",
+        "7"
+    ),
+     ["7", "a_3=7"],
+     ["a_1=7", "a_4=7"]),
+    (row(
+        "5 Mitschülerinnen und Mitschüler stellen sich für ein Foto in eine Reihe, alle stehen "
+        "mit drauf. Wie viele Aufstellungen gibt es?",
+        "120", "120 Aufstellungen"
+    ),
+     ["5!=120", "5! = 5·4·3·2·1 = 120", "5·4·3·2·1=120", "5! = 120 Aufstellungen", "120"],
+     ["5!=60", "6!=120", "5!=5·4·3=120", "4!=120"]),
+    (row(
+        "Die Buchstaben $A$, $B$ und $C$ sind verschieden. Alle drei werden in eine Reihe "
+        "gelegt. Wie viele Möglichkeiten gibt es?",
+        "6", "6 Möglichkeiten"
+    ),
+     ["3!=6", "3·2·1=6", "3! = 3·2·1 = 6", "3!=6 Möglichkeiten"],
+     ["3!=7", "4!=6", "2!=6"]),
+    (row(
+        "Auf wie viele Arten kann man 4 verschiedene Elemente in einer Reihe anordnen?",
+        "24", "24 Arten", "24 Möglichkeiten"
+    ),
+     ["4!=24"],
+     ["4!=20"]),
+    (row(
+        "Für welche Werte von $m$ ist der Graph von $y=(m-1)x+2$ nicht parallel zur $x$-Achse? "
+        "Gib die Bedingung für $m$ an.",
+        "m≠1", "m ≠ 1", "m≠ 1", "m ≠1", "m!=1", "m != 1", "m<>1", "m ungleich 1", "m nicht gleich 1"
+    ),
+     ["m≠1", "m ist ungleich 1", "m nicht 1", "alle ausser 1", "m is not 1", "m is not equal to 1",
+      "m est différent de 1", "m è diverso da 1", "m ungleich 1", "m ist nicht 1", "m ist nicht gleich 1",
+      "m darf nicht 1 sein", "alle Zahlen ausser 1", "all except 1", "tous sauf 1", "tutti tranne 1",
+      "m n'est pas égal à 1", "m non è uguale a 1", "m≠1", "alle m ausser 1", "m ausser 1"],
+     ["m=1", "m ist gleich 1", "m≠0", "m ist 1", "m nicht 0", "m ist ungleich 0", "alle ausser 0",
+      "x ist ungleich 1", "1", "nur 1", "m is 1", "alle ausser -1", "m>1"]),
+    (row(
+        "Wie gross sind Summe und Produkt der Lösungen von $x^{2}-5x+6=0$? (In dieser "
+        "Reihenfolge, getrennt durch ein Semikolon.)",
+        "5; 6", "5;6", "5 ;6", "5 ; 6", "5, 6"
+    ),
+     ["x1+x2=5; x1·x2=6", "x_1+x_2=5; x_1·x_2=6", "x1+x2=5; x1*x2=6", "S=5; P=6", "5; 6", "Summe 5; Produkt 6",
+      "x₁+x₂=5; x₁·x₂=6", "x1 + x2 = 5; x1 x2 = 6", "s=5; p=6", "x1+x2=5 und x1·x2=6"],
+     ["P=5; S=6", "x1+x2=6; x1·x2=5", "x1·x2=5; x1+x2=6", "p=5; s=6", "x1+x2=5; x1-x2=6", "x1=5; x2=6",
+      "Produkt 5; Summe 6", "x1·x2=5; x1·x2=6"]),
+    (row(
+        "Die Gleichung $2x^{2}-6x+1=0$ hat zwei reelle Lösungen. Bestimme ihre Summe und ihr "
+        "Produkt. (In dieser Reihenfolge, getrennt durch ein Semikolon «;»; das Produkt als "
+        "Bruch.)",
+        "3; 1/2", "3;1/2", "3 ; 1/2", "3 ;1/2", "3, 1/2"
+    ),
+     ["x1+x2=3; x1·x2=1/2", "x_1+x_2=3; x_1·x_2=1/2", "S=3; P=1/2"],
+     ["P=3; S=1/2", "x1+x2=1/2; x1·x2=3", "x1=3; x2=1/2"]),
+    (row(
+        "Vereinfache zuerst und berechne dann $2(x^{2}y+xy^{2})-(2x^{2}y-xy^{2})$ für "
+        r"$x=\frac{1}{2}$ und $y=-2$.",
+        "6"
+    ),
+     ["3xy²=6", "3xy^2=6", "3·x·y²=6", "3y²x=6", "6", "3xy² = 3·1/2·4 = 6"],
+     ["3x²y=6", "5xy²=6", "3xy=6", "xy²=6", "3xy²=5", "3xy²", "-3xy²=6", "12x=6", "24x²=6"]),
+    (row(
+        "Vereinfache und berechne $2(a^{2}-ab)-(a^{2}-2ab)$ für $a=-1$ und $b=2$. (Gib nur den "
+        "Endwert an.)",
+        "1"
+    ),
+     ["a²=1", "1"],
+     ["b=1", "a²b=1", "2a²=1", "ab=1"]),
+    (row(
+        "Berechne $ab-a$ für $a=-3$ und $b=-4$.",
+        "15"
+    ),
+     ["15", "a(b-1)=15"],
+     ["a(b+1)=15", "ab=15"]),
+    (row(
+        "Auf einer reibungsfreien waagrechten Fläche stösst ein Körper der Masse 2 kg mit 3 m/s "
+        "auf einen ruhenden Körper der Masse 1 kg; danach haften die beiden aneinander. Wie "
+        "viele J kinetische Energie gehen beim Stoss verloren? (nur Zahl)",
+        "3", "3 J"
+    ) | {"subject_id": "physics"},
+     ["ΔE_k=3 J", "ΔE_k=9-6=3 J", "ΔEkin=3 J", "ΔE_c=3 J", "ΔKE=3 J", "ΔE=3 J", "E_k=3 J", "3 J", "ΔE_kin=3",
+      "ΔEk=3"],
+     ["ΔE_k=5 J", "ΔE_p=3 J", "ΔE_pot=3 J", "ΔU=3 V", "ΔE_k=9-6=4 J", "Δv=3 J", "ΔE_k=9-5=3 J"]),
+    (row(
         "Zwei Säulen haben die Werte 80 und 100, die senkrechte Achse beginnt bei 70. Wievielmal "
         "so hoch wie die erste Säule ist die zweite im Diagramm?",
         "3", "3-mal", "3 mal", "3x", "dreimal", "3×", "drei mal",
@@ -258,6 +362,7 @@ def test_what_says_something_else_is_wrong(answer: str, exercise: dict[str, Any]
 
 @pytest.mark.parametrize("answer", [
     "1/" * 200 + "1:1=3", "AC=" + "AD+" * 60 + "EC=9", "9" * 400 + "/" + "9" * 399, "1°+1°=2°;" * 60 + "7°", "m." * 300 + "=30",
+    "x" * 60 + "=6", "3xy^2=" * 25 + "7", "5!=" * 40 + "7", "alle " + "a " * 70 + "ausser 1",
 ])
 def test_a_long_answer_is_soon_wrong(answer: str) -> None:
     for exercise, _good, _bad in CASES:

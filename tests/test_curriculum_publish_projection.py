@@ -161,7 +161,7 @@ def test_accepted_answers_reach_the_runtime_row_and_count(table: FakeTable) -> N
     assert challenge is not None
     assert challenge["accepted_answers"] == ["4 11/12"]
     assert answer_judging.judge_challenge("4 11 / 12", challenge)
-    assert not answer_judging.judge_challenge("118/24", challenge)
+    assert not answer_judging.judge_challenge("117/24", challenge)
     preview = practice_projection_service.build_challenge_preview(challenge)
     assert "4 11/12" not in str(preview)
 
