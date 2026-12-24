@@ -717,23 +717,23 @@
   },
   "geometrie-l5-c1": {
     "en": {
-      "prompt": "A rectangular room is 4.5 m long and 3.6 m wide. How many square metres of carpet do you need to cover the whole floor?",
-      "explanation": "A = 4.5 × 3.6 = 16.2 m².",
-      "correct_feedback": "Correct! 16.2 m².",
+      "prompt": "A rectangular room is 4.5 m long and 3.2 m wide. How many square metres of carpet do you need to cover the whole floor?",
+      "explanation": "A = 4.5 × 3.2 = 14.4 m².",
+      "correct_feedback": "Correct! 14.4 m².",
       "incorrect_feedback": "Area of a rectangle = length × width."
     },
     "fr": {
-      "prompt": "Une pièce rectangulaire mesure 4.5 m de long et 3.6 m de large. Combien de mètres carrés de moquette faut-il pour couvrir tout le sol ?",
-      "correct_answer": "16.2",
-      "explanation": "A = 4.5 × 3.6 = 16.2 m².",
-      "correct_feedback": "Juste ! 16.2 m².",
+      "prompt": "Une pièce rectangulaire mesure 4.5 m de long et 3.2 m de large. Combien de mètres carrés de moquette faut-il pour couvrir tout le sol ?",
+      "correct_answer": "14.4",
+      "explanation": "A = 4.5 × 3.2 = 14.4 m².",
+      "correct_feedback": "Juste ! 14.4 m².",
       "incorrect_feedback": "Aire du rectangle = longueur × largeur."
     },
     "it": {
-      "prompt": "Una stanza rettangolare è lunga 4.5 m e larga 3.6 m. Quanti metri quadrati di moquette servono per coprire tutto il pavimento?",
-      "correct_answer": "16.2",
-      "explanation": "A = 4.5 × 3.6 = 16.2 m².",
-      "correct_feedback": "Giusto! 16.2 m².",
+      "prompt": "Una stanza rettangolare è lunga 4.5 m e larga 3.2 m. Quanti metri quadrati di moquette servono per coprire tutto il pavimento?",
+      "correct_answer": "14.4",
+      "explanation": "A = 4.5 × 3.2 = 14.4 m².",
+      "correct_feedback": "Giusto! 14.4 m².",
       "incorrect_feedback": "Area del rettangolo = lunghezza × larghezza."
     }
   },
