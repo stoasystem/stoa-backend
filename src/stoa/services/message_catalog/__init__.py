@@ -632,6 +632,25 @@ _COPY: dict[str, dict[str, str]] = {
         "fr": "Avec des comparaisons et des exemples",
         "it": "Con paragoni ed esempi",
     },
+    # The interface (#803) is named by how much it shows, never by an age.
+    "choice.interface_mode.auto": {
+        "de": "Automatisch nach Klasse",
+        "en": "Automatic, by year group",
+        "fr": "Automatique, selon le degré scolaire",
+        "it": "Automatico, in base alla classe",
+    },
+    "choice.interface_mode.simple": {
+        "de": "Einfach",
+        "en": "Simple",
+        "fr": "Simple",
+        "it": "Semplice",
+    },
+    "choice.interface_mode.full": {
+        "de": "Vollständig",
+        "en": "Full",
+        "fr": "Complet",
+        "it": "Completo",
+    },
     # ── review: how well a due question is likely still remembered (#447) ─
     # One per `review_scheduler.RECALL_BANDS` band. Words, never a percentage:
     # a child cannot act on "62 %".

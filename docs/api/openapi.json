@@ -10606,7 +10606,7 @@
         "type": "object"
       },
       "ProfileChoices": {
-        "description": "What each list-chosen profile field may be set to, in the order offered.\n\nThe client renders these instead of keeping its own copy\n(`learning_profile_service.PROFILE_CHOICES`); the write accepts a `code`\nfrom the field's list, or \"\" (the grade: not said; the answer style:\n`standard`).",
+        "description": "What each list-chosen profile field may be set to, in the order offered.\n\nThe client renders these instead of keeping its own copy\n(`learning_profile_service.PROFILE_CHOICES`); the write accepts a `code`\nfrom the field's list, or \"\" (the grade: not said; the answer style:\n`standard`; the interface mode: `auto`).",
         "properties": {
           "answerStyle": {
             "items": {
@@ -10621,11 +10621,19 @@
             },
             "title": "Grade",
             "type": "array"
+          },
+          "interfaceMode": {
+            "items": {
+              "$ref": "#/components/schemas/ProfileChoice"
+            },
+            "title": "Interfacemode",
+            "type": "array"
           }
         },
         "required": [
           "grade",
-          "answerStyle"
+          "answerStyle",
+          "interfaceMode"
         ],
         "title": "ProfileChoices",
         "type": "object"
@@ -13575,6 +13583,10 @@
             "title": "Id",
             "type": "string"
           },
+          "interfaceMode": {
+            "title": "Interfacemode",
+            "type": "string"
+          },
           "lighthouses": {
             "items": {
               "type": "string"
@@ -13632,6 +13644,7 @@
           "grade",
           "primarySubjects",
           "answerStyle",
+          "interfaceMode",
           "guardianStatus",
           "lighthouses",
           "createdAt",
@@ -15760,6 +15773,17 @@
               }
             ],
             "title": "Grade"
+          },
+          "interfaceMode": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Interfacemode"
           },
           "lighthouses": {
             "anyOf": [

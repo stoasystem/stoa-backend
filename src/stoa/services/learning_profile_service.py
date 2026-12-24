@@ -168,9 +168,16 @@ def supported_grade_codes() -> tuple[str, ...]:
 ANSWER_STYLE_CODES: tuple[str, ...] = ("standard", "concise", "encouraging", "vivid")
 DEFAULT_ANSWER_STYLE = "standard"
 
+# Which of the client's two interfaces a student sees (#803). Only the choice
+# lives here: `auto` leaves it to the student's year group, and which year
+# groups get which interface is the client's to decide, not the backend's.
+INTERFACE_MODE_CODES: tuple[str, ...] = ("auto", "simple", "full")
+DEFAULT_INTERFACE_MODE = "auto"
+
 PROFILE_CHOICES: dict[str, tuple[str, ...]] = {
     "grade": GRADE_LEVEL_CODES,
     "answer_style": ANSWER_STYLE_CODES,
+    "interface_mode": INTERFACE_MODE_CODES,
 }
 
 
@@ -217,6 +224,17 @@ def answer_style_code(value: object) -> str:
     if isinstance(value, str) and value in ANSWER_STYLE_CODES:
         return value
     return DEFAULT_ANSWER_STYLE
+
+
+def interface_mode_code(value: object) -> str:
+    """The interface a student chose: a code the platform knows, else `auto`.
+
+    A profile stored before the field existed, or holding a code later
+    withdrawn, reads as `auto`, never as an error.
+    """
+    if isinstance(value, str) and value in INTERFACE_MODE_CODES:
+        return value
+    return DEFAULT_INTERFACE_MODE
 
 
 def normalize_grade(grade: str | None) -> str:
