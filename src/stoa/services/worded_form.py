@@ -419,6 +419,7 @@ def _with_preposition(answer: str, prompts: list[str]) -> Iterator[str]:
         yield _MORE.sub("", said)
 
 
+NUMBER = r"-?\d+(?:\.\d+)?(?:/\d+)?"
 _CALCULATION = re.compile(r"((?:[\d.+\-·:/() x^√%]|(?<=[%\d]) (?:von|of|de|di)(?= )){3,60})=(-?\d+(?:\.\d+)?(?:/\d+)?)([^=]*)")
 _OPERATIONS = {
     ast.Add: lambda a, b: a + b,

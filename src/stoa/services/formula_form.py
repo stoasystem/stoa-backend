@@ -6,12 +6,13 @@
   A calculation with numbers is still checked, and so is a formula of values the prompt gives
   (`A=g·h=30` is wrong where `g·h` is 60);
 - **π** in a calculation, where the prompt says to work with 3.14 (`9π=28.26`);
-- **an angle function** of plain angles that comes to the result (`tan 45°=1`);
+- **an angle function** of plain angles that comes to the result (`tan 45°=1`, `22+20·sin(30°)=32`);
 - **`Δ`** before the letter of a change or a difference (`ΔR=4 Ω`);
 - **the size of a difference of vectors** (`|a-b|=5`), **the distance** from a point to a line by
   its letter or its perpendicular, **the shunt** by its index (`R_s`), **`u_n`** for a sequence;
-- **a noun after a term** (`2x-3 Kinder`), **half an hour** in words, **`≈`** in an estimate, and
-  a calculation for each of several values.
+- **a noun after a term** (`2x-3 Kinder`), **half an hour** in words, **`≈`** in an estimate, a
+  calculation for any of several values (`9;9-3=6`), a percentage of a value with its unit
+  (`40%·360°=144°`), and a quadrant by its Roman number or its ordinal.
 
 What a reading leaves is judged like any other answer, by its name and its unit.
 """
@@ -149,17 +150,23 @@ def _angle_value(text: str) -> float | None:
 
 
 def _angle_function(answer: str, prompts: list[str]) -> Iterator[str]:
-    calculation, equals, result = answer.rpartition("=")
-    # `tan 45°` is 1 too, but no working for `cos 0°`.
+    # `sen` in Italian.
+    named = re.fullmatch(r"(?:([^\W\d_](?:_?\w)?)=)?(.+)=([^=]+)", re.sub(r"\bsen(?=[ (\dπ-])", "sin", answer))
+    if named is None:
+        return
+    name, calculation, last = named.groups()
+    result = _VALUE.fullmatch(last)
     used = set(re.findall(r"sin|cos|tan", calculation))
-    if not used or not used <= set(re.findall(r"\\(sin|cos|tan)\b", prompts[0])):
+    if result is None or result.group(1).endswith("/0") or not used:
         return
-    if not re.fullmatch(r"-?\d+(?:\.\d+)?(?:/\d+)?", result) or result.endswith("/0"):
+    shown = set(re.findall(r"\\(sin|cos|tan)\b", prompts[0]))
+    # `tan 45°` is 1 too, but no working for `cos 0°`; `22+20·sin(30°)` works a height out.
+    if not (used <= shown if shown else re.search(r"\d ?[+\-·*] ?\(?-?\d", _FUNCTION.sub("1", calculation))):
         return
-    said = float(worded_form.number(result))
+    said = float(worded_form.number(result.group(1)))
     sides = [_angle_value(side) for side in calculation.split("=")]
     if all(side is not None and abs(side - said) < 1e-9 for side in sides):
-        yield result
+        yield (f"{name}=" if name else "") + last
 
 
 _CHANGE = re.compile(
@@ -272,30 +279,72 @@ def _estimate(answer: str, prompts: list[str]) -> Iterator[str]:
         yield re.sub(r" ?≈ ?", "=", answer).removeprefix("=")
 
 
-_SEVERAL = re.compile(r"semikolon", re.IGNORECASE)
+_VALUE = re.compile(rf"({worded_form.NUMBER})([^=]*)")
+_ITEM = re.compile(r"(?:([^\W\d_](?:_?\d)?)=)?([^=]+)=([^=]+)")
 
 
-def _each_worked_out(answer: str, prompts: list[str]) -> Iterator[str]:
-    """`-3·(-4)=12;-5·2=-10` as `12;-10`, if each is right."""
-    items = [item.partition("=")[::2] for item in re.split(r";|,(?=[^,;=]+=)", answer)]
-    if len(items) < 2 or not _SEVERAL.search(prompts[0]):
+def _each_worked_out(answer: str, _prompts: list[str]) -> Iterator[str]:
+    """`-3·(-4)=12;-5·2=-10` as `12;-10` and `9;9-3=6` as `9;6`, if each calculation is right."""
+    items = re.split(r";|,(?=[^,;=]+=)", answer)
+    if len(items) < 2 or "=" not in answer:
         return
     values = []
-    for calculation, result in items:
-        if not re.fullmatch(r"-?\d+(?:\.\d+)?(?:/[1-9]\d*)?", result):
+    for item in items:
+        worked = _ITEM.fullmatch(item.strip())
+        if worked is None or not re.search(r"[\d)] ?[+\-·*:/(]", worked.group(2)):
+            values.append(item.strip())
+            continue
+        result = _VALUE.fullmatch(worked.group(3))
+        value: Fraction | None = worded_form.value_of(worked.group(2).replace("*", "·"))
+        if result is None or result.group(1).endswith("/0") or value != worded_form.number(result.group(1)):
             return
-        if not re.search(r"[\d)] ?[+\-·*:/(]", calculation):
-            return
-        value: Fraction | None = worded_form.value_of(calculation.replace("*", "·"))
-        if value is None or value != worded_form.number(result):
-            return
-        values.append(result)
-    yield ";".join(values)
+        values.append((f"{worked.group(1)}=" if worked.group(1) else "") + worked.group(3))
+    if values != items:
+        yield ";".join(values)
+
+
+# `40%·360°=144°`: a percentage of a value with its unit.
+_SHARE = re.compile(r"(\d+(?:\.\d+)?)% ?· ?(\d+(?:\.\d+)?) ?([^\d=·:+*/()-]+)=(\d+(?:\.\d+)?) ?([^\d=]+)")
+_SHARE_AFTER = re.compile(r"(\d+(?:\.\d+)?) ?([^\d=·:+*/()%-]+)·(\d+(?:\.\d+)?%)=(.+)")
+
+
+def _share(answer: str, _prompts: list[str]) -> Iterator[str]:
+    match = _SHARE.fullmatch(_SHARE_AFTER.sub(r"\3·\1 \2=\4", answer))
+    if match is None:
+        return
+    share, whole, of, part, unit = match.groups()
+    if of.strip() == unit.strip() and Fraction(share) * Fraction(whole) == 100 * Fraction(part):
+        yield f"{part}{'' if unit == '°' else ' '}{unit}"
+
+
+_ASKS_QUADRANT = re.compile(r"\bin welchem quadranten liegt\b", re.IGNORECASE)
+_QUADRANT = re.compile(
+    r"(?:(?:im|in the|dans le|nel|der|the|le|il) )?"
+    r"(?:(i{1,3}|iv)\.?|([1-4]) ?(?:\.|st|nd|rd|th|ers?|e|ème|°|º)?|([^\W\d_]+))(?: ?quadrant(?:en|e)?)?"
+)
+_ORDINALS = {
+    word: str(number)
+    for number, words in enumerate((
+        "erster ersten first premier primo", "zweiter zweiten second deuxième secondo",
+        "dritter dritten third troisième terzo", "vierter vierten fourth quatrième quarto",
+    ), start=1)
+    for word in words.split()
+}
+
+
+def _quadrant(answer: str, prompts: list[str]) -> Iterator[str]:
+    match = _QUADRANT.fullmatch(answer)
+    if match is None or not _ASKS_QUADRANT.search(_question(prompts[0])):
+        return
+    roman, digit, word = match.groups()
+    said = str(("i", "ii", "iii", "iv").index(roman) + 1) if roman else digit or _ORDINALS.get(word)
+    if said is not None:
+        yield said
 
 
 _RULES = (
     _without_formula, _with_pi, _angle_function, _change, _size, _resistor, _sequence,
-    _term_and_noun, _half_an_hour, _estimate, _each_worked_out,
+    _term_and_noun, _half_an_hour, _estimate, _each_worked_out, _share, _quadrant,
 )
 
 

@@ -645,6 +645,10 @@ def judge_challenge(
     german = challenge.get("subject_id") == "german"
     if typed and asked_form.another_prefix(submitted, (*map(str, (key, *alternatives)), *prompts)):
         return False  # `3 MA` for 3 mA
+    if typed and challenge.get("subject_id") == "physics" and asked_form.another_unit(
+        submitted, (*map(str, (key, *alternatives)), *prompts)
+    ):
+        return False  # `200 Nm` for 200 nm
     if typed and asked_name.adds_bars(normalize_answer(submitted), asked):
         return False  # `|x|=5` for `$x$`
     if typed and formula_form.names_its_place(normalize_answer(submitted), asked):
@@ -681,6 +685,12 @@ def judge_challenge(
         and any("perimetro" in prompt.lower() for prompt in prompts)  # no `circonferenza`
     ):
         several.append(f"p={half.group(1)}")  # `2p = 26`, the perimeter
+    if locale in {"en", "it"} and "scheitelpunkt" in asked.lower() and not re.search(r"\b[SV]\b", asked):
+        several += [f"S{vertex.group(1)}" for vertex in [re.fullmatch(r"\s*V(\s*=?\s*\(.*)", submitted)] if vertex]
+    if "|" in submitted and "ntervall" not in asked and any(
+        re.fullmatch(r"\([^();|]+;[^();|]+\)", normalize_answer(form)) for form in (key, *alternatives)
+    ):
+        several.append(submitted.replace("|", ";"))  # `(3|5)` for a point the author writes `(3; 5)`
     if any(map(right, several)):
         return True
     written += several

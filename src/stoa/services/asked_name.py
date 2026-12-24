@@ -109,6 +109,12 @@ _GREATEST = _quantity(
 )
 # By the noun asked for. The first that fits counts.
 _QUANTITIES = (
+    _quantity(
+        r"quartilsabstand|interquartilsabstand",
+        "iqr qa q3-q1 quartilsabstand interquartilsabstand interquartilerange écartinterquartile"
+        " scartointerquartile differenzainterquartile", "q",
+    ),
+    _quantity(r"spannweite", "r w spannweite range étendue campo campodivariazione max-min", "q"),
     _quantity(r"\w*radius", "r radius rayon raggio", "d u"),
     _quantity(r"\w*durchmesser", "d durchmesser diameter diamètre diametro", "r u"),
     _quantity(r"stichprobenumfang", "n"),
@@ -174,6 +180,8 @@ _QUANTITIES = (
 
 # `Wie viele Schnittpunkte`: a number is no probability, perimeter or volume.
 _COUNT = _Quantity(re.compile(""), frozenset({"n"}), frozenset("p u v".split()))
+# `Wie viele Werte liegen zwischen dem ersten und dem dritten Quartil`: no quartile.
+_COUNT_OF_DATA = replace(_COUNT, others=_COUNT.others | {"q"})
 # `Wie viele Moleküle`: `N`, beside the amount `n` in mol and the masses `m` and `M`.
 _PARTICLES = _Quantity(re.compile(""), frozenset({"n"}), frozenset("p u v m".split()), strict=True)
 # What the unit an answer is wanted in tells, where the question names no quantity.
@@ -462,6 +470,8 @@ def _read(prompt: str) -> _Named:
         asked = frozenset({coordinate.group(1).lower()})
         if coordinate.group(2) == "Achsenabschnitt":
             asked |= _INTERCEPT
+    elif re.search(r"\bdas erste und das dritte quartil\b", asking, re.IGNORECASE):
+        asked = frozenset({"q1", "q3"})
     elif (quartile := _ASKS_QUARTILE.search(asking)) is not None:
         number = ("erste", "zweite", "dritte").index(quartile.group(1).lower()) + 1
         asked = frozenset({f"q{number}"} | ({"m", "median"} if number == 2 else set()))
@@ -530,7 +540,9 @@ def _read(prompt: str) -> _Named:
                 quantity = _length(text, question)
     if not asked and quantity is None and not units:
         if re.search(r"\bwie vielen?\b", asking, re.IGNORECASE) is not None:
-            quantity = _PARTICLES if re.search(r"avogadro|\bmol\b", text, re.IGNORECASE) else _COUNT
+            quantity = _PARTICLES if re.search(r"avogadro|\bmol\b", text, re.IGNORECASE) else (
+                _COUNT_OF_DATA if re.search(r"quartil", question, re.IGNORECASE) else _COUNT
+            )
     listed = _listed(asking)
     also, never = _sides(text, asked)
     also |= (_in_point(text, asked) | (_in_sequence(text, asked) - letters)) - given
@@ -583,10 +595,16 @@ def _which(question: str) -> _Quantity | None:
     return next((found for found in _QUANTITIES if found.asked.fullmatch(noun)), None)
 
 
+# `Wie viele Meter Zaun braucht man, um es einzuzäunen?`: a perimeter by another name.
+_ALL_AROUND = re.compile(r"\bzaun braucht man\b|\bwie lang ist (?:der ganze rand|eine runde)\b", re.IGNORECASE)
+
+
 def _length(text: str, question: str) -> _Quantity:
     """A length: the words the question has for it, and the letters of what is given."""
     names = " ".join(words for asked, words in _LENGTH_NAMES if asked.search(question))
     others = _NO_LENGTH
+    if _ALL_AROUND.search(question):
+        names += " u p umfang perimeter périmètre perimetro"
     if re.search(r"radius|durchmesser", text, re.IGNORECASE) and not re.search(
         r"radius|durchmesser", question, re.IGNORECASE
     ):
@@ -800,7 +818,8 @@ def _may_be(name: str, named: _Named, written: frozenset[str]) -> bool:
         )
     if named.quantity is not None:
         forms = {form for form in written if form.lower() == name}
-        if named.quantity.length and forms and forms <= _CAPITALS:
+        capitals = _CAPITALS - ({"U"} if "umfang" in named.quantity.names else set())
+        if named.quantity.length and forms and forms <= capitals:
             return False
         if name in named.quantity.names:
             # `Wie viele ganze Zahlen $n$ erfüllen das?`: there `n` is one of them.
@@ -1015,10 +1034,10 @@ def _chain(
     answer: str, prompt: str, names: frozenset[str], named: _Named, written: frozenset[str]
 ) -> Iterator[str]:
     """`OP²=1+9=10` without the asked name, and `CD=AB=7` where the prompt gives `AB=7`."""
-    first, *rest = answer.split("=")
+    first, *rest = re.split(r"=(?![^()]*\))", answer)  # not at the sign in `P(X=2)`
     if len(rest) < 2 or ";" in answer or _canonical(first) not in names and not (
         re.fullmatch(r"[^\W\d_]_?\d*", first) and _may_be(first.replace("_", ""), named, written)
-    ) and not ("(" in first and named.quantity is not None and _canonical(first) in named.quantity.names):
+    ) and not (len(first) > 1 and named.quantity is not None and _canonical(first) in named.quantity.names):
         return
     if len(rest) == 2 and _canonical("=".join(rest)) in map(_canonical, re.findall(_FORMULA, prompt)):
         yield rest[1]
@@ -1049,6 +1068,9 @@ def _primed(answer: str, prompt: str, named: _Named) -> str | None:
     """The value of a physical quantity whose usual letter has a prime, where the question asks
     for the one after a change, elsewhere or for another observer. Not where the prompt has a
     prime itself, for `A'` is not `A` there."""
+    around = re.fullmatch(r"(?:2 ?(?=p))?([upcl])'=(.+)", answer)
+    if around is not None and re.search(r"\bumfang (?:von|des \w+) \$(?:[A-Z]')+\$", prompt, re.IGNORECASE):
+        return around.group(2)  # the perimeter of `$A'B'C'D'$`
     match = _PRIMED.fullmatch(answer)
     quantity = named.quantity
     if match is None or quantity is None or named.asked or re.search(r"['’′]|\\prime", prompt):
@@ -1090,7 +1112,7 @@ def is_the_letter_of(name: str, prompt: str) -> bool:
     if named.quantity is None or named.quantity in (_COUNT, _PARTICLES) or "zahl" in named.quantity.names:
         return False
     if named.quantity.length:
-        return letter in "abdhlrsx" and letter not in named.quantity.others
+        return name in named.quantity.names or letter in "abdhlrsx" and letter not in named.quantity.others
     return letter + index in named.quantity.names or (
         letter in named.quantity.names and letter + index not in named.letters | named.given
     )
