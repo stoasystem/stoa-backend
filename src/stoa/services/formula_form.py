@@ -91,8 +91,15 @@ def _without_formula(answer: str, prompts: list[str]) -> Iterator[str]:
     if _TRIANGLE.search(_question(prompts[0])) and any(map(_TWO_SIDES.fullmatch, formulas)):
         return
     values = _given_values(prompts[0])
-    said = abs(float(worded_form.number(result.group(1)))) if not result.group(1).endswith("/0") else 0
+    result_value = worded_form.number(result.group(1)) if not result.group(1).endswith("/0") else Fraction(0)
+    said = abs(float(result_value))
     for formula in formulas:
+        if not re.search(_LETTER, re.sub("sin|cos|tan|π|(?<![a-z])pi(?![a-z])", "", formula)):
+            # Nothing but numbers: `20·sin(π/3)` is not 10.
+            value = angle_value(_PI_SPELLED.sub("π", formula))
+            if value is None or abs(value - float(result_value)) > 0.007 * abs(value):
+                return
+            continue
         worth = _worth(formula, values)
         if worth is None:
             continue
@@ -122,14 +129,22 @@ def _with_pi(answer: str, prompts: list[str]) -> Iterator[str]:
 
 _FUNCTION = re.compile(r"(sin|cos|tan) ?(-?(?:\d+(?:\.\d+)?|π)°?(?:/\d+)?)(?![\d.°])")
 _FUNCTIONS = {"sin": math.sin, "cos": math.cos, "tan": math.tan}
+# `sin(45°)`, `sin 45°` with the angle, which may be a calculation itself.
+_ANY_FUNCTION = re.compile(r"(?:sin|cos|tan) ?(?:\([^()]*\)|-?[\d.]+°?|π)")
 _PLAIN = {ast.Add: lambda a, b: a + b, ast.Sub: lambda a, b: a - b, ast.Mult: lambda a, b: a * b,
           ast.Div: lambda a, b: a / b}
 
 
-def _angle_value(text: str) -> float | None:
-    """The value of a calculation with sines, cosines and tangents of plain angles."""
+def angle_value(text: str, given: dict[tuple[str, str], str] | None = None) -> float | None:
+    """The value of a calculation with sines, cosines and tangents. `given` are the rounded
+    ones a prompt says to work with: `("sin", "37")` for `sin 37° = 0.6`."""
 
     def of(node: ast.expr) -> float:
+        if isinstance(node, ast.BinOp) and isinstance(node.op, ast.Pow):
+            base, power = of(node.left), of(node.right)
+            if power not in range(5) or abs(base) > 1e6:
+                raise ValueError(text)
+            return base ** int(power)
         if isinstance(node, ast.BinOp) and type(node.op) in _PLAIN:
             return _PLAIN[type(node.op)](of(node.left), of(node.right))
         if isinstance(node, ast.UnaryOp) and isinstance(node.op, ast.USub):
@@ -140,7 +155,10 @@ def _angle_value(text: str) -> float | None:
             return float(node.value)
         raise ValueError(text)
 
-    plain = _FUNCTION.sub(r"\1(\2)", text)
+    plain = text
+    for (function, angle), value in (given or {}).items():
+        plain = re.sub(rf"{function} ?(?:\({angle}°\)|{angle}°)", f"({value})", plain)
+    plain = _FUNCTION.sub(r"\1(\2)", plain).replace("^", "**")
     plain = re.sub(r"(\d+(?:\.\d+)?)°", rf"(\1*{math.pi}/180)", plain).replace("π", f"({math.pi})")
     plain = re.sub(r"(?<=[\d)]) ?(?=\(|sin|cos|tan)", "*", plain.replace("·", "*").replace(":", "/"))
     try:
@@ -149,9 +167,24 @@ def _angle_value(text: str) -> float | None:
         return None
 
 
+_PI_SPELLED = re.compile(r"(?<![^\W\d_])pi(?![^\W\d_])")
+_GIVEN_FUNCTION = re.compile(r"\\(sin|cos|tan)\s*(\d+)\s*\^\s*\{?\\circ\}?\s*=\s*(\d+(?:\.\d+)?)(?![\d.]|\\)")
+
+
+def _of_the_other_angle(calculation: str, prompt: str) -> bool:
+    """Whether each function is the prompt's own of the angle that makes 90° with its angle:
+    `cos 60°` where the prompt has `$\\sin 30^{\\circ}$`."""
+    others = {"sin": "cos", "cos": "sin"}
+    used = re.findall(r"(sin|cos|tan) ?\(?(\d+)°", calculation)
+    return bool(used) and len(used) == len(re.findall("sin|cos|tan", calculation)) and all(
+        re.search(rf"\\{others.get(function, 'none')}\s*{90 - int(angle)}\s*\^", prompt) for function, angle in used
+    )
+
+
 def _angle_function(answer: str, prompts: list[str]) -> Iterator[str]:
     # `sen` in Italian.
-    named = re.fullmatch(r"(?:([^\W\d_](?:_?\w)?)=)?(.+)=([^=]+)", re.sub(r"\bsen(?=[ (\dπ-])", "sin", answer))
+    said = _PI_SPELLED.sub("π", re.sub(r"\bsen(?=[ (\dπ-])", "sin", answer))
+    named = re.fullmatch(r"(?:([^\W\d_](?:_?\w)?)=)?(.+)=([^=]+)", said)
     if named is None:
         return
     name, calculation, last = named.groups()
@@ -160,12 +193,18 @@ def _angle_function(answer: str, prompts: list[str]) -> Iterator[str]:
     if result is None or result.group(1).endswith("/0") or not used:
         return
     shown = set(re.findall(r"\\(sin|cos|tan)\b", prompts[0]))
+    works = re.search(r"\d ?[+\-·*] ?\(?-?\d", _ANY_FUNCTION.sub("1", calculation))
     # `tan 45°` is 1 too, but no working for `cos 0°`; `22+20·sin(30°)` works a height out.
-    if not (used <= shown if shown else re.search(r"\d ?[+\-·*] ?\(?-?\d", _FUNCTION.sub("1", calculation))):
+    if not (
+        used <= shown or works and _of_the_other_angle(calculation, prompts[0]) if shown else works
+    ):
         return
-    said = float(worded_form.number(result.group(1)))
-    sides = [_angle_value(side) for side in calculation.split("=")]
-    if all(side is not None and abs(side - said) < 1e-9 for side in sides):
+    value = float(worded_form.number(result.group(1)))
+    given = {(function, angle): number for function, angle, number in _GIVEN_FUNCTION.findall(prompts[0])}
+    if all(
+        any(worth is not None and abs(worth - value) < 1e-9 for worth in (angle_value(side), angle_value(side, given)))
+        for side in calculation.split("=")
+    ):
         yield (f"{name}=" if name else "") + last
 
 
