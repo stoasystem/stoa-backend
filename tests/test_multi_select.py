@@ -34,7 +34,7 @@ from stoa.services import (
 )
 from stoa.services.curriculum_issues import Issue, IssueCode
 from stoa.services.quiz import _exercise_preview as quiz_exercise_preview
-from test_curriculum_publish_projection import install_seeded_table
+from test_curriculum_publish_projection import install_seeded_table, publish_import
 
 SAMPLES = json.loads(
     (Path(__file__).parent / "fixtures" / "multi_select_samples_593.json").read_text(encoding="utf-8")
@@ -63,7 +63,7 @@ def published(monkeypatch: pytest.MonkeyPatch) -> FakeTable:
         planned["migrationId"], deepcopy(SAMPLES), planned["confirmationToken"], OPERATOR
     )
     assert applied["rows"][0]["status"] == "applied"
-    assert applied["rows"][0]["pointer"]["publishedVersionId"] == applied["rows"][0]["versionId"]
+    publish_import(applied)
     return table
 
 

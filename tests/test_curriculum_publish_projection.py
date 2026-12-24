@@ -106,6 +106,20 @@ def _publish(payload: dict[str, Any], expected: str | None = None) -> str:
     return version_id
 
 
+def publish_import(applied: dict[str, Any], user: dict[str, Any] = OPERATOR) -> None:
+    """Take every draft an import wrote through review, approval and publication."""
+    for row in applied["rows"]:
+        public_id, version_id = row["publicLessonId"], row["versionId"]
+        curriculum_ops_service.submit_review(public_id, version_id, user)
+        curriculum_ops_service.approve(public_id, version_id, user)
+        curriculum_ops_service.publish(
+            public_id,
+            version_id,
+            user,
+            expected_published_version_id=row["rollback"]["previousPublishedVersionId"],
+        )
+
+
 def _published_ids() -> list[str]:
     return [row["challenge_id"] for row in practice_repo.get_challenges(LESSON_ID)]
 

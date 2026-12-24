@@ -114,6 +114,9 @@ _Avoid_：把模型交回的 unit id 直接当成星图上的星。
 **内容名字**：主题、单元（星）、课、技能点给读者看的名字，以及把一个知识点的任意写法（单元、课、主题或技能点的 id，任一语言的标题，标题的 slug）认成哪颗星（或主题），只由 `curriculum_names` 一处给出（#660），每个请求按读者语言建一次：`name(id)` 不认识就是 `None`，由调用方决定显示什么。名字跟着内容行走（#661）：主题、单元、课的行带 `titles: {de, en, fr, it}`（德语同时是行的 `title`，给只读 `title` 的旧读者），由种子脚本、知识库导入和课程迁移清单写入，发布时随课投影到行上；某种语言没有名字就显示德语，迁移 dry run 的 `missingTitleLocales` 列出这样的课。#661 之前写的行由一次回填补上了名字，代码里不再有主题、单元、课的翻译表；技能点没有行，名字是 `SKILL_TITLES` 和 `SKILL_TRANSLATIONS`。只有这个模块读它们给读者起名字。读者接口按一条规则起名字（#662）：科目字段只给规范 id（`curriculum_service.subject_id`，如 `math`），没有或不认识就是 `null`，名字由前端起；后端自己写出的科目名（练习目录的 `name`、学习画像的 `label`、通知）是 message catalog 的 `subject.<id>`，不读科目行存的 `name`，`SUPPORTED_SUBJECTS` 的 `label` 只给模型提示用。实时回复用提问者的语言（`locale_service.reader_locale`），存下来写给别人的（周报、通知、邮件）用收件人存的语言（`stored_locale`）。`name()` 不认识时退到上一级（课 → 单元 → 主题），再没有就留空，不给读者看存储 id，也不写「General」「Practice」这类兜底；`tests/test_reader_naming.py` 是门禁。
 _Avoid_：在 `curriculum_names` 外读翻译表或内容行的 `title`、`titles` 给读者起名字；加课时改代码里的翻译表；把存储里的科目写法（`mathematics`）或科目行的 `name` 交给读者；在读者接口里用 `resolve_locale(None)`。
 
+**上线版本**：一节课此刻给学生读的那一个版本；一节课最多一个，也可以没有。**上线**让某个版本成为上线版本，**下线**让这节课不再有上线版本；回滚就是把以前的一个版本再上线。
+_Avoid_：看版本上存的 `published` 状态判断它是不是上线版本；用归档让课下线。
+
 **讲解卡**：课时在练习之前给学生读的讲解，存在课的 `sections` 里，按顺序排列（`lesson_sections`）。每张卡有 `id` 和德语的 `title`、`body`（`body` 可含 LaTeX），可带 `translations`（en、fr、it 等语言各自的 `title` 和 `body`）。学生的两个课时接口按学生语言给出 `[{id, title, body}]`，某种语言缺标题或正文就整张回落德语；原始 `translations` 不交出。课程运维写入时校验形状，坏卡在迁移 dry-run 里就报出来。草稿课不投影到练习分区，学生读不到。
 _Avoid_：把讲解卡和题目的 `explanation`（答题后才给的解析）混为一谈、在 `lesson_sections` 外自己挑译文、把 `translations` 原样发给客户端。
 

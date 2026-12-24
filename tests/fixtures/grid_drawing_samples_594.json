@@ -18,7 +18,7 @@
       "difficulty": "practice",
       "estimatedMinutes": 8,
       "language": "de",
-      "publish": true,
+      "publish": false,
       "exercises": [
         {
           "exerciseId": "grid-drawing-samples-594-q01",

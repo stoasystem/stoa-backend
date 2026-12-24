@@ -30,6 +30,7 @@ class CurriculumErrorCode(StrEnum):
     STALE_POINTER = "stale_pointer"
     EXERCISE_ID_CONFLICT = "exercise_id_conflict"
     ACTIVE_ASSIGNMENTS_BLOCK_ARCHIVE = "active_assignments_block_archive"
+    LIVE_VERSION_BLOCKS_ARCHIVE = "live_version_blocks_archive"
     MIGRATION_CONFIRMATION_MISMATCH = "migration_confirmation_mismatch"
     MIGRATION_NOT_READY = "migration_not_ready"
     MIGRATION_NOT_FOUND = "migration_not_found"
@@ -61,6 +62,7 @@ CURRICULUM_ERROR_REGISTRY: dict[CurriculumErrorCode, RuleContract] = {
     CurriculumErrorCode.STALE_POINTER: RuleContract(409),
     CurriculumErrorCode.EXERCISE_ID_CONFLICT: RuleContract(409),
     CurriculumErrorCode.ACTIVE_ASSIGNMENTS_BLOCK_ARCHIVE: RuleContract(409),
+    CurriculumErrorCode.LIVE_VERSION_BLOCKS_ARCHIVE: RuleContract(409),
     CurriculumErrorCode.MIGRATION_CONFIRMATION_MISMATCH: RuleContract(409),
     CurriculumErrorCode.MIGRATION_NOT_READY: RuleContract(409),
     CurriculumErrorCode.MIGRATION_NOT_FOUND: RuleContract(404),

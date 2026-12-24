@@ -770,7 +770,7 @@ OPERATIONS: tuple[OperationSpec, ...] = (
             "confirmationCode, a summary, and each row's action: create (a new lesson), "
             "update (a new version of a lesson that is live now), skip (content "
             "unchanged), error (validation issues) or conflict (expectedPublishedVersionId "
-            "does not match). `updates` lists every update row with the version live "
+            "does not match, or the row is marked publish). `updates` lists every update row with the version live "
             "now: show it to the person on its own, because applying writes a new "
             "version of each and publishing replaces what students see. "
             "`publishReady` is false while there are errors or conflicts. Every call is "
