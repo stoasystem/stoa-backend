@@ -131,6 +131,7 @@ _QUANTITIES = (
     _quantity(r"\w*wellenlänge", "λ wellenlänge wavelength longueurd'onde lunghezzad'onda",
               strict=True),
     _quantity(r"\w*ladung", "q δq ladung charge carica", strict=True),
+    _quantity(r"\w*kapazität", "c kapazität capacitance capacité capacità", strict=True),
     _quantity(r"\w*masse", "m masse mass massa", strict=True),
     _quantity(r"diskriminante", "d δ discriminant b^2-4ac diskriminante discriminante", "x"),
     _quantity(
@@ -181,7 +182,7 @@ _BY_UNIT = {
     for units, names in (
         ("mm2 cm2 dm2 m2 km2 ha", "a f s o m g area"),
         ("mm3 cm3 dm3 m3 km3", "v"),
-        ("j kj ev kwh", "e w q a l u δe δu δq ek ep ekin epot em"),
+        ("j kj ev kev mev kwh", "e w q a l u δe δu δq ek ep ekin epot em"),
         ("w kw", "p"),
         ("v", "u v e uh uq u0 ueff uind"),
         ("a", "i ieff"),
@@ -1017,7 +1018,7 @@ def _chain(
     first, *rest = answer.split("=")
     if len(rest) < 2 or ";" in answer or _canonical(first) not in names and not (
         re.fullmatch(r"[^\W\d_]_?\d*", first) and _may_be(first.replace("_", ""), named, written)
-    ):
+    ) and not ("(" in first and named.quantity is not None and _canonical(first) in named.quantity.names):
         return
     if len(rest) == 2 and _canonical("=".join(rest)) in map(_canonical, re.findall(_FORMULA, prompt)):
         yield rest[1]
@@ -1077,6 +1078,22 @@ def _squared(answer: str, prompt: str, named: _Named) -> str | None:
     segments = {run.lower() for run in re.findall(r"\$([A-Z]{2})\$", prompt)}
     ends = match.group(1)
     return match.group(2) if ends is None or not segments or {ends, ends[::-1]} & segments else None
+
+
+def is_the_letter_of(name: str, prompt: str) -> bool:
+    """Whether a letter is one the quantity a prompt asks for usually has, with an index or
+    without: `P` for a power, `h` for a height. No unknown, no count and no plain number."""
+    named = _read(prompt)
+    letter, index = name[:1], name[1:].lstrip("_")
+    if named.asked:
+        return name.replace("_", "") in named.asked and letter not in "xyz"
+    if named.quantity is None or named.quantity in (_COUNT, _PARTICLES) or "zahl" in named.quantity.names:
+        return False
+    if named.quantity.length:
+        return letter in "abdhlrsx" and letter not in named.quantity.others
+    return letter + index in named.quantity.names or (
+        letter in named.quantity.names and letter + index not in named.letters | named.given
+    )
 
 
 def takes_half_perimeter(prompt: str) -> bool:

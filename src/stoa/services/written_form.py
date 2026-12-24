@@ -432,6 +432,7 @@ def _where(answer: str, prompts: list[str]) -> Iterator[str]:
 # `pour x=3`, where the question asks at which value of the variable.
 _ASKS_WHICH_VALUE = (
     r"\ban welcher stelle\b|\b(?:für|bei) welche[mns] (?:wert von )?\$"
+    r"|\b(?:wo liegt|wie lautet|bestimme|berechne) (?:die|eine) (?:\w+ )?nullstelle\b"
 )
 _AT_VALUE = re.compile(
     r"(?:für|bei|wenn|for|at|when|if|pour|en|si|quand|per|in|se|quando) (?=([^\W\d_])=)"

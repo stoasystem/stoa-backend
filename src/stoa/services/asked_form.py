@@ -598,6 +598,9 @@ _ASKS_LENGTH = re.compile(
     r"|wie lang (?:ist|sind)(?: dann)? (?:\$|(?:er|sie|es)\?|(?:der|die|das|eine?) (?:\w+ )?"
     r"\w*(?:seite|kathete|hypotenuse|sehne|achse|diagonale|strecke|kante|schenkel|höhe|halbierende|bogen)\b)"
     r"|welchen betrag hat (?:ein|der) vektor|wie gross ist der betrag (?:des|von) vektor"
+    r"|(?:wie gross ist|berechne|bestimme) (?:der|den) betrag des \w*vektors\b"
+    r"|welchen betrag hat (?:das|die) \w+ dieses vektors\b"
+    r"|(?:wie gross ist|berechne|bestimme) (?:der|den) betrag von \$(?=[^$]*[a-z][^$]*\$)(?=[^?]*$)"
     r")",
     re.IGNORECASE,
 )

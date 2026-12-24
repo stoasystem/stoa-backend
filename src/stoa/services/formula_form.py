@@ -1,0 +1,310 @@
+"""Right answers written the way a solution is (#772, the fourteenth sample).
+
+`readings` gives what a normalized answer says without the working around it:
+
+- **the formula** between the asked name and the result (`P=W/t=2500 W`, `A=g·h/2=10·6/2=30 cm²`).
+  A calculation with numbers is still checked, and so is a formula of values the prompt gives
+  (`A=g·h=30` is wrong where `g·h` is 60);
+- **π** in a calculation, where the prompt says to work with 3.14 (`9π=28.26`);
+- **an angle function** of plain angles that comes to the result (`tan 45°=1`);
+- **`Δ`** before the letter of a change or a difference (`ΔR=4 Ω`);
+- **the size of a difference of vectors** (`|a-b|=5`), **the distance** from a point to a line by
+  its letter or its perpendicular, **the shunt** by its index (`R_s`), **`u_n`** for a sequence;
+- **a noun after a term** (`2x-3 Kinder`), **half an hour** in words, **`≈`** in an estimate, and
+  a calculation for each of several values.
+
+What a reading leaves is judged like any other answer, by its name and its unit.
+"""
+
+from __future__ import annotations
+
+import ast
+import math
+import re
+from collections.abc import Iterable, Iterator
+from fractions import Fraction
+
+from stoa.services import asked_form, asked_name, worded_form
+
+_LONGEST = 100
+_LETTER = r"[^\W\d_]"
+_NAME = re.compile(rf"{_LETTER}(?:_?\w{{1,3}})?")
+_RESULT = re.compile(r"(-?\d+(?:\.\d+)?(?:/\d+)?)(?: ?([^\d=]\S*(?: \S+)?))?")
+# One way to read each sign, so that a long answer takes no longer than its length.
+_FORMULA_SIGNS = re.compile(rf"(?:[^\W_]|(?<={_LETTER})_(?=\w)|[.+\-·*:/()^√ ])+")
+_OPERATOR = re.compile(r"[+\-·*:/^√]|\d ?[^\W\d_]|[^\W\d_] [^\W\d_]")
+
+
+def _is_formula(part: str, prompt: str) -> bool:
+    """Whether a part of a chain is a formula in letters, and no value with its unit."""
+    if not re.search(_LETTER, part) or not _FORMULA_SIGNS.fullmatch(part):
+        return False
+    if not _OPERATOR.search(part):
+        # `U·I` as `UI`; `AB` is a segment where the prompt has such.
+        return re.fullmatch(rf"{_LETTER}{{2,3}}", part) is not None and not re.search(r"[A-Z]{2}", prompt)
+    value = re.match(r"-?\d+(?:\.\d+)? ?(?=[^\W\d_])", part)
+    return value is None or asked_form.unit_written(part[value.end() :]) is None and "/" not in part
+
+
+def _given_values(prompt: str) -> dict[str, float | None]:
+    """The numbers a prompt gives its letters; none for a letter it gives twice."""
+    values: dict[str, float | None] = {}
+    plain = re.sub(r"[${}]|\\,", "", prompt)
+    for name, number in re.findall(
+        rf"(?<![^\W_])({_LETTER}(?:_?\w)?) ?= ?(-?\d+(?:[.,]\d+)?)(?![\d.,]*\d|\s?\\|\^|[a-z]?\^)", plain
+    ):
+        name = name.replace("_", "").lower()
+        value = float(number.replace(",", "."))
+        values[name] = value if values.get(name, value) == value else None
+    return values
+
+
+def _worth(formula: str, values: dict[str, float | None]) -> float | None:
+    """What a formula comes to with the prompt's numbers; none where one of them is missing."""
+    names = {name.replace("_", "") for name in re.findall(rf"{_LETTER}(?:_\w{{1,3}})?", formula)}
+    if not names <= values.keys() | {"π"} or any(values.get(name, 1) is None for name in names):
+        return None
+    text = re.sub(
+        rf"{_LETTER}(?:_\w{{1,3}})?",
+        lambda match: f"({math.pi if match.group(0) == 'π' else values[match.group(0).replace('_', '')]})",
+        formula,
+    )
+    text = re.sub(r"(?<=[\d)]) ?(?=\()", "·", text)
+    value = worded_form.value_of(text.replace("*", "·"))
+    return None if value is None else float(value)
+
+
+# Base times height, which is not yet the area of a triangle.
+_TRIANGLE = re.compile(r"\b(?:fläche|flächeninhalt)\b.*(?:dreieck|\\triangle)", re.IGNORECASE)
+_TWO_SIDES = re.compile(rf"{_LETTER} ?[·*]? ?{_LETTER}")
+
+
+def _without_formula(answer: str, prompts: list[str]) -> Iterator[str]:
+    name, *parts = answer.split("=")
+    if len(parts) < 2 or not _NAME.fullmatch(name) or not asked_name.is_the_letter_of(name, prompts[0]):
+        return
+    result = _RESULT.fullmatch(parts[-1])
+    formulas = [part for part in parts[:-1] if _is_formula(part, prompts[0])]
+    if result is None or not formulas or re.search(r"[+*()]|(?<!\^)-", result.group(2) or ""):
+        return
+    if _TRIANGLE.search(_question(prompts[0])) and any(map(_TWO_SIDES.fullmatch, formulas)):
+        return
+    values = _given_values(prompts[0])
+    said = abs(float(worded_form.number(result.group(1)))) if not result.group(1).endswith("/0") else 0
+    for formula in formulas:
+        worth = _worth(formula, values)
+        if worth is None:
+            continue
+        if not worth or not said:
+            if worth or said:
+                return
+            continue
+        # The prompt may give a value in another unit, so a power of ten makes no difference.
+        power = math.log10(abs(worth) / said)
+        if abs(power - round(power)) > 0.003:
+            return
+    yield "=".join((name, *(part for part in parts if part not in formulas)))
+
+
+_PI = re.compile(r"\\pi\s*(?:\\approx|=|≈)\s*(3[.,]14\d*)|π\s*[≈=]\s*(3[.,]14\d*)")
+
+
+def _with_pi(answer: str, prompts: list[str]) -> Iterator[str]:
+    given = _PI.search(prompts[0])
+    if given is None or "π" not in answer or "=" not in answer:
+        return
+    text = re.sub(r"(?<=[\d)]) ?(?=π)", "·", answer)
+    text = re.sub(r"(?<=π) ?(?=[\d(])", "·", text)
+    if not re.search(r"[^\W\d_π]\s?π|π\s?[^\W\d_]", text):
+        yield text.replace("π", (given.group(1) or given.group(2)).replace(",", "."))
+
+
+_FUNCTION = re.compile(r"(sin|cos|tan) ?(-?(?:\d+(?:\.\d+)?|π)°?(?:/\d+)?)(?![\d.°])")
+_FUNCTIONS = {"sin": math.sin, "cos": math.cos, "tan": math.tan}
+_PLAIN = {ast.Add: lambda a, b: a + b, ast.Sub: lambda a, b: a - b, ast.Mult: lambda a, b: a * b,
+          ast.Div: lambda a, b: a / b}
+
+
+def _angle_value(text: str) -> float | None:
+    """The value of a calculation with sines, cosines and tangents of plain angles."""
+
+    def of(node: ast.expr) -> float:
+        if isinstance(node, ast.BinOp) and type(node.op) in _PLAIN:
+            return _PLAIN[type(node.op)](of(node.left), of(node.right))
+        if isinstance(node, ast.UnaryOp) and isinstance(node.op, ast.USub):
+            return -of(node.operand)
+        if isinstance(node, ast.Call) and isinstance(node.func, ast.Name) and len(node.args) == 1:
+            return _FUNCTIONS[node.func.id](of(node.args[0]))
+        if isinstance(node, ast.Constant) and isinstance(node.value, int | float):
+            return float(node.value)
+        raise ValueError(text)
+
+    plain = _FUNCTION.sub(r"\1(\2)", text)
+    plain = re.sub(r"(\d+(?:\.\d+)?)°", rf"(\1*{math.pi}/180)", plain).replace("π", f"({math.pi})")
+    plain = re.sub(r"(?<=[\d)]) ?(?=\(|sin|cos|tan)", "*", plain.replace("·", "*").replace(":", "/"))
+    try:
+        return of(ast.parse(plain.strip(), mode="eval").body)
+    except (SyntaxError, ValueError, KeyError, ArithmeticError):
+        return None
+
+
+def _angle_function(answer: str, prompts: list[str]) -> Iterator[str]:
+    calculation, equals, result = answer.rpartition("=")
+    # `tan 45°` is 1 too, but no working for `cos 0°`.
+    used = set(re.findall(r"sin|cos|tan", calculation))
+    if not used or not used <= set(re.findall(r"\\(sin|cos|tan)\b", prompts[0])):
+        return
+    if not re.fullmatch(r"-?\d+(?:\.\d+)?(?:/\d+)?", result) or result.endswith("/0"):
+        return
+    said = float(worded_form.number(result))
+    sides = [_angle_value(side) for side in calculation.split("=")]
+    if all(side is not None and abs(side - said) < 1e-9 for side in sides):
+        yield result
+
+
+_CHANGE = re.compile(
+    r"\bnimmt\b.*\b(?:zu|ab)\b|änder(?!ungsrate)|\bgedehnt\b|zunahme|abnahme|differenz(?!enverfahren)|unterschied|verlänger"
+    r"|verkürz|werden frei\b|wird frei\b|benachbart|bindungsenergie",
+    re.IGNORECASE,
+)
+
+
+def _change(answer: str, prompts: list[str]) -> Iterator[str]:
+    match = re.fullmatch(rf"[△δ] ?(({_LETTER}(?:_?\w)?)=.+)", answer)
+    question = _question(prompts[0])
+    if match is not None and _CHANGE.search(question) and (
+        asked_name.is_the_letter_of(match.group(2), prompts[0])
+        or match.group(2) == "e" and re.search(r"\b[kM]?eV\b", question) is not None
+    ):
+        yield match.group(1)
+
+
+def _question(prompt: str) -> str:
+    asking = [part for part in re.split(r"(?<=[.?!])\s+(?=[A-ZÄÖÜ(])", prompt) if "?" in part]
+    return asking[-1] if asking else prompt
+
+
+_SIZE_OF = re.compile(r"\bbetrag von \$([^$]+)\$", re.IGNORECASE)
+
+
+def _size(answer: str, prompts: list[str]) -> Iterator[str]:
+    match = re.fullmatch(r"(\|{1,2})([^|=]+)\1=([^=]+)", answer)
+    asked = _SIZE_OF.search(_question(prompts[0]))
+    if match is not None and asked is not None and (
+        re.sub(r"\\vec|[{}\s]", "", asked.group(1)).lower() == match.group(2).replace(" ", "")
+    ):
+        yield match.group(3)
+
+
+_POINT_TO_LINE = re.compile(r"\babstand de[sr] punkte?s \$([A-Z])\$ von der geraden\b", re.IGNORECASE)
+
+
+def _distance(answer: str, prompts: list[str], written: frozenset[str]) -> Iterator[str]:
+    name, equals, value = answer.partition("=")
+    point = _POINT_TO_LINE.search(_question(prompts[0]))
+    if not equals or point is None:
+        return
+    if name == "d":
+        if "D" not in written and not re.search(r"\$[^$]*(?<![\\A-Za-z])d(?![A-Za-z])", prompts[0]):
+            yield value
+    elif len(name) == 2 and any(
+        ends.lower() in {name, name[::-1]} and point.group(1) in ends
+        for ends in re.findall(r"\$([A-Z]{2})\s*\\perp", prompts[0])
+    ):
+        yield value
+
+
+_INDICES = (
+    (re.compile(r"\bnebenwiderstand|\bshunt", re.IGNORECASE), "s sh p par n"),
+    (re.compile(r"\bvorwiderstand", re.IGNORECASE), "v s"),
+)
+
+
+def _resistor(answer: str, prompts: list[str]) -> Iterator[str]:
+    match = re.fullmatch(r"r_?([a-z]{1,3})=([^=]+)", answer)
+    if match is None or re.search(rf"\bR_?\{{?{match.group(1)}\b", prompts[0], re.IGNORECASE):
+        return
+    if any(asks.search(_question(prompts[0])) and match.group(1) in said.split() for asks, said in _INDICES):
+        yield match.group(2)
+
+
+_ASKS_NTH = re.compile(r"\$n\$-te (?:Glied|Zahl)\b", re.IGNORECASE)
+
+
+def _sequence(answer: str, prompts: list[str]) -> Iterator[str]:
+    match = re.fullmatch(r"([aub])_?(?:n|\{n\})=([^=]*\bn\b[^=]*)", answer)
+    if match is not None and _ASKS_NTH.search(prompts[0]) and not re.search(r"\b[aub]_", prompts[0]):
+        yield match.group(2)
+
+
+def names_its_place(answer: str, prompt: str) -> bool:
+    """Whether an answer calls the `n`th value of a sequence `n` (`n=2n+1`), which is false."""
+    return re.fullmatch(r"n=.*\bn\b.*", answer) is not None and _ASKS_NTH.search(prompt) is not None
+
+
+_NUMBER_OF = re.compile(
+    r"\b(?:anzahl(?: der)?|number of(?: the)?|nombre (?:de |d'|des )|numero (?:di|dei|delle|degli)) ?([^\W\d_]{3,})",
+    re.IGNORECASE,
+)
+
+
+def _term_and_noun(answer: str, prompts: list[str]) -> Iterator[str]:
+    term, _, noun = answer.rpartition(" ")
+    if not re.fullmatch(r"(?=.*[+\-·*/])(?=.*[a-z])[\da-z+\-·*/() ^.]+", term):
+        return
+    if any(noun == found.lower() for prompt in prompts for found in _NUMBER_OF.findall(prompt.replace("’", "'"))):
+        yield term
+
+
+_HALF_AN_HOUR = re.compile(
+    r"(?:(?:um |by |d'|di )?(?:einer? )?halbe?r? stunde|(?:by )?(?:half an hour|a half hour|half hour)"
+    r"|(?:d')?(?:une )?demi[- ]heure|(?:di )?(?:una )?(?:mezz'ora|mezza ora))"
+)
+
+
+def _half_an_hour(answer: str, _prompts: list[str]) -> Iterator[str]:
+    if _HALF_AN_HOUR.fullmatch(answer.replace("’", "'")):
+        yield "0.5 h"
+
+
+def _estimate(answer: str, prompts: list[str]) -> Iterator[str]:
+    if "≈" in answer and re.search(r"\bschätze\b", prompts[0], re.IGNORECASE):
+        yield re.sub(r" ?≈ ?", "=", answer).removeprefix("=")
+
+
+_SEVERAL = re.compile(r"semikolon", re.IGNORECASE)
+
+
+def _each_worked_out(answer: str, prompts: list[str]) -> Iterator[str]:
+    """`-3·(-4)=12;-5·2=-10` as `12;-10`, if each is right."""
+    items = [item.partition("=")[::2] for item in re.split(r";|,(?=[^,;=]+=)", answer)]
+    if len(items) < 2 or not _SEVERAL.search(prompts[0]):
+        return
+    values = []
+    for calculation, result in items:
+        if not re.fullmatch(r"-?\d+(?:\.\d+)?(?:/[1-9]\d*)?", result):
+            return
+        if not re.search(r"[\d)] ?[+\-·*:/(]", calculation):
+            return
+        value: Fraction | None = worded_form.value_of(calculation.replace("*", "·"))
+        if value is None or value != worded_form.number(result):
+            return
+        values.append(result)
+    yield ";".join(values)
+
+
+_RULES = (
+    _without_formula, _with_pi, _angle_function, _change, _size, _resistor, _sequence,
+    _term_and_noun, _half_an_hour, _estimate, _each_worked_out,
+)
+
+
+def readings(answer: str, prompts: Iterable[str], written: frozenset[str] = frozenset()) -> Iterator[str]:
+    """What a normalized answer says without its working. The first prompt is the German one
+    every exercise is stored in; `written` are the answer's names as they were typed."""
+    asked = list(dict.fromkeys(prompts))
+    if not asked or len(answer) > _LONGEST:
+        return
+    for rule in _RULES:
+        yield from rule(answer, asked)
+    yield from _distance(answer, asked, written)
