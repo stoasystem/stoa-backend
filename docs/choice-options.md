@@ -56,4 +56,4 @@ and 2/4.
 |---|---|---|---|
 | 6/8 | adds numerators and denominators: (2 + 4)/(3 + 5) | `structural` | Addiert die Zähler und die Nenner, statt sie zu multiplizieren. |
 | 10/12 | multiplies crosswise: (2 · 5)/(3 · 4) | `application` | Multipliziert über Kreuz und wendet damit die Regel für die Division an. |
-| 22/15 | adds instead of multiplying: 10/15 + 12/15 | `deviation` | Addiert die beiden Brüche, statt sie zu multiplizieren. |
+| 22/15 | adds instead of multiplying: 10/15 + 12/15 | `deviation` | Addiert die beiden Zahlen, statt sie zu multiplizieren. |
