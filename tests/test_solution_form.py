@@ -197,6 +197,13 @@ CASES: list[tuple[dict[str, Any], list[str], list[str]]] = [
      ["E_B=1.1 mJ", "E_pB=1.1 mJ", "E_pB=0.8+0.3=1.1 mJ", "E_B=1.1", "E_p=1.1 mJ", "Epot,B=1.1 mJ"],
      ["E_A=1.1 mJ", "E_pA=1.1 mJ", "E_kB=1.1 mJ", "E_B=1.1 J"]),
     (row(
+        r"In $\triangle ABC$ ist $AB=7$, $BC=8$, $CA=9$. Der Inkreis berührt $BC$ im Punkt $E$. "
+        "Berechne BE.",
+        "3", "BE=3"
+    ),
+     ["BE=3", "3"],
+     ["PE=3", "KE=3", "CE=3"]),
+    (row(
         "Ein Holzklotz der Masse 4 kg liegt auf einer schiefen Ebene mit dem Neigungswinkel 37°. "
         "Eine Schubkraft $F$ parallel zur Ebene nach oben lässt ihn gleichförmig hinaufgleiten. "
         r"Die Gleitreibungszahl beträgt 0.5, $g = 10$ m/s², $\sin 37^{\circ} = 0.6$, $\cos "
