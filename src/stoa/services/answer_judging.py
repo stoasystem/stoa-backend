@@ -114,6 +114,8 @@ It also takes the answer said in words where the prompt asks for it (`keine` for
 `drei Viertel`, `etwa 1900`, `das Zweifache`, `1 1/4` for `5/4`); `worded_form` has
 those rules. What is written around the value (`= 4`, `L={1; 2}`, `2 t = 2000 kg`,
 `noch 45 Sekunden`, `Ecken: 8; Kanten: 12`) is left out by `written_form`.
+A formula, π as 3.14, an angle function or a `Δ` in the working (`P=W/t=2500 W`,
+`9π=28.26`, `tan 45°=1`, `ΔR=4 Ω`) is left out by `formula_form` (#772).
 
 A fraction that is exactly equal to a decimal key counts (`1/2` for `0.5`) unless the
 prompt asks for the decimal, for a rounded value or a time of day
@@ -135,7 +137,7 @@ import re
 import unicodedata
 from typing import Any
 
-from stoa.services import asked_form, asked_name, worded_form, written_form
+from stoa.services import asked_form, asked_name, formula_form, worded_form, written_form
 
 #: How many alternative answers one exercise may list, and how long each may be.
 MAX_ACCEPTED_ANSWERS = 20
@@ -604,6 +606,9 @@ def _without_comma_thousands(value: object) -> object:
     return _COMMA_THOUSANDS.sub(lambda match: match.group(0).replace(",", ""), value)
 
 
+# Words with the mark of a command, no factorial.
+_EXCLAIMED = re.compile(r"[^\W\d_]{2,}(?: [^\W\d_]+)* ?!")
+
 #: How often what a reading of an answer leaves is read again.
 _MAX_READINGS = 3
 
@@ -642,6 +647,8 @@ def judge_challenge(
         return False  # `3 MA` for 3 mA
     if typed and asked_name.adds_bars(normalize_answer(submitted), asked):
         return False  # `|x|=5` for `$x$`
+    if typed and formula_form.names_its_place(normalize_answer(submitted), asked):
+        return False  # `n=2n+1` for the `n`th term
 
     def unnamed(answer: str) -> str | None:
         if not typed:
@@ -664,6 +671,10 @@ def judge_challenge(
         return True
     if not typed:
         return False
+    if german and re.search(r"\bimperativ\b|!", asked, re.IGNORECASE) and _EXCLAIMED.fullmatch(submitted.strip()):
+        written.append(submitted.strip().rstrip("!"))  # `kommt!`
+        if right(written[-1]):
+            return True
     several = written_form.of_several_numbers(submitted, prompts) + written_form.by_places(submitted, prompts)
     if locale == "it" and (half := re.fullmatch(r"\s*2\s?p\s*=(.*)", submitted)) and (
         asked_name.takes_half_perimeter(asked)
@@ -685,6 +696,7 @@ def judge_challenge(
             for reading in (
                 *worded_form.readings(answer, prompts),
                 *written_form.readings(answer, prompts),
+                *formula_form.readings(answer, prompts, names),
                 *(written_form.fractions_as_decimals(answer) if decimal else ()),
                 *asked_name.readings(answer, asked, names, points),
                 *asked_form.readings(answer, prompts, figure),
