@@ -94,6 +94,7 @@ PRACTICE_CONTEXT_KEYS = frozenset(
         "subjectId",
         "challengeType",
         "challengePrompt",
+        "challengeFigure",
         "lessonTitle",
         "unitTitle",
         "topicId",
@@ -349,6 +350,31 @@ def test_the_exercise_wording_comes_from_the_store_not_the_request(monkeypatch):
     assert resolved["lessonTitle"] == "Gleichnamige Brüche"
     assert resolved["unitTitle"] == "Brüche addieren"
     assert resolved["topicTitle"] == "Brüche"
+
+
+@pytest.mark.parametrize(
+    ("figure", "words"),
+    [
+        ('<svg xmlns="http://www.w3.org/2000/svg" aria-label="Säulendiagramm. Mo: 8;  Di: 6."/>',
+         "Säulendiagramm. Mo: 8; Di: 6."),
+        ('<svg xmlns="http://www.w3.org/2000/svg"><title>Boxplot</title></svg>', "Boxplot"),
+        ('<svg xmlns="http://www.w3.org/2000/svg"><text>8</text></svg>', ""),
+        ("<svg", ""),
+        (None, ""),
+    ],
+)
+def test_the_assistant_is_told_what_the_exercises_figure_says_of_itself(
+    monkeypatch, figure, words
+):
+    """A chart question's numbers stand in the chart alone (#807)."""
+    _stub_curriculum(monkeypatch, challenge=_challenge(figure=figure))
+    resolved = practice_context_service.resolve(
+        STUDENT, challenge_id="challenge-1", lesson_id="lesson-1", unit_id="unit-1"
+    )
+    assert resolved["challengeFigure"] == words
+    assert words in _fenced_payload(
+        _user_turn(_sent(practice_context=resolved)), "practice_context"
+    )
 
 
 @pytest.mark.parametrize(
