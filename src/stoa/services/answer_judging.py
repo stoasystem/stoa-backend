@@ -137,7 +137,7 @@ import re
 import unicodedata
 from typing import Any
 
-from stoa.services import asked_form, asked_name, formula_form, worded_form, written_form
+from stoa.services import asked_form, asked_name, formula_form, solution_form, worded_form, written_form
 
 #: How many alternative answers one exercise may list, and how long each may be.
 MAX_ACCEPTED_ANSWERS = 20
@@ -694,6 +694,7 @@ def judge_challenge(
         if right(written[-1]):
             return True
     several = written_form.of_several_numbers(submitted, prompts) + written_form.by_places(submitted, prompts)
+    several += solution_form.named_point(submitted)
     several += written_form.with_binomials(submitted, asked) + written_form.by_number(submitted, asked)
     if challenge.get("subject_id") in {"german", "english"}:
         several += written_form.in_the_gap(submitted, asked)
@@ -724,6 +725,7 @@ def judge_challenge(
                 *worded_form.readings(answer, prompts),
                 *written_form.readings(answer, prompts),
                 *formula_form.readings(answer, prompts, names),
+                *solution_form.readings(answer, prompts, by_author, names),
                 *(written_form.fractions_as_decimals(answer) if decimal else ()),
                 *asked_name.readings(answer, asked, names, points),
                 *asked_form.readings(answer, prompts, figure),

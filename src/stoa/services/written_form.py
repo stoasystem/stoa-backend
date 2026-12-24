@@ -885,6 +885,15 @@ _RULES = (
 )
 
 
+low, question, asks, calculated, SUCH = _low, _question, _asks, _calculated, _SUCH
+
+
+def sentence_asked(prompt: str) -> str:
+    """The question as the prompt has it, with its capitals."""
+    asking = [part for part in _SENTENCE.split(prompt) if "?" in part]
+    return asking[-1] if asking else prompt
+
+
 def readings(answer: str, prompts: Iterable[str]) -> list[str]:
     """What a normalized answer says without what is written around it; never the answer
     itself. The first prompt is the German one every exercise is stored in."""
@@ -959,6 +968,9 @@ def of_several_numbers(submitted: str, prompts: Iterable[str]) -> list[str]:
 
 
 _BINOMIAL = re.compile(r"(?<![^\W_])C\s*\(\s*(\d{1,2})\s*[,;|]\s*(\d{1,2})\s*\)")
+# `7C2`, `7 über 2`, `7 choose 2`; `7!/(2!·5!)`.
+_N_OVER_K = re.compile(r"(?<![\w.,])\(?(\d{1,2})\s?(?:C|nCr|über|choose|parmi|su)\s?(\d{1,2})(?![\w.,])\)?")
+_FACTORIAL = re.compile(r"(?<![\w.,])(\d|1\d)!(?!!)")
 _POINT_C = re.compile(
     r"\bpunkte?n?\b|koordinat|\bgeraden?\b|(?<!pascalschen )\bdreiecks?\b|viereck|\bC\b(?!\s*\(\s*\w+\s*,)|\bABC",
     re.IGNORECASE,
@@ -977,7 +989,8 @@ _NAME_FIRST = re.compile(r"\s*((?!C\s*\()[^\W\d_](?:_?\w)?(?:\([^()]*\))?)\s*=(.
 def with_binomials(submitted: str, prompt: str) -> list[str]:
     """The result of `C(8,2)=28` or `C(4,2)·2^2=24`, if each step is right. Read as typed:
     normalized, `8,2` is a decimal. Not where the prompt may have a point `C`."""
-    if len(submitted) > _LONGEST_CALCULATION or not _BINOMIAL.search(submitted) or (
+    submitted = _N_OVER_K.sub(r"C(\1,\2)", submitted)
+    if len(submitted) > _LONGEST_CALCULATION or not (_BINOMIAL.search(submitted) or _FACTORIAL.search(submitted)) or (
         _POINT_C.search(prompt) or not _COUNTS_CHOICES.search(prompt)
     ):
         return []
@@ -991,6 +1004,7 @@ def with_binomials(submitted: str, prompt: str) -> list[str]:
     named = _NAME_FIRST.fullmatch(submitted)
     name, submitted = (f"{named.group(1)}=", named.group(2)) if named else ("", submitted)
     plain = _BINOMIAL.sub(lambda match: str(math.comb(int(match.group(1)), int(match.group(2)))), submitted)
+    plain = _FACTORIAL.sub(lambda match: str(math.factorial(int(match.group(1)))), plain)
     *steps, last = re.sub(r"\s*([·*×+:/^()=-])\s*", r"\1", plain.replace("−", "-").replace("²", "^2").replace("³", "^3").strip()).split("=")
     result = re.fullmatch(rf"({_NUMBER})([^\d]*)", last)
     if result is None or not steps or result.group(1).endswith("/0"):
@@ -1018,17 +1032,19 @@ def by_number(submitted: str, prompt: str) -> list[str]:
     return ["; ".join(value for _number, value in sorted(parts))]
 
 
-_GAP = re.compile(r"_{2,}")
+_GAP = re.compile(r"_{2,}|…|\.{3}")
+_ABOUT_THE_GAP = re.compile(r"\((?:_{2,}|…|\.{3})\)")
+_CLAUSE_END = re.compile(r"[?!:;«»„“”\"]|\.(?=\W|$)")
 
 
 def in_the_gap(submitted: str, prompt: str) -> list[str]:
     """`malte` of `malte ich` for `Gestern ___ ich.`: what stands in the gap, without the very
     words of the sentence next to it."""
-    gaps = _GAP.split(prompt)
+    gaps = _GAP.split(_ABOUT_THE_GAP.sub("", prompt))  # `in die Lücke (…)`
     if len(gaps) != 2:
         return []
-    before = re.findall(r"[\w'’-]+", re.split(r"[.!?:;,«»„“\"]", gaps[0])[-1])
-    after = re.findall(r"[\w'’-]+", re.split(r"[.!?:;,«»„“\"]", gaps[1])[0])
+    before = _CLAUSE_END.split(gaps[0])[-1].split()
+    after = _CLAUSE_END.split(gaps[1])[0].split()
     words = submitted.strip().rstrip(".!?").split()
     found = []
     for left in range(min(len(before), len(words) - 1) + 1):

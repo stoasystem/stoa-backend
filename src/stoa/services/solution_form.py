@@ -1,0 +1,375 @@
+"""Right answers written with the way to them or the prompt's own words (#772, the eighteenth sample).
+
+`readings` gives what a normalized answer says without what stands around the result:
+
+- **steps**: `24+7=31;31-10=21` is `21`, if every step is right;
+- **the condition the prompt gives**: `y=21 für x=10`, `y(10)=21`, `-5 für x=5`; not another one;
+- **the prompt's own names**: the unknown the author lists before a calculation (`x=28:4=7`),
+  a side of the rhombus or square (`AB=7`), the point a quantity belongs to (`v_B`), the size
+  of a vector without a name (`|v|=5`), the change of a letter (`Δy=3`) and the coordinate of
+  a vector (`v_y=-3`), the greatest common divisor in every language (`GCF=4`);
+- **for each**: `7 Kinder pro Gruppe`, `11.50 Fr. pro Kind`, where the question asks for one;
+- **the value of a function** at its greatest or smallest one (`f(0)=0`), and **a term made
+  simpler** before its value (`x-1=4` for `$x=5$`), both worked out;
+- **what is rounded** before the result (`3.84≈3.8`), a decimal before its fraction
+  (`-0.25=-1/4`), a part `des Kreises`, a weight `42 kg schwer`.
+
+What a reading leaves is judged like any other answer.
+"""
+
+from __future__ import annotations
+
+from collections.abc import Iterable, Iterator
+import re
+
+from stoa.services import asked_form, formula_form, worded_form, written_form
+
+_LONGEST = 160
+_MOST_STEPS = 10
+_NUMBER = r"-?\d+(?:\.\d+)?"
+
+
+def _low(prompt: str) -> str:
+    return re.sub(r"[{}]", "", written_form.low(prompt)).replace(" = ", "=")
+
+
+def _question(prompt: str) -> str:
+    return re.sub(r"[{}]", "", written_form.question(prompt)).replace(" = ", "=")
+
+
+# --- steps ------------------------------------------------------------------------------------------
+
+_NEXT_STEP = re.compile(r" ?(?:;|, |→|⇒)(?: ?(?:dann|then|puis|poi) )? ?| (?:und|and|et|e|dann|then|puis|poi) (?=[\d(])")
+_WORKS = re.compile(r"[\d)] ?[+\-·:/] ?[\d(]|[\d)%] ?[^\W\d_]* ?[+\-·:/] ?[\d(]")
+
+
+def _result(calculation: str, prompts: list[str]) -> list[str]:
+    """The result of a calculation that is right, `28/4=7` too."""
+    division = re.fullmatch(r"\d+/\d+=(\d+(?:\.\d+)?)", calculation)
+    if division is not None:
+        given = calculation.partition("=")[0]
+        right = not given.endswith("/0") and worded_form.number(given) == worded_form.number(division.group(1))
+        return [division.group(1)] if right else []
+    return list(written_form.calculated(calculation, prompts))
+
+
+def _steps(answer: str, prompts: list[str]) -> Iterator[str]:
+    steps = [step.strip() for step in _NEXT_STEP.split(answer)]
+    if not 2 <= len(steps) <= _MOST_STEPS:
+        return
+    results = []
+    for step in steps:
+        if not _WORKS.search(step.partition("=")[0]):
+            return
+        found = _result(step, prompts)
+        if not found:
+            # `31-10=21 karten`: the noun of the last step.
+            plain = re.fullmatch(rf"([^=]+=(?:[^=]+=)*{_NUMBER}) ([^\W\d_]+)", step)
+            if plain is None or step is not steps[-1] or not _result(plain.group(1), prompts):
+                return
+            found = [step.rpartition("=")[2]]
+        results.append(found[0])
+    yield results[-1]
+
+
+# --- the condition the prompt gives ---------------------------------------------------------------------
+
+_CONDITION = re.compile(
+    rf"(.+?),? (?:für|bei|wenn|for|at|when|if|pour|quand|lorsque|si|per|quando|se|con) ([a-z])=({_NUMBER})"
+)
+_VALUE_AT = re.compile(rf"([a-z])\(({_NUMBER})\)=(.+)")
+_CONDITION_FIRST = re.compile(rf"([a-z])=({_NUMBER});(.+)")
+
+
+def _is_given(letter: str, value: str, prompt: str) -> bool:
+    """Whether the question gives a letter just this value: `Bestimme $y$ für $x = 10$`."""
+    question = _question(prompt)
+    given = set(re.findall(rf"\${letter} ?= ?({_NUMBER})\$", question))
+    if not given and re.search(rf"schnittpunkt[^.?]* mit der \${'y' if letter == 'x' else 'x'}\$-achse", question):
+        given = {"0"}
+    return letter in "xyt" and given == {value}
+
+
+def _condition(answer: str, prompts: list[str]) -> Iterator[str]:
+    said = _CONDITION.fullmatch(answer)
+    if said is not None:
+        if _is_given(said.group(2), said.group(3), prompts[0]) and not said.group(1).startswith(f"{said.group(2)}="):
+            yield said.group(1)
+        return
+    said = _VALUE_AT.fullmatch(answer)
+    if said is not None and said.group(1) in "yf" and "$y" in prompts[0] and _is_given("x", said.group(2), prompts[0]):
+        yield f"y={said.group(3)}"
+    said = _CONDITION_FIRST.fullmatch(answer)
+    if said is not None and said.group(3).startswith("y=") and said.group(1) == "x" and (
+        _is_given("x", said.group(2), prompts[0]) and re.search(r"\$y\$", _question(prompts[0]))
+    ):
+        yield said.group(3)
+
+
+# --- the prompt's own names --------------------------------------------------------------------------------
+
+def _authors_name(
+    answer: str, prompts: list[str], by_author: frozenset[tuple[str, ...]]
+) -> Iterator[str]:
+    name, _, calculation = answer.partition("=")
+    if (name.replace("_", ""),) in by_author and "=" in calculation:
+        for result in _result(calculation, prompts):
+            yield f"{name}={result}"
+
+
+_ASKS_SIDE = re.compile(r"\bwie lang ist (?:seine|die|eine) seite(?:nlänge)?\b|\bberechne (?:seine|die) seitenlänge\b")
+_EQUAL_SIDES = re.compile(
+    r"\$([A-Z])([A-Z])([A-Z])([A-Z])\$ ist ein (?:Rhombus|Quadrat)|(?:Rhombus|Quadrats?) \$([A-Z])([A-Z])([A-Z])([A-Z])\$"
+)
+
+
+def _side(answer: str, prompts: list[str]) -> Iterator[str]:
+    figure = _EQUAL_SIDES.search(prompts[0])
+    names = re.match(r"(?:[a-z]{2}=)+", answer)
+    if figure is None or names is None or not _ASKS_SIDE.search(_question(prompts[0])):
+        return
+    corners = "".join(filter(None, figure.groups())).lower()
+    sides = {corners[at] + corners[(at + 1) % 4] for at in range(4)}
+    if all(name in sides or name[::-1] in sides for name in names.group(0)[:-1].split("=")):
+        yield answer[names.end() :]
+
+
+def _at_the_point(answer: str, prompts: list[str], written: frozenset[str]) -> Iterator[str]:
+    """`v_B=1.8` and `E_pB=1.1` where the question asks for the value at `$B$`."""
+    question = written_form.sentence_asked(prompts[0])
+    points = set(re.findall(r"\$([A-Z])\$", question))
+    said = re.fullmatch(r"([a-z][a-z]{0,3}?|[a-z]_[a-z]{1,3}?)[_,]{0,2}([a-z])=(.+)", answer)
+    if len(points) != 1 or said is None:
+        return
+    point = points.pop()
+    if said.group(2) == point.lower() and any(name.endswith(point) for name in written) and re.search(
+        rf"\b(?:[Bb]eim Punkt|[Ii]m Punkt|Stelle|[Ii]n|[Bb]ei) \${point}\$", question
+    ):
+        yield f"{said.group(1)}={said.group(3)}"
+
+
+_SIZE_WITHOUT_A_NAME = re.compile(r"\bbetrag (?:des|eines) vektors \(")
+_SIZES = re.compile(r"\bsumme der beträge der komplexen zahlen (\S+) und (\S+?)[?. ]")
+
+
+def _sizes(answer: str, prompts: list[str]) -> Iterator[str]:
+    question = _question(prompts[0])
+    size = re.fullmatch(r"(\|{1,2})[a-z]\1=([^-].*)", answer)
+    if size is not None and _SIZE_WITHOUT_A_NAME.search(question):
+        yield size.group(2)
+    numbers = _SIZES.search(question.replace("$", "") + " ")
+    if numbers is not None:
+        first, second = numbers.groups()
+        for a, b in ((first, second), (second, first)):
+            if answer.replace(" ", "").startswith(f"|{a}|+|{b}|="):
+                yield answer.partition("=")[2]
+
+
+_DIFFERENCE = re.compile(r"\bdifferenz \$([a-z])\([^()]*\) ?- ?\1\([^()]*\)\$")
+_COORDINATE = re.compile(r"\$([xyz])\$-koordinate (?:dieses|des) vektors\b")
+
+
+def _change_of(answer: str, prompts: list[str]) -> Iterator[str]:
+    question = _question(prompts[0])
+    said = re.fullmatch(r"(?:([△δ]) ?|v_?)([a-z])=(.+)", answer)
+    if said is None:
+        return
+    change = _DIFFERENCE.search(question)
+    if said.group(1) and change is not None and change.group(1) == said.group(2):
+        yield said.group(3)
+    coordinate = _COORDINATE.search(question)
+    if coordinate is not None and coordinate.group(1) == said.group(2):
+        yield said.group(3)
+
+
+_DIVISORS = (
+    (re.compile(r"\bgrösste\w* gemeinsame\w* teiler\b|\bggt\b"), frozenset("ggt gcf hcf gcd pgcd mcd".split())),
+    (re.compile(r"\bkleinste\w* gemeinsame\w* vielfache\w*|\bkgv\b"), frozenset("kgv lcm ppcm mcm".split())),
+)
+
+
+def _divisor(answer: str, prompts: list[str]) -> Iterator[str]:
+    name, equals, value = answer.partition("=")
+    asked = [names for asks, names in _DIVISORS if asks.search(_question(prompts[0]))]
+    if equals and len(asked) == 1 and name in asked[0]:
+        yield value
+
+
+_IN_THIS_ORDER = re.compile(r"\bzuerst (?:die|der|das) (\w+), dann (?:die|der|das) (\w+)")
+
+
+def _by_their_places(answer: str, prompts: list[str]) -> Iterator[str]:
+    """`v_A=12;v_B=6` where the prompt starts the first asked for in `$A$`, the second in `$B$`."""
+    said = re.fullmatch(r"([a-z])_?([a-z])=([^=;]+);\1_?([a-z])=([^=;]+)", answer)
+    text = _low(prompts[0])
+    order = _IN_THIS_ORDER.search(text)
+    unknowns = re.fullmatch(r"x=([^=;]+);y=([^=;]+)", answer)
+    if unknowns is not None and order is not None and not re.search(r"\$[^$]*[xy]", text):
+        yield ";".join(unknowns.groups())
+    if said is None or order is None:
+        return
+    places = [re.search(rf"\b{who}\b[^.$]* in \$([a-z])\$", text) for who in order.groups()]
+    values = {said.group(2): said.group(3), said.group(4): said.group(5)}
+    if all(places) and len(values) == 2 and set(values) == {place.group(1) for place in places if place}:
+        yield ";".join(values[place.group(1)] for place in places if place)
+
+
+def _named_list(answer: str, _prompts: list[str]) -> Iterator[str]:
+    """`a: 12 km/h, b: 6 km/h` with a semicolon between."""
+    if re.fullmatch(r"[^\W\d_]{3,} ?[:=] ?[^:=,;]+(?:, [^\W\d_]{3,} ?[:=] ?[^:=,;]+)+", answer):
+        yield answer.replace(", ", ";")
+
+
+# --- for each ---------------------------------------------------------------------------------------------------
+
+_FOR_EACH = re.compile(
+    r"(-?\d[^=;]*?)(?: ?/ ?| (?:pro|je|per|par|al|alla|in jede[rm]|für jede[sn]?|für eine?n?|in each|in every|for each"
+    r"|for one|dans chaque|pour chaque|pour une?|in ogni|per ogni|per un[oa]?) )([^\W\d_][\w ]*)"
+)
+# What the German question asks for each of, or for one of: `in jeder Gruppe`, `kostet ein Etui`.
+_ASKS_FOR_EACH = (
+    re.compile(r"\bjede[rsnm]? (?!tag|woche|monat|jahr|stunde|minute|sekunde|mal\b)([^\W\d_]+)"),
+    re.compile(r"\b(?:kostet|wiegt|enthält)\b(?:[^?]* für)? (?:eine?|1) ([^\W\d_]+)"),
+    re.compile(r"\bist eine? ([^\W\d_]+)\b[^?]* (?:lang|breit|hoch|schwer|teurer|billiger)\b"),
+)
+_ON_CONDITION = re.compile(r"\b(?:wenn|falls|damit|sodass)\b[^?]*")
+_ONE = r"(?:jede[rsnm]?|eine?[nrsm]?|1|each|every|one|an?|chaque|une?|ogni|un[oa]?)"
+_A_RATE = re.compile(r"/|\b(?:pro|per|par|al|all|hz)\b")
+
+
+def _for_each(answer: str, prompts: list[str]) -> Iterator[str]:
+    said = _FOR_EACH.fullmatch(answer)
+    if said is None or _A_RATE.search(said.group(1)):
+        return
+    value, noun = said.groups()
+    unit = asked_form.unit_written(noun)
+    german, *translated = [written_form.SUCH.sub("", _question(prompt).replace("d'un", "un")) for prompt in prompts]
+    german = _ON_CONDITION.sub("", german)
+    asked = {found for asks in _ASKS_FOR_EACH for found in asks.findall(german)}
+    if not asked:
+        return
+    for question in translated:
+        asked |= set(re.findall(rf"\b{_ONE}[ '](\w+(?: \w+)?)", question))
+    if any(
+        noun == thing or thing.startswith(f"{noun} ") or unit is not None and asked_form.unit_written(thing) == unit
+        for thing in asked
+    ):
+        yield value.strip()
+
+
+# --- functions and terms ---------------------------------------------------------------------------------------
+
+def _plain(formula: str) -> str:
+    """A LaTeX formula of numbers and one letter as it is typed."""
+    text = re.sub(r"\\left|\\right|\\,|\s", "", formula)
+    text = re.sub(r"\\[dt]?frac\{([^{}]*(?:\{[^{}]*\}[^{}]*)*)\}\{([^{}]*(?:\{[^{}]*\}[^{}]*)*)\}", r"((\1)/(\2))", text)
+    text = re.sub(r"\\(?:cdot|times)", "·", text).replace("\\pi", "π").replace("−", "-")
+    return re.sub(r"\\(sin|cos|tan)", r"\1", text).replace("{", "(").replace("}", ")")
+
+
+def _worth(term: str, letter: str, value: str) -> float | None:
+    """What a term comes to with a value for its one letter."""
+    text = re.sub(rf"(?<=[\d)π]) ?(?={letter}(?![a-z]))|(?<=[\d)]) ?(?=π)", "·", term)
+    text = re.sub(rf"(?<![a-z]){letter}(?![a-z])", f"({value})", text)
+    text = re.sub(r"(?<=\))(?=[\dπ(])", "·", text)
+    return formula_form.angle_value(text)
+
+
+_GREATEST = re.compile(r"\b(?:grösste|kleinste)[nr]? wert\b|\b(?:maximum|minimum)\b")
+_FUNCTION = re.compile(r"\$\s*(?:y|f\s*\(x\))\s*=([^$=]+)\$")
+
+
+def _greatest(answer: str, prompts: list[str]) -> Iterator[str]:
+    said = re.fullmatch(rf"[fy]\(([^()=]+)\)=({_NUMBER}(?:/\d+)?)", answer)
+    functions = _FUNCTION.findall(prompts[0])
+    if said is None or len(functions) != 1 or not _GREATEST.search(_question(prompts[0])):
+        return
+    place = re.sub(r"(?<![a-z])pi(?![a-z])", "π", said.group(1))
+    if not re.fullmatch(r"[-\d.π/· ]+", place) or said.group(2).endswith("/0"):
+        return
+    value = _worth(_plain(functions[0]), "x", place)
+    if value is not None and abs(value - float(worded_form.number(said.group(2)))) < 1e-9:
+        yield said.group(2)
+
+
+_SIMPLER = re.compile(
+    r"\b[Vv]ereinfache\b[^$]*\$([^$=]+)\$ und (?:bestimme|berechne)[^$]*\bWert für \$([a-z])\s*=\s*(-?\d+)\$"
+)
+
+
+def _made_simpler(answer: str, prompts: list[str]) -> Iterator[str]:
+    asked = _SIMPLER.search(prompts[0])
+    term, equals, result = answer.partition("=")
+    if asked is None or not equals or not re.search(rf"(?<![a-z]){asked.group(2)}(?![a-z])", term):
+        return
+    given, letter, at = _plain(asked.group(1)).replace(":", "/"), asked.group(2), asked.group(3)
+    for value in ("7", "11", "-13", at):
+        wanted, said = _worth(given, letter, value), _worth(term, letter, value)
+        if wanted is None or said is None or abs(wanted - said) > 1e-9:
+            return
+    yield result
+
+
+# --- the rest ------------------------------------------------------------------------------------------------------
+
+def _rounded(answer: str, prompts: list[str]) -> Iterator[str]:
+    given, about, result = answer.partition("≈")
+    if about and re.search(rf"\brunde \$?{re.escape(given.strip())}\$?(?![\d.])", _question(prompts[0])):
+        yield result.strip()
+
+
+def _decimal_first(answer: str, _prompts: list[str]) -> Iterator[str]:
+    said = re.fullmatch(r"((?:[a-z]=)?)(-?\d+\.\d+)=(-?\d+/\d+)", answer)
+    if said is not None and not said.group(3).endswith("/0") and (
+        worded_form.number(said.group(2)) == worded_form.number(said.group(3))
+    ):
+        yield said.group(1) + said.group(3)
+
+
+def _of_the_whole(answer: str, prompts: list[str]) -> Iterator[str]:
+    said = re.fullmatch(r"(.+?) (?:des|der|of the|du|de la|del|della) ([^\W\d_]+)", answer)
+    if said is not None and written_form.asks(
+        prompts, rf"\b(?:ganzen|whole|full|intero) {said.group(2)}\b|\b{said.group(2)} (?:entier|intero)\b"
+    ):
+        yield said.group(1)
+
+
+def _weight(answer: str, prompts: list[str]) -> Iterator[str]:
+    said = re.sub(r"(?<=\d )(kg|g|t)s\b", r"\1", answer)
+    if written_form.asks(prompts[:1], r"\bwie schwer\b|\bwie ?viele? (?:kilogramm|gramm|kg|g|tonnen|t) wiegt\b"):
+        said = re.sub(r" (?:schwer|heavy|lourde?|pesante)$", "", said)
+    if said != answer:
+        yield said
+
+
+_RULES = (
+    _steps, _condition, _side, _sizes, _change_of, _divisor, _by_their_places, _named_list, _for_each,
+    _greatest, _made_simpler, _rounded, _decimal_first, _of_the_whole, _weight,
+)
+
+
+def readings(
+    answer: str,
+    prompts: Iterable[str],
+    by_author: frozenset[tuple[str, ...]] = frozenset(),
+    written: frozenset[str] = frozenset(),
+) -> Iterator[str]:
+    """What a normalized answer says without what stands around it. The first prompt is the
+    German one; `by_author` are the names the author gives the value, `written` the answer's
+    names as they were typed."""
+    asked = list(dict.fromkeys(prompts))
+    if not asked or len(answer) > _LONGEST:
+        return
+    for rule in _RULES:
+        yield from rule(answer, asked)
+    yield from _authors_name(answer, asked, by_author)
+    yield from _at_the_point(answer, asked, written)
+
+
+_A_POINT = re.compile(r"\s*([A-Z]['’′]*)\s*=?\s*\(\s*([-−]?\d+)\s*,\s*([-−]?\d+)\s*\)\s*")
+
+
+def named_point(submitted: str) -> list[str]:
+    """`B'(6, 3)` as `B'(6; 3)`. Read as typed: normalized, `6,3` is a decimal."""
+    point = _A_POINT.fullmatch(submitted)
+    return [] if point is None else [f"{point.group(1)}({point.group(2)}; {point.group(3)})"]
