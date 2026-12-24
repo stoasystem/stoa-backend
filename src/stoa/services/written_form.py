@@ -27,6 +27,8 @@ words. This module reads what a pupil writes around or instead of the plain valu
 - **the prompt's own word** for all it counts: `35 rote Blumen`, not `35 gelbe Blumen`;
 - **money**: `40-6=CHF 34`, `10 Fr. 80 Rp.`, `1.50 Fr. pro Setzling` where the price of one is
   asked for;
+- **the value of the variable** (`pour x=3`) and **the period** (`0.16 kWh pro Tag`) asked for;
+- **radians** written out, where the author lists `rad`;
 - **how many times**: `8x`, `2-mal; 1.25-mal`;
 - **the dimension** asked for (`35 m hoch`) and **a times sign** before a letter (`5+5*i`);
 - **a fraction** for a decimal key, where the prompt does not ask for the decimal.
@@ -208,7 +210,7 @@ def _calculated(answer: str, prompts: list[str]) -> Iterator[str]:
     # `48÷2` and `20/80=0.25=25%`: each side has to come to the result.
     if len(set(parts)) < max(2, len(parts)) or result is None or result.group(1).endswith("/0"):
         return
-    number, rest = Fraction(result.group(1)), result.group(2).strip()
+    number, rest = worded_form.number(result.group(1)), result.group(2).strip()
     said = _unit(rest) if rest else None
     for side in parts[:-1]:
         value = _worth(side)
@@ -425,6 +427,53 @@ def _where(answer: str, prompts: list[str]) -> Iterator[str]:
     match = _WHERE.match(answer)
     if match is not None and _asks(prompts[:1], _ASKS_WHERE):
         yield answer[match.end() :]
+
+
+# `pour x=3`, where the question asks at which value of the variable.
+_ASKS_WHICH_VALUE = (
+    r"\ban welcher stelle\b|\b(?:für|bei) welche[mns] (?:wert von )?\$"
+)
+_AT_VALUE = re.compile(
+    r"(?:für|bei|wenn|for|at|when|if|pour|en|si|quand|per|in|se|quando) (?=([^\W\d_])=)"
+)
+
+
+def _at_value(answer: str, prompts: list[str]) -> Iterator[str]:
+    match = _AT_VALUE.match(answer)
+    if match is None or not _asks(prompts[:1], _ASKS_WHICH_VALUE):
+        return
+    # The variable of `f(x)`, or the one named by itself.
+    if re.search(rf"\({match.group(1)}\)|\${match.group(1)}(?:\$|-)", _low(prompts[0])):
+        yield answer[match.end() :]
+
+
+# `0.16 kWh pro Tag`, where the question asks how much it is a day.
+_PERIODS = {
+    "sekunde": ("sekunde|second|seconde|secondo|s", "sekündlich"),
+    "minute": ("minute|minuto|min", "minütlich"),
+    "stunde": ("stunde|hour|heure|ora|h", "stündlich"),
+    "tag": ("tag|day|jour|giorno|d", "täglich"),
+    "woche": ("woche|week|semaine|settimana", "wöchentlich"),
+    "monat": ("monat|month|mois|mese", "monatlich"),
+    "jahr": ("jahr|year|an|année|anno", "jährlich"),
+}
+_EACH = r"(?:pro|je|am|im|in der|per|an?|par|al)"
+#: `12 km/h pro Stunde`, `440 Hz pro Sekunde`: a rate already.
+_A_RATE = re.compile(r"/ ?[^\W\d]|\b(?:pro|per|par|al|all|hz)\b")
+
+
+def _each_period(answer: str, prompts: list[str]) -> Iterator[str]:
+    question = _question(prompts[0])
+    for german, (names, adverb) in _PERIODS.items():
+        # `bei 40 Stück pro Tag` is given; `wie viele Tage` is another question.
+        if re.search(rf"\bwie ?viele {german}", question) or not re.search(
+            rf"\b(?:pro|je) {german}\b|\b{adverb}(?:e[nrs]?)?\b",
+            re.sub(rf"\d[\d.,]* ?[^\s\d]+ (?:pro|je) {german}\b", "", question),
+        ):
+            continue
+        said = re.fullmatch(rf"(-?\d.*?) ?(?:/ ?|\b{_EACH} |\ball')(?:{names})", answer)
+        if said is not None and _A_RATE.search(said.group(1)) is None:
+            yield said.group(1)
 
 
 # --- the asked thing first ------------------------------------------------------------------------------------
@@ -649,7 +698,8 @@ def _logarithm(answer: str, prompts: list[str]) -> Iterator[str]:
         yield result
 
 
-_STEP = r"(?:\d+(?:\.\d+)?|[a-z]|[+\-·:/() ^])+"
+# One class of signs: an alternative with `\d+` in it takes forever over a long number.
+_STEP = r"[\d.a-z+\-·:/() ^]+"
 _TWO_STEPS = re.compile(rf"({_STEP}(?:={_STEP})?)[;,] ?(?:([a-z])=)?(-?\d+(?:\.\d+)?(?:/\d+)?)")
 _ASKS_EQUATION = re.compile(r"\bstelle\b[^.?!]*\bgleichung\b", re.IGNORECASE)
 _ASKS_SIMPLER = re.compile(r"\bvereinfache\b[^$]*\bberechne\b[^$]*\$([^$=]+)\$ für \$([a-z])=(-?\d+)\$", re.IGNORECASE)
@@ -677,9 +727,9 @@ def _two_steps(answer: str, prompts: list[str]) -> Iterator[str]:
     if equals:
         if _ASKS_EQUATION.search(prompts[0]) is None or {left.strip(), right.strip()} & {letter}:
             return
-        sides = [_at(side, letter, Fraction(result)) for side in (left, right)]
+        sides = [_at(side, letter, worded_form.number(result)) for side in (left, right)]
         # What holds for any number says nothing about this one.
-        others = [_at(side, letter, Fraction(result) + 1) for side in (left, right)]
+        others = [_at(side, letter, worded_form.number(result) + 1) for side in (left, right)]
         if None not in sides and sides[0] == sides[1] and others[0] != others[1]:
             yield result
     elif asked is not None and asked.group(2) == letter:
@@ -752,9 +802,21 @@ def _all_described(prompt: str, noun: str, said: list[str], *, after: bool) -> b
     return True
 
 
+_RADIANS = re.compile(r"(.*[\dπ)i]) ?(?:radiant(?:en|i|e)?|radians?|radiano)")
+
+
+def _radians(answer: str, _prompts: list[str]) -> Iterator[str]:
+    """`π radians` as `π rad`: it counts where the author lists it."""
+    match = _RADIANS.fullmatch(answer)
+    if match is not None:
+        yield f"{match.group(1)} rad"
+        yield f"{re.sub('pi$', 'π', match.group(1))} rad"
+
+
 _RULES = (
+    _radians,
     _logarithm, _two_steps, _described, _signs, _mixed, _solution_set, _roots, _calculated, _with_rate, _rest, _about, _times,
-    _question_words, _direction, _where, _box, _whose, _asked_thing, _chance, _lists, _money, _price_of_one, _so_many_times, _dimension, _times_letter,
+    _question_words, _direction, _where, _at_value, _each_period, _box, _whose, _asked_thing, _chance, _lists, _money, _price_of_one, _so_many_times, _dimension, _times_letter,
     _other_words,
 )
 
@@ -813,7 +875,7 @@ def fractions_as_decimals(answer: str) -> Iterator[str]:
 
 _OF_SEVERAL = re.compile(
     r"\s*(?:(?P<multiple>kgv|lcm|ppcm|mcm|ppmc)|ggt|gcd|hcf|gcf|pgcd|mcd|pgdc)\s*"
-    r"\((?P<numbers>\s*\d{1,5}(?:\s*[,;]\s*\d{1,5}){1,5}\s*)\)\s*=\s*(?P<result>\d{1,9})(?P<rest>(?:\s*[^\W\d]+)*)\s*",
+    r"\((?P<numbers>\s*\d{1,5}(?:\s*[,;]\s*\d{1,5}){1,5}\s*)\)\s*=\s*(?P<result>\d{1,9})(?P<rest>[^\W\d]*(?:\s+[^\W\d]+)*)\s*",
     re.IGNORECASE,
 )
 
