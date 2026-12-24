@@ -174,16 +174,12 @@ def test_acceptance_registers_the_command_in_the_same_commit(small_table: FakeTa
 
 @pytest.mark.parametrize("budgeted", [False, True])
 def test_a_deletion_reads_its_command_by_key_and_never_scans_for_it(
-    small_table: FakeTable, monkeypatch: pytest.MonkeyPatch, budgeted: bool
+    small_table: FakeTable, budgeted: bool
 ) -> None:
     command_id = _accept("student-small")
     claim = _claim(_command(small_table, "student-small", command_id))
     assert claim.user_id == "student-small"
 
-    def no_scan(*_args: Any, **_kwargs: Any) -> Any:
-        raise AssertionError("the deletion command was looked up by a table scan")
-
-    monkeypatch.setattr(account_deletion_repo, "_scan_commands", no_scan)
     aws.install({Kind.COGNITO: _Provider(), Kind.S3: _Provider()})
     worker = flow.CatalogDeletion(remaining_seconds=(lambda: 500.0) if budgeted else None)
     before = len(small_table.requests)

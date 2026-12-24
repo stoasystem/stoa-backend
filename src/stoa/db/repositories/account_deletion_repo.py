@@ -6,12 +6,11 @@ import logging
 
 from dataclasses import dataclass
 from decimal import Decimal
-from datetime import datetime
+from datetime import datetime, timedelta
 from hashlib import sha256
 import json
 from bisect import bisect_right
 from collections.abc import Iterator
-from itertools import islice
 from typing import Any, Iterable, Mapping, Protocol, runtime_checkable
 
 
@@ -217,6 +216,41 @@ def _pending_registry_item(
     if isinstance(accepted_at, str) and accepted_at:
         item["accepted_at"] = accepted_at
     return item
+
+
+# How long a replay of `DELETE /auth/me` can still find its command. The access
+# token it carries lives one hour, so a day leaves room to spare.
+DELETION_REPLAY_TTL = timedelta(days=1)
+
+
+def deletion_replay_key(issuer_hash: str, subject_hash: str) -> dict[str, str]:
+    return {
+        "PK": (
+            f"DELETE_REPLAY#{_required(issuer_hash, 'issuer_hash')}"
+            f"#{_required(subject_hash, 'subject_hash')}"
+        ),
+        "SK": "COMMAND",
+    }
+
+
+def _deletion_replay_item(command: Mapping[str, Any], accepted_at: str) -> dict[str, Any] | None:
+    """The pointer from a self-deletion's sign-in identity to its command (#805).
+
+    None for an operator's deletion, which no token replays. It says nothing the
+    command does not keep for good; like the pending row, it names the account
+    under an attribute of its own, so no deletion takes it for the account's data.
+    """
+    issuer_hash, subject_hash = command.get("issuer_hash"), command.get("subject_hash")
+    if not issuer_hash or not subject_hash:
+        return None
+    expires_at = datetime.fromisoformat(accepted_at) + DELETION_REPLAY_TTL
+    return {
+        **deletion_replay_key(str(issuer_hash), str(subject_hash)),
+        "entity_type": "account_deletion_replay",
+        "deletion_user_id": command["user_id"],
+        "deletion_command_id": command["command_id"],
+        "expires_at": int(expires_at.timestamp()),
+    }
 
 
 @dataclass(frozen=True, slots=True)
@@ -553,6 +587,7 @@ def begin_account_deletion(
         "updated_at": now_iso,
         "version": int(current.get("version") or 1) + 1,
     }
+    replay = _deletion_replay_item(command, now_iso)
     try:
         _transact(
             [
@@ -585,6 +620,7 @@ def begin_account_deletion(
                         )
                     }
                 },
+                *([{"Put": {"Item": replay}}] if replay else []),
             ],
             table=target,
         )
@@ -740,64 +776,27 @@ def find_deletion_command_for_identity(
 ) -> dict[str, Any] | None:
     """Recover the one replay command after its active binding is terminalized.
 
-    Still a scan (#397): it runs only when `DELETE /auth/me` is replayed after
-    the deletion terminalized the token's binding, and by then nothing keyed by
-    the token's issuer and subject names the account - the binding's evidence
-    row deliberately keeps no account id. It is not on the deletion's own path,
-    which reads its command by key.
+    It runs only when `DELETE /auth/me` is replayed once the deletion has
+    terminalized the token's binding, whose evidence row deliberately keeps no
+    account id (#397). The command is then found by the pointer its acceptance
+    wrote under the token's hashes (#805), and must still carry those hashes.
     """
-    matches = _scan_commands(
-        table or db_table.table(),
-        filter_expression=(
-            "entity_type=:entity AND issuer_hash=:issuer AND subject_hash=:subject"
-        ),
-        values={
-            ":entity": "account_deletion_command",
-            ":issuer": _required(issuer_hash, "issuer_hash"),
-            ":subject": _required(subject_hash, "subject_hash"),
-        },
+    target = table or db_table.table()
+    pointer = _get_item(
+        target, Key=deletion_replay_key(issuer_hash, subject_hash), ConsistentRead=True
+    ).get("Item")
+    if not isinstance(pointer, Mapping):
+        return None
+    command = get_deletion_command(
+        str(pointer.get("deletion_user_id") or ""),
+        str(pointer.get("deletion_command_id") or ""),
+        table=target,
     )
-    if len(matches) > 1:
+    if command is None:
+        return None
+    if command.get("issuer_hash") != issuer_hash or command.get("subject_hash") != subject_hash:
         raise AccountDeletionConflict("ambiguous deletion identity")
-    return matches[0] if matches else None
-
-
-def _scan_commands(
-    target: Any,
-    *,
-    filter_expression: str,
-    values: Mapping[str, Any],
-    maximum_pages: int = 100,
-) -> list[dict[str, Any]]:
-    seen: set[tuple[str, str]] = set()
-    matches: list[dict[str, Any]] = []
-    # No `Limit`: each page is the table's own (up to 1 MB), so the bound is a
-    # hundred of those rather than ten thousand rows (#397). The deletion
-    # itself no longer comes here: it reads its command by key.
-    try:
-        pages = islice(
-            db_table.pages(
-                "scan",
-                table=target,
-                ConsistentRead=True,
-                FilterExpression=filter_expression,
-                ExpressionAttributeValues=dict(values),
-            ),
-            maximum_pages,
-        )
-        for page in pages:
-            matches.extend(page.items)
-            if page.last_key is None:
-                return matches
-            identity = (page.last_key["PK"], page.last_key["SK"])
-            if identity in seen:
-                raise AccountDeletionConflict("repeating deletion command cursor")
-            seen.add(identity)
-    except db_table.PageTokenInvalid as exc:
-        raise AccountDeletionConflict("invalid deletion command cursor") from exc
-    except db_table.TableUnavailable as exc:
-        raise AccountDeletionConflict("deletion command dependency unavailable") from exc
-    raise AccountDeletionConflict("deletion command scan bound exceeded")
+    return command
 
 
 def _email_claim_release(

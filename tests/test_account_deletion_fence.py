@@ -486,36 +486,71 @@ def test_lost_trigger_coroutine_is_safe_to_run_after_response_commit() -> None:
     assert asyncio.run(function("missing-command", service=None)) is None
 
 
-def test_command_lookup_crosses_filtered_empty_pages_with_strong_base_reads() -> None:
-    """The one command lookup still by scan: a replay after the binding is gone."""
-    repository, _service, _job = _deletion_modules()
-    calls: list[dict[str, Any]] = []
-
-    class _Commands:
-        def scan(self, **kwargs: Any) -> dict[str, Any]:
-            calls.append(kwargs)
-            if len(calls) == 1:
-                return {
-                    "Items": [],
-                    "LastEvaluatedKey": {"PK": "OTHER#1", "SK": "META"},
-                }
-            return {
-                "Items": [
-                    {
-                        "PK": f"USER#{STUDENT_ID}",
-                        "SK": "DELETE_COMMAND#command-late",
-                        "command_id": "command-late",
-                    }
-                ]
-            }
-
-    command = repository.find_deletion_command_for_identity(
-        "issuer-hash", "subject-hash", table=_Commands()
+def _accepted(repository, table, *, identity: dict[str, str]) -> dict[str, Any]:
+    table.seed(
+        {
+            **repository.account_fence_key(STUDENT_ID),
+            "user_id": STUDENT_ID,
+            "status": "active",
+            "generation": 3,
+            "version": 1,
+        }
     )
-    assert command and command["command_id"] == "command-late"
-    assert len(calls) == 2
-    assert all(call.get("ConsistentRead") is True for call in calls)
-    assert calls[1]["ExclusiveStartKey"] == {"PK": "OTHER#1", "SK": "META"}
+    _fence, command = repository.begin_account_deletion(
+        user_id=STUDENT_ID,
+        command={"command_id": "command-1", "fingerprint": "f-1", **identity},
+        now_iso="2026-12-24T10:00:00+00:00",
+    )
+    return command
+
+
+IDENTITY = {"issuer_hash": "issuer-hash", "subject_hash": "subject-hash"}
+
+
+def test_a_replay_finds_its_command_by_the_tokens_hashes_without_a_scan(fake_table) -> None:
+    repository, _service, _job = _deletion_modules()
+    accepted = _accepted(repository, fake_table, identity=IDENTITY)
+    fake_table.calls.clear()
+
+    found = repository.find_deletion_command_for_identity("issuer-hash", "subject-hash")
+
+    assert found == accepted
+    assert fake_table.calls == {"get_item": 2}
+    assert repository.find_deletion_command_for_identity("issuer-hash", "someone-else") is None
+
+
+def test_the_replay_pointer_expires_after_a_day_and_is_not_the_accounts_data(fake_table) -> None:
+    repository, _service, _job = _deletion_modules()
+    _accepted(repository, fake_table, identity=IDENTITY)
+
+    key = repository.deletion_replay_key("issuer-hash", "subject-hash")
+    pointer = fake_table.rows[(key["PK"], key["SK"])]
+
+    assert pointer["expires_at"] == datetime(2026, 12, 25, 10, tzinfo=UTC).timestamp()
+    assert data_catalog.data_type_of(pointer).name == "account_deletion_replay"
+    assert data_catalog.role_of(pointer, STUDENT_ID) is None
+
+
+def test_an_operators_deletion_leaves_no_replay_pointer(fake_table) -> None:
+    repository, _service, _job = _deletion_modules()
+    _accepted(repository, fake_table, identity={"initiated_by": "operator:agent_mcp"})
+
+    assert not [pk for pk, _sk in fake_table.rows if pk.startswith("DELETE_REPLAY#")]
+
+
+def test_a_pointer_to_another_identitys_command_is_refused(fake_table) -> None:
+    repository, _service, _job = _deletion_modules()
+    _accepted(repository, fake_table, identity=IDENTITY)
+    fake_table.seed(
+        {
+            **repository.deletion_replay_key("issuer-hash", "other-subject"),
+            "deletion_user_id": STUDENT_ID,
+            "deletion_command_id": "command-1",
+        }
+    )
+
+    with pytest.raises(repository.AccountDeletionConflict):
+        repository.find_deletion_command_for_identity("issuer-hash", "other-subject")
 
 
 def test_the_profile_tombstone_retains_only_the_catalogs_noncontent_keys(fake_table) -> None:

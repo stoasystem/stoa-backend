@@ -11,7 +11,7 @@ from boto3.dynamodb.conditions import Attr, Key
 
 from stoa.db import table as db_table
 from stoa.db.dynamodb import omit_none_attributes
-from stoa.db.repositories import practice_repo
+from stoa.db.repositories import adaptive_learning_repo, practice_repo
 
 
 VERSION_ENTITY = "curriculum_version"
@@ -672,20 +672,8 @@ def list_worklist(
 
 
 def list_active_assignment_refs(public_id: str, limit: int = 100) -> list[CurriculumItem]:
-    table = db_table.table()
-    # This one answers "is anything still using this lesson?". A miss here
-    # does not shorten a list; it turns a no into a yes.
-    rows = db_table.rows(
-        "scan",
-        table=table,
-        want=limit,
-        FilterExpression=(
-            Attr("entity_type").eq("learning_assignment")
-            & Attr("lesson_id").eq(public_id)
-            & Attr("status").is_in(["recommended", "assigned", "started"])
-        ),
-    )
-    return _items(rows)
+    """The assignments still using this lesson, read from the lesson's own list (#805)."""
+    return _items(adaptive_learning_repo.list_active_for_lesson(public_id, limit=limit))
 
 
 # ── Starmap layout (stoasystem/stoa-backend#60) ───────────────────────────
