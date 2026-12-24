@@ -1,5 +1,5 @@
 {
-  "source": "stoasystem/stoa-frontend src/features/starmap/constellation/constellationSky.data.ts REGIONS_137 at 14c0024e; mathematics re-cut on #753 (2026-12-21): one idea per zone, at most three school years; the big zones cut finer (2026-12-22): 70 zones, each named for what is learnt in it",
+  "source": "stoasystem/stoa-frontend src/features/starmap/constellation/constellationSky.data.ts REGIONS_137 at 14c0024e; mathematics re-cut on #753 (2026-12-21): one idea per zone, at most three school years; the big zones cut finer (2026-12-22): 70 zones, each named for what is learnt in it; six English and physics stars moved so that no zones form a loop (2026-12-24)",
   "zones": [
     {
       "id": "math-counting-to-1000",
@@ -475,8 +475,7 @@
         "englisch-essen-einkaufen-und-taschengeld",
         "englisch-essen-essen-anbieten-und-bestellen",
         "englisch-essen-kochen-und-esskultur",
-        "englisch-essen-lebensmittel-und-lieblingsessen",
-        "englisch-essen-produkte-wert-und-konsum"
+        "englisch-essen-lebensmittel-und-lieblingsessen"
       ]
     },
     {
@@ -525,8 +524,7 @@
       "units": [
         "englisch-alltag-zahlen-und-ordnungszahlen",
         "englisch-alltag-monate-und-datum",
-        "englisch-alltag-uhrzeit-und-tagesablauf",
-        "englisch-alltag-wochentage-und-alltagstaetigkeiten"
+        "englisch-alltag-uhrzeit-und-tagesablauf"
       ]
     },
     {
@@ -540,8 +538,7 @@
       },
       "units": [
         "englisch-alltag-farben-kleidung-und-besitz",
-        "englisch-alltag-haus-zimmer-und-ortsangaben",
-        "englisch-alltag-von-frueher-erzaehlen"
+        "englisch-alltag-haus-zimmer-und-ortsangaben"
       ]
     },
     {
@@ -599,14 +596,13 @@
       "id": "english-nature-science",
       "subjectId": "english",
       "names": {
-        "de": "Tiere und Wetter",
-        "en": "Animals and weather",
-        "fr": "Animaux et météo",
-        "it": "Animali e meteo"
+        "de": "Tiere und Bauernhof",
+        "en": "Animals and the farm",
+        "fr": "Les animaux et la ferme",
+        "it": "Gli animali e la fattoria"
       },
       "units": [
         "englisch-natur-tiere",
-        "englisch-natur-wetter-und-jahreszeiten",
         "englisch-natur-bauernhof-und-landwirtschaft"
       ]
     },
@@ -620,9 +616,11 @@
         "it": "Proteggere la natura"
       },
       "units": [
+        "englisch-natur-wetter-und-jahreszeiten",
         "englisch-natur-umweltschutz-und-klima",
         "englisch-natur-naturparks-und-naturschutz",
-        "englisch-natur-unwetter-und-naturkatastrophen"
+        "englisch-natur-unwetter-und-naturkatastrophen",
+        "englisch-essen-produkte-wert-und-konsum"
       ]
     },
     {
@@ -657,7 +655,8 @@
         "englisch-unterwegs-orte-in-der-stadt-und-wege",
         "englisch-unterwegs-reisen-planen-und-sehenswuerdigkeiten",
         "englisch-unterwegs-verkehrsmittel-und-schulweg",
-        "englisch-unterwegs-von-ausfluegen-und-ferien-erzaehlen"
+        "englisch-unterwegs-von-ausfluegen-und-ferien-erzaehlen",
+        "englisch-alltag-von-frueher-erzaehlen"
       ]
     },
     {
@@ -675,8 +674,7 @@
         "englisch-woerter-praepositionen-adverbien-und-verbindungswoerter",
         "englisch-saetze-ja-nein-fragen-und-question-tags",
         "englisch-saetze-fragen-mit-fragewoertern",
-        "englisch-saetze-aussagen-aufforderungen-und-ausrufe",
-        "englisch-kommunizieren-texte-verstehen-und-im-alltag-kommunizieren"
+        "englisch-saetze-aussagen-aufforderungen-und-ausrufe"
       ]
     },
     {
@@ -720,6 +718,7 @@
       },
       "units": [
         "englisch-freizeit-spielsachen-hobbys-und-faehigkeiten",
+        "englisch-alltag-wochentage-und-alltagstaetigkeiten",
         "englisch-freizeit-das-wochenende",
         "englisch-freizeit-sport-und-wettkaempfe"
       ]
@@ -751,7 +750,8 @@
       "units": [
         "englisch-freizeit-partys-und-feste",
         "englisch-freizeit-feste-und-traditionen",
-        "englisch-gesellschaft-helfen-und-sich-engagieren"
+        "englisch-gesellschaft-helfen-und-sich-engagieren",
+        "englisch-kommunizieren-texte-verstehen-und-im-alltag-kommunizieren"
       ]
     },
     {
@@ -965,6 +965,7 @@
       },
       "units": [
         "physik-mechanik-masse-dichte-und-gewichtskraft",
+        "physik-mechanik-kraefte-zusammensetzen-und-gleichgewicht",
         "physik-mechanik-druck-und-auftrieb"
       ]
     },
@@ -980,7 +981,6 @@
       "units": [
         "physik-praxis-messen-energiesparen-steuern",
         "physik-mechanik-bewegung-geschwindigkeit-und-beschleunigung",
-        "physik-mechanik-kraefte-zusammensetzen-und-gleichgewicht",
         "physik-mechanik-kraefte-elastische-kraft-und-reibung",
         "physik-mechanik-newtonsche-gesetze"
       ]

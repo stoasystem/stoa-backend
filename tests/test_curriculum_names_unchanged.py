@@ -27,6 +27,8 @@ to say its `schoolYear` (#751): the same names, only the digests changed.
 The star map's digests were recorded again when it began to carry the
 constellation zones (#753), and again for the horizon chapters (#754), and
 again when the big zones were cut finer (2026-12-22); its names did not change.
+Both digests, the catalog's and the star map's, were recorded again when the last
+zone loops went (2026-12-24: six stars changed zone, two lost a prerequisite).
 The catalog was recorded again when the unit on Pythagoras got its British English
 title (#773): one English name changed, and the English digest with it.
 

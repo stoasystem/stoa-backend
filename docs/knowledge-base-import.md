@@ -109,6 +109,10 @@ All data files live outside the repository, e.g. in `.scratch/knowledge-base/`.
    `manifest` for those subjects draws the upstream edges again;
    `test_no_star_waits_on_a_later_school_year_again` fails if the removed edges come
    back, and the hand edits have to be carried over.
+   Two more were taken out so that the constellation zones form no loop
+   (stoa-backend#753): mechanical energy no longer needs the particle model of heat, and
+   adjectives no longer need appearance and body language. If they come back,
+   `test_the_zone_order_has_no_loops` fails.
 8. **Manifest:** `... manifest translated.json structure.json --out-dir manifests/
    --source-version <commit>` writes `manifest-NNN.json` (40 draft practice sets each),
    `report.json`, and the two committed files.

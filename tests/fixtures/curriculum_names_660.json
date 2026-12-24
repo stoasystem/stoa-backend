@@ -1,7 +1,7 @@
 {
  "catalog": {
   "de": {
-   "digest": "5765d7d656f403482f5d79c448d6df5c6994db2adeb8ce1bbdb1405ffe2882a4",
+   "digest": "45c78fa64186cac0ada0a3afa114b1ed26c22bd24dc450af26659df43c24ab2e",
    "names": [
     ".lessons[0].title=Brüche lesen und kürzen",
     ".lessons[1].title=Gleichwertige Brüche",
@@ -359,7 +359,7 @@
    ]
   },
   "en": {
-   "digest": "9aace1720829b21d0d75832bbc5ca713711a725f8ca41b096cf61a6972a11107",
+   "digest": "5ac686cdbb34e83630d78bb4b5909732366a07bc85246d612f1e85b303e673ca",
    "names": [
     ".lessons[0].title=Reading and reducing fractions",
     ".lessons[1].title=Equivalent fractions",
@@ -717,7 +717,7 @@
    ]
   },
   "fr": {
-   "digest": "fa505b69788187f102a2b870cedc5f6c2e469252593b3d673bba2c9ca0bf3f6e",
+   "digest": "aefca7c82ff7ae0a8b8c18fd1fa6987324c910c2cf24f546618df55efa764fff",
    "names": [
     ".lessons[0].title=Lire et simplifier les fractions",
     ".lessons[1].title=Fractions équivalentes",
@@ -1075,7 +1075,7 @@
    ]
   },
   "it": {
-   "digest": "7131251fa28cb3178022436db53489b4cb6891ff4663935c9ca0043ee4ff9212",
+   "digest": "89b1dbad4948c4a68d86eca304b00bf8d1f155fa0dc6dc4b8f064e091c8f4438",
    "names": [
     ".lessons[0].title=Leggere e semplificare le frazioni",
     ".lessons[1].title=Frazioni equivalenti",
@@ -6515,7 +6515,7 @@
  },
  "star_map": {
   "de": {
-   "digest": "0d698c0b5185caf1d82f8814364b025fea09e846a6a69d97b4886634e4173025",
+   "digest": "1713b7d555865586dd28ddd1a57bea6f3d9db40a6a3f36a16af1c4cfeaf13a66",
    "names": [
     ".galaxies[0].name=Mathematik",
     ".galaxies[1].name=Englisch",
@@ -6713,7 +6713,7 @@
    ]
   },
   "en": {
-   "digest": "e4a8ab9c9fb29d3cfa9f0f1d0aec6561d70f7076a4f571ae955064a473746354",
+   "digest": "c6837943353bd950248d8b6313668f1810cbe9f0d8ddf95f81b4bdde5f4b303a",
    "names": [
     ".galaxies[0].name=Mathematics",
     ".galaxies[1].name=English",
@@ -6911,7 +6911,7 @@
    ]
   },
   "fr": {
-   "digest": "b87f5b28b57566a0cb69386e861b04ff0f70834298ef7ccca829e00ac985b315",
+   "digest": "680d4adbbc8714a00b906097d341d8270051e22f373337ea2f0be9d14cca8b31",
    "names": [
     ".galaxies[0].name=Mathématiques",
     ".galaxies[1].name=Anglais",
@@ -7109,7 +7109,7 @@
    ]
   },
   "it": {
-   "digest": "94606dbc1d3b059b672f1c626f91cdcd3fe96bbc1a3d9609c14200fece4a6231",
+   "digest": "9804d7282f0c25c0baef396fe6d4acc0875d8906f43e0d600833fd8e747a9264",
    "names": [
     ".galaxies[0].name=Matematica",
     ".galaxies[1].name=Inglese",
