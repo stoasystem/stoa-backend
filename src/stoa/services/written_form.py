@@ -595,7 +595,7 @@ def _chance(answer: str, prompts: list[str]) -> Iterator[str]:
         rf"|\beine[nr]? {event}(?:e[nrs]?|n)? [^\W\d_]|\ban? {event} [^\W\d_]|\bun[ea]? \w+ {adjective}[oae]?(?![\w-])"
         + (rf"|\b(?:eine[nr]?|an?|une?|una?) {event}(?![\w-])" if " " in match.group(1) else "")
     )
-    if any(re.search(r"wahrscheinlichkeit|probab", question) and asked.search(question) for question in questions):
+    if re.search(r"\bwahrscheinlichkeit", _low(prompts[0])) and any(map(asked.search, questions)):
         yield match.group(2)
 
 
