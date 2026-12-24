@@ -294,10 +294,11 @@ def _joined(answer: str, _prompts: list[str]) -> Iterator[str]:
 
 # --- which column ----------------------------------------------------------------------------
 
-_ASKS_PLACE = re.compile(r"\b(?:in|auf) welcher (spalte|zeile)\b", re.IGNORECASE)
+_ASKS_PLACE = re.compile(r"\b(?:in|auf) welcher (spalte|zeile)\b|\bwelches (glied) der folge\b", re.IGNORECASE)
 _PLACES = {
     "spalte": "spalte|column|colonne|colonna",
     "zeile": "zeile|row|ligne|riga",
+    "glied": "glied|term|terme|termine",
 }
 _ORDINALS: dict[str, int] = {
     word: number
@@ -319,14 +320,14 @@ _ORDINALS: dict[str, int] = {
     for word in words.split()
 }
 _PLACE_LEAD = re.compile(
-    r"^(?:in der |in the |in |dans la |à la |nella |alla |die |der |the |la )"
+    r"^(?:in der |in the |in |dans la |à la |nella |alla |die |der |das |the |la |le |il )"
 )
-_ORDINAL_DIGITS = re.compile(r"(\d+)(?:\.| ?(?:te[rn]?|th|st|nd|rd|e|è|ème|ère))?")
+_ORDINAL_DIGITS = re.compile(r"(\d+)(?:[.°]| ?(?:te[rns]?|th|st|nd|rd|e|è|ème|ère))?")
 _ORDINAL_BEFORE_NOUN = re.compile(r"(\d+) ?(?:a|ª|ma|o)")
 
 
 def _place(answer: str, prompts: list[str]) -> Iterator[str]:
-    asked = {m.group(1).lower() for prompt in prompts for m in _ASKS_PLACE.finditer(prompt)}
+    asked = {(m.group(1) or m.group(2)).lower() for prompt in prompts for m in _ASKS_PLACE.finditer(prompt)}
     if len(asked) != 1:
         return
     nouns = _PLACES[asked.pop()]
@@ -335,13 +336,13 @@ def _place(answer: str, prompts: list[str]) -> Iterator[str]:
     if after is not None:
         yield after.group(1)
         return
-    bare = re.sub(rf" (?:{nouns})$", "", said)
+    bare = re.sub(rf"(?: |(?<=°))(?:{nouns})$", "", said)
     match = _ORDINAL_DIGITS.fullmatch(bare)
     if match is None and bare != said:
         match = _ORDINAL_BEFORE_NOUN.fullmatch(bare)
-    if match is not None:
+    if match is not None and not (bare == said and said.endswith("°")):  # `7° termine`, not `7°`
         yield match.group(1)
-    number = _ORDINALS.get(bare, _ORDINALS.get(bare[:-1]) if bare.endswith(("er", "en")) else None)
+    number = _ORDINALS.get(bare, _ORDINALS.get(bare[:-1]) if bare.endswith(("er", "en", "es")) else None)
     if number is not None:
         yield str(number)
 
@@ -420,7 +421,7 @@ def _with_preposition(answer: str, prompts: list[str]) -> Iterator[str]:
 
 
 NUMBER = r"-?\d+(?:\.\d+)?(?:/\d+)?"
-_CALCULATION = re.compile(r"((?:[\d.+\-·:/() x^√%]|(?<=[%\d]) (?:von|of|de|di)(?= )){3,60})=(-?\d+(?:\.\d+)?(?:/\d+)?)([^=]*)")
+_CALCULATION = re.compile(r"((?:[\d.+\-·:/() x^√%]|(?<=[%\d]) (?:von|of|de|di)(?= )){2,60})=(-?\d+(?:\.\d+)?(?:/\d+)?)([^=]*)")
 _OPERATIONS = {
     ast.Add: lambda a, b: a + b,
     ast.Sub: lambda a, b: a - b,
