@@ -549,15 +549,15 @@ _ANGLE_WORD = re.compile(r"\b\w*winkel\b|\bangle\b|\bangolo\b")
 def _asked_angle(answer: str, prompts: list[str]) -> Iterator[str]:
     """`Mittelpunktswinkel=81°`, `angolo=81°`: the one angle in the question, by its name there
     or as an angle only. `Aussenwinkel` is another one than the `Innenwinkel` asked for."""
-    name, equals, value = answer.partition("=")
+    name, equals, value = answer.replace(":", "=", 1).partition("=")
     name = name.strip()
     asked = _question(prompts[0])
     if (
         not equals
         or not _ANGLE_WORD.search(name)
         or len(_ANGLE_WORD.findall(asked)) != 1
-        or not re.search(r"\bwie gross ist\b|\bberechne\b|\bbestimme\b", asked)
-        or re.search(r"\bum wie ?viel|\bsumme\b|\bcos\b|\bsin\b|\btan\b", asked)
+        or not re.search(r"\bwie gross ist\b|\bberechne\b|\bbestimme\b|\bwie viele grad\b", asked)
+        or re.search(r"\bum wie ?viel|\bsumme\b|\w+summe\b|\bzusammen\b|\baddieren\b|\bcos\b|\bsin\b|\btan\b", asked)
         or not asked_name.may_be_degrees(prompts[0])
     ):
         return
@@ -568,12 +568,34 @@ def _asked_angle(answer: str, prompts: list[str]) -> Iterator[str]:
 _CHANCE_OF = re.compile(r"p\((?:x=)?([^\W\d_][^()=]+)\)=(.+)")
 
 
+# `P(Kopf)` is not the chance that both coins show heads.
+_ANOTHER_EVENT = re.compile(
+    r"\b(?:und|andere|beide|zwei|zweimal|dreimal|nicht|kein\w*|mindestens|höchstens|both|two|twice|not|no|deux|aucune?|due|nessun\w*"
+    r"|at least|at most|au moins|au plus|almeno|al massimo)\b"
+)
+
+
 def _chance(answer: str, prompts: list[str]) -> Iterator[str]:
     """`P(Kopf)=0.5` to `die Wahrscheinlichkeit für Kopf`."""
     match = _CHANCE_OF.fullmatch(answer)
-    if match is not None and _asks(
-        prompts, rf"(?:für|of|de|d'|di|that|dass) ?(?:\w+ )?{re.escape(match.group(1))}(?![\w-])"
-    ) and _asks(prompts, r"wahrscheinlichkeit|probab"):
+    if match is None:
+        return
+    # What somebody says in the prompt is not the question.
+    questions = [re.split(r"[»”\"] ", _question(prompt))[-1] for prompt in prompts]
+    if _ANOTHER_EVENT.search(questions[0]) and not _ANOTHER_EVENT.search(match.group(1)):
+        return
+    event = re.escape(match.group(1))
+    adjective = re.escape(re.sub(r"(?<=\w{3})[oa]$", "", match.group(1)))
+    asked = re.compile(
+        rf"\b(?:für|of|de|di|that|dass|che) (?:\w+ )?{event}(?![\w-])|\bd'(?:\w+ )?{event}(?![\w-])"
+        rf"|\b(?:shows|sur) {event}(?![\w-])|(?<![\w-]){event} zeigt\b"
+        # `dass sie mit dem Velo kommt`.
+        rf"|\b(?:dem|der|den|the|le|la|il|en|in|by|à|un) {event}(?![\w-])"
+        # `eine rote Kugel`, `a red ball`, `une boule rouge`, `una pallina rossa`.
+        rf"|\beine[nr]? {event}(?:e[nrs]?|n)? [^\W\d_]|\ban? {event} [^\W\d_]|\bun[ea]? \w+ {adjective}[oae]?(?![\w-])"
+        + (rf"|\b(?:eine[nr]?|an?|une?|una?) {event}(?![\w-])" if " " in match.group(1) else "")
+    )
+    if any(re.search(r"wahrscheinlichkeit|probab", question) and asked.search(question) for question in questions):
         yield match.group(2)
 
 

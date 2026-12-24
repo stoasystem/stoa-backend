@@ -11,15 +11,20 @@
 - **for each**: `7 Kinder pro Gruppe`, `11.50 Fr. pro Kind`, where the question asks for one;
 - **the value of a function** at its greatest or smallest one (`f(0)=0`), and **a term made
   simpler** before its value (`x-1=4` for `$x=5$`), both worked out;
+- **the letters of a school book**: `a_z`, `a_n`, `a_c` for a centripetal acceleration, `i` for
+  the distance of two fringes, `s(3)=120` for `$s=40t$` after 3 hours, `a+b=(1;1)`;
+- **an exact value** written another way: `√(2-√3)/2` for `(√6-√2)/4`;
 - **what is rounded** before the result (`3.84≈3.8`), a decimal before its fraction
   (`-0.25=-1/4`), a part `des Kreises`, a weight `42 kg schwer`.
 
-What a reading leaves is judged like any other answer.
+What a reading leaves is judged like any other answer. `is_another` finds what is not the answer
+though its number is: `3.050` for three significant figures, `a=(1;1)` where `$a+b$` is asked.
 """
 
 from __future__ import annotations
 
 from collections.abc import Iterable, Iterator
+import math
 import re
 
 from stoa.services import asked_form, formula_form, worded_form, written_form
@@ -139,7 +144,7 @@ def _at_the_point(answer: str, prompts: list[str], written: frozenset[str]) -> I
     question = written_form.sentence_asked(prompts[0])
     points = set(re.findall(r"\$([A-Z])\$", question))
     said = re.fullmatch(r"([a-z][a-z]{0,3}?|[a-z]_[a-z]{1,3}?)[_,]{0,2}([a-z])=(.+)", answer)
-    if len(points) != 1 or said is None:
+    if len(points) != 1 or said is None or "?" not in question:
         return
     point = points.pop()
     if said.group(2) == point.lower() and any(name.endswith(point) for name in written) and re.search(
@@ -310,11 +315,111 @@ def _made_simpler(answer: str, prompts: list[str]) -> Iterator[str]:
     yield result
 
 
+# --- the letters of a school book, exact values --------------------------------------------------------------------
+
+_CENTRIPETAL = re.compile(r"\bzentripetalbeschleunigung\b")
+_FRINGES = re.compile(r"\babstand der mitten zweier benachbarter\b[^?]* streifen\b")
+
+
+def _book_letter(answer: str, prompts: list[str], written: frozenset[str]) -> Iterator[str]:
+    question = _question(prompts[0])
+    said = re.fullmatch(r"a_?(?:z|zp|n|c|r|rad)=(.+)", answer)
+    if said is not None and _CENTRIPETAL.search(question):
+        yield f"a={said.group(1)}"
+    if answer.startswith("i=") and "I" not in written and _FRINGES.search(question):
+        yield answer[2:]
+
+
+_LAW = re.compile(r"\$([A-Za-z])\s*=([^$=]+)\$")
+
+
+def _at_a_time(answer: str, prompts: list[str]) -> Iterator[str]:
+    """`s(3)=120` for `$s=40t$` where the question is about 3 hours: worked out."""
+    said = re.fullmatch(rf"([a-z])\(({_NUMBER})\)=((?:[^=]+=)*({_NUMBER})(?: [^=\d]+)?)", answer)
+    laws = _LAW.findall(prompts[0])
+    if said is None or len(laws) != 1 or laws[0][0].lower() != said.group(1):
+        return
+    term = _plain(laws[0][1])
+    variables = set(re.findall(r"[a-z]", re.sub("sin|cos|tan", "", term)))
+    if len(variables) != 1 or not re.search(rf"(?<![\d.]){re.escape(said.group(2))}(?![\d.])", _question(prompts[0])):
+        return
+    value = _worth(term, variables.pop(), said.group(2))
+    if value is not None and abs(value - float(worded_form.number(said.group(4)))) < 1e-9:
+        yield f"{said.group(1)}={said.group(3)}"
+
+
+_COMBINATION = re.compile(r"\bkoordinaten von \$([a-z]) ?([+-]) ?([a-z])\$")
+
+
+def _combined(answer: str, prompts: list[str]) -> Iterator[str]:
+    """`a+b=(1;1)` for the vector `$a+b$`."""
+    asked = _COMBINATION.search(_question(prompts[0]))
+    name, equals, value = answer.partition("=")
+    if asked is not None and equals:
+        first, sign, second = asked.groups()
+        if name.replace(" ", "") in {first + sign + second, *([second + sign + first] if sign == "+" else [])}:
+            yield value.strip()
+
+
+_ASKS_FUNCTION = re.compile(r"\$\\(sin|cos|tan)\s*(\d+)\s*\^\s*\{?\\circ\}?\$")
+
+
+def _root_value(text: str) -> float | None:
+    """The value of a calculation with roots of whole numbers and of such calculations."""
+    if not re.fullmatch(r"[\d+\-·*:/()√ ]{2,60}", text) or "√" not in text:
+        return None
+    plain = re.sub(r"√(\d+)", r"√(\1)", text.replace(":", "/"))
+    for _ in range(4):
+        inner = re.search(r"√\(([^()√]*)\)", plain)
+        if inner is None:
+            break
+        under = formula_form.angle_value(inner.group(1))
+        if under is None or under < 0:
+            return None
+        before = "·" if re.search(r"[\d)] ?$", plain[: inner.start()]) else ""
+        plain = f"{plain[: inner.start()]}{before}{math.sqrt(under):.15f}{plain[inner.end() :]}"
+    return None if "√" in plain else formula_form.angle_value(plain)
+
+
+def _exactly(answer: str, prompts: list[str], key: str) -> Iterator[str]:
+    """`sin 15°=…` for `$\\sin 15^{\\circ}$`, and a value with roots equal to the author's."""
+    question = _question(prompts[0])
+    if not re.search(r"\bexakten wert\b", question) or "√" not in key:
+        return
+    asked = _ASKS_FUNCTION.search(prompts[0])
+    said = re.fullmatch(r"(sin|cos|tan) ?\(?(\d+)°\)?=(.+)", answer)
+    if asked is not None and said is not None and said.groups()[:2] == asked.groups():
+        yield said.group(3)
+    worth, wanted = _root_value(answer), _root_value(key)
+    if answer != key and worth is not None and wanted is not None and abs(worth - wanted) < 1e-12:
+        yield key
+
+
+_FALSE = frozenset("falsch false faux fausse falso falsa".split())
+_TRUE = frozenset("wahr true vrai vraie vero vera".split())
+
+
+def _truth(answer: str, prompts: list[str]) -> Iterator[str]:
+    if answer in _FALSE | _TRUE and re.search(r"\bwelche[rn] wahrheitswert\b", _question(prompts[0])):
+        yield "1" if answer in _TRUE else "0"
+
+
+def is_another(submitted: str, key: str, prompt: str) -> bool:
+    """Whether an answer has the right numbers but says another thing with them."""
+    asked = _COMBINATION.search(_question(prompt))
+    if asked is not None and (named := re.match(r"\s*([A-Za-z])\s*=?\s*\(", submitted)):
+        return named.group(1) not in "xy"
+    if re.search(r"\bauf \w+ signifikante ziffern\b", _low(prompt)):
+        numbers = re.findall(r"\d+(?:[.,]\d+)?", submitted)
+        return bool(numbers) and numbers[-1].replace(",", ".") != key and numbers[-1].replace(",", ".").rstrip("0") == key.rstrip("0")
+    return False
+
+
 # --- the rest ------------------------------------------------------------------------------------------------------
 
 def _rounded(answer: str, prompts: list[str]) -> Iterator[str]:
     given, about, result = answer.partition("≈")
-    if about and re.search(rf"\brunde \$?{re.escape(given.strip())}\$?(?![\d.])", _question(prompts[0])):
+    if about and re.search(rf"\brunde \$?{re.escape(given.strip())}\$?(?![\d.])", _low(prompts[0])):
         yield result.strip()
 
 
@@ -345,6 +450,7 @@ def _weight(answer: str, prompts: list[str]) -> Iterator[str]:
 _RULES = (
     _steps, _condition, _side, _sizes, _change_of, _divisor, _by_their_places, _named_list, _for_each,
     _greatest, _made_simpler, _rounded, _decimal_first, _of_the_whole, _weight,
+    _at_a_time, _combined, _truth,
 )
 
 
@@ -353,10 +459,11 @@ def readings(
     prompts: Iterable[str],
     by_author: frozenset[tuple[str, ...]] = frozenset(),
     written: frozenset[str] = frozenset(),
+    key: str = "",
 ) -> Iterator[str]:
     """What a normalized answer says without what stands around it. The first prompt is the
     German one; `by_author` are the names the author gives the value, `written` the answer's
-    names as they were typed."""
+    names as they were typed, `key` the author's answer."""
     asked = list(dict.fromkeys(prompts))
     if not asked or len(answer) > _LONGEST:
         return
@@ -364,6 +471,8 @@ def readings(
         yield from rule(answer, asked)
     yield from _authors_name(answer, asked, by_author)
     yield from _at_the_point(answer, asked, written)
+    yield from _book_letter(answer, asked, written)
+    yield from _exactly(answer, asked, key)
 
 
 _A_POINT = re.compile(r"\s*([A-Z]['’′]*)\s*=?\s*\(\s*([-−]?\d+)\s*,\s*([-−]?\d+)\s*\)\s*")

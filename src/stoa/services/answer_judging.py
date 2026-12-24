@@ -612,6 +612,8 @@ _WHOLE_POINT = re.compile(r"\(\s*-?\d+\s*[/|;,]\s*-?\d+\s*\)")
 def _is_no_point(submitted: str, key: str) -> bool:
     """Whether an answer gives one number for a point of two whole ones: `(13/9)` is no
     fraction, so not `1 4/9`, and `(13, 9)` not `(13.9)`."""
+    if re.fullmatch(r"-?\d+ ?; ?-?\d+", key.strip()):
+        return re.fullmatch(r"[^\d;|]*\d+\.\d+\D*", submitted) is not None  # `4.3` for `4; 3`
     return _WHOLE_POINT.fullmatch(key.strip()) is not None and (
         re.search(r"\d\s+\d+\s*/\s*\d", submitted) is not None
         or len(re.findall(r"\d+(?:\.\d+)?", submitted)) == 1
@@ -665,6 +667,8 @@ def judge_challenge(
         return False  # `|x|=5` for `$x$`
     if typed and _is_no_point(submitted, str(key)):
         return False  # `1 4/9` for the point `(13/9)`
+    if typed and solution_form.is_another(submitted, str(key), asked):
+        return False  # `3.050` for three significant figures, `a=(1;1)` for `$a+b$`
     if typed and formula_form.names_its_place(normalize_answer(submitted), asked):
         return False  # `n=2n+1` for the `n`th term
 
@@ -725,7 +729,7 @@ def judge_challenge(
                 *worded_form.readings(answer, prompts),
                 *written_form.readings(answer, prompts),
                 *formula_form.readings(answer, prompts, names),
-                *solution_form.readings(answer, prompts, by_author, names),
+                *solution_form.readings(answer, prompts, by_author, names, str(key)),
                 *(written_form.fractions_as_decimals(answer) if decimal else ()),
                 *asked_name.readings(answer, asked, names, points),
                 *asked_form.readings(answer, prompts, figure),
