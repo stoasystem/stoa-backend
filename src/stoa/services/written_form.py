@@ -592,6 +592,9 @@ _ANOTHER_EVENT = re.compile(
 )
 
 
+_WINS = re.compile(r" (?:gewinnt|wins|gagne|vince)$")
+
+
 def _chance(answer: str, prompts: list[str]) -> Iterator[str]:
     """`P(Kopf)=0.5` to `die Wahrscheinlichkeit für Kopf`."""
     match = _CHANCE_OF.fullmatch(answer)
@@ -603,18 +606,24 @@ def _chance(answer: str, prompts: list[str]) -> Iterator[str]:
         return
     if _ANOTHER_EVENT.search(questions[0]) and not _ANOTHER_EVENT.search(match.group(1)):
         return
-    event = re.escape(match.group(1))
-    adjective = re.escape(re.sub(r"(?<=\w{3})[oa]$", "", match.group(1)))
+    # `P(Lea gewinnt)` where her chance of winning is asked for.
+    said = _WINS.sub("", match.group(1)) if "gewinn" in questions[0] else match.group(1)
+    event = re.escape(said)
+    adjective = re.escape(re.sub(r"(?<=\w{3})[oa]$", "", said))
     asked = re.compile(
         rf"\b(?:für|of|de|di|that|dass|che) (?:\w+ )?{event}(?![\w-])|\bd'(?:\w+ )?{event}(?![\w-])"
         rf"|\b(?:shows|sur) {event}(?![\w-])|(?<![\w-]){event} zeigt\b"
         # `dass sie mit dem Velo kommt`.
         rf"|\b(?:dem|der|den|the|le|la|il|en|in|by|à|un) {event}(?![\w-])"
+        # `Leas Gewinnwahrscheinlichkeit`, `dass sie die Hütte erreicht`.
+        rf"|(?<![\w-]){event}s gewinnwahrscheinlichkeit\b|\bdass (?:er|sie|es) (?:die|das) {event}(?: [^\W\d_]+)?(?=[?.]|$)"
+        # `P(Misserfolg)` to `die Misserfolgswahrscheinlichkeit`.
+        rf"|(?<![\w-]){event}s?wahrscheinlichkeit\b"
         # `eine rote Kugel`, `a red ball`, `une boule rouge`, `una pallina rossa`.
         rf"|\beine[nr]? {event}(?:e[nrs]?|n)? [^\W\d_]|\ban? {event} [^\W\d_]|\bun[ea]? \w+ {adjective}[oae]?(?![\w-])"
-        + (rf"|\b(?:eine[nr]?|an?|une?|una?) {event}(?![\w-])" if " " in match.group(1) else "")
+        + (rf"|\b(?:eine[nr]?|an?|une?|una?) {event}(?![\w-])" if " " in said else "")
     )
-    if re.search(r"\bwahrscheinlichkeit", _low(prompts[0])) and any(map(asked.search, questions)):
+    if "wahrscheinlichkeit" in _low(prompts[0]) and any(map(asked.search, questions)):
         yield match.group(2)
 
 
