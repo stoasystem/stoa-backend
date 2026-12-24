@@ -596,7 +596,7 @@ _ASKS_LENGTH = re.compile(
     # `Berechne $OP$.`: a segment by its ends, and nothing else.
     r"|(?:berechne|bestimme|ermittle|wie lang ist)(?: dann)? \$(?-i:[A-Z]'?[A-Z]'?)\$\s*[.?]"
     r"|wie lang (?:ist|sind)(?: dann)? (?:\$|(?:er|sie|es)\?|(?:der|die|das|eine?) (?:\w+ )?"
-    r"\w*(?:seite|kathete|hypotenuse|sehne|achse|diagonale|strecke|kante|schenkel|höhe|halbierende|bogen)\b)"
+    r"\w*(?:seite|kathete|hypotenuse|sehne|stück|achse|diagonale|strecke|kante|schenkel|höhe|halbierende|bogen)\b)"
     r"|welchen betrag hat (?:ein|der) vektor|wie gross ist der betrag (?:des|von) vektor"
     r"|(?:wie gross ist|berechne|bestimme) (?:der|den) betrag des \w*vektors\b"
     r"|welchen betrag hat (?:das|die) \w+ dieses vektors\b"
@@ -1010,6 +1010,24 @@ def another_prefix(submitted: str, texts: Iterable[str]) -> bool:
         return False
     shown = {prefix for text in texts for prefix in _PREFIX_IN_TEXT.findall(text)}
     return not given <= shown and ("M" in given or bool(shown))
+
+
+# A capital that makes another unit of the asked one: newton metres, megametres, petafarads.
+# `100 PM` is no unit but a phone's capitals.
+_OTHER_UNITS = {"Nm": "nm", "Mm": "mm", "Pm": "pm", "PF": "pF", "PC": "pC"}
+_OTHER_UNIT = re.compile(rf"\d\s*({'|'.join(_OTHER_UNITS)})(?![^\W_])")
+
+
+def another_unit(submitted: str, texts: Iterable[str]) -> bool:
+    """Whether an answer in physics, as typed, has another real unit than the exercise by its
+    capitals alone (`200 Nm` for 200 nm)."""
+    given = set(_OTHER_UNIT.findall(submitted))
+    shown = " ".join(texts)
+    return any(
+        re.search(rf"(?<![^\W\d_]){_OTHER_UNITS[unit]}(?![^\W_])", shown)
+        and not re.search(rf"(?<![^\W\d_]){unit}(?![^\W_])", shown)
+        for unit in given
+    )
 
 
 def takes_degrees(prompt: str) -> bool:
