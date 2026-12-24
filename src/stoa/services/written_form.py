@@ -570,7 +570,7 @@ _CHANCE_OF = re.compile(r"p\((?:x=)?([^\W\d_][^()=]+)\)=(.+)")
 
 # `P(Kopf)` is not the chance that both coins show heads.
 _ANOTHER_EVENT = re.compile(
-    r"\b(?:erwartungswert|varianz|standardabweichung|und|andere|beide|zwei|zweimal|dreimal|nicht|kein\w*|mindestens|höchstens|both|two|twice|not|no|deux|aucune?|due|nessun\w*"
+    r"\b(?:und|andere|beide|zwei|zweimal|dreimal|nicht|kein\w*|mindestens|höchstens|both|two|twice|not|no|deux|aucune?|due|nessun\w*"
     r"|at least|at most|au moins|au plus|almeno|al massimo)\b"
 )
 
@@ -582,6 +582,8 @@ def _chance(answer: str, prompts: list[str]) -> Iterator[str]:
         return
     # What somebody says in the prompt is not the question.
     questions = [re.split(r"[»”\"] ", _question(prompt))[-1] for prompt in prompts]
+    if re.search(r"\berwartungswert\b|varianz\b|standardabweichung\b", questions[0]):
+        return
     if _ANOTHER_EVENT.search(questions[0]) and not _ANOTHER_EVENT.search(match.group(1)):
         return
     event = re.escape(match.group(1))
