@@ -24,6 +24,7 @@ from stoa.db.repositories import practice_repo
 from stoa.models.practice import DEFAULT_CHALLENGE_TYPE
 from stoa.services import (
     curriculum_service,
+    exercise_passage,
     grid_drawing,
     knowledge_map_service,
     knowledge_mastery_service,
@@ -86,6 +87,10 @@ def resolve(
     if judged is None:
         raise PracticeContextUnresolved("no such knowledge point")
 
+    # Whole, not cut: a question about the end of a text needs the end of it.
+    # `exercise_passage` bounds its length where it is written.
+    passage = exercise_passage.shown(challenge)
+
     return {
         "schemaVersion": SCHEMA_VERSION,
         "challengeId": challenge_id,
@@ -94,6 +99,7 @@ def resolve(
         "subjectId": str(unit.get("subjectId") or ""),
         "challengeType": str(challenge.get("type") or DEFAULT_CHALLENGE_TYPE),
         "challengePrompt": _bounded(challenge.get("prompt"), _MAX_PROMPT_CHARS),
+        **({"challengePassage": passage} if passage else {}),
         "lessonTitle": _bounded(lesson.get("title"), _MAX_PROMPT_CHARS),
         "unitTitle": _bounded(unit.get("title"), _MAX_PROMPT_CHARS),
         "topicId": str(unit.get("topicId") or ""),
