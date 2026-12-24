@@ -516,6 +516,7 @@ def test_a_replay_finds_its_command_by_the_tokens_hashes_without_a_scan(fake_tab
 
     assert found == accepted
     assert fake_table.calls == {"get_item": 2}
+    assert all(request["ConsistentRead"] is True for _read, request in fake_table.requests[-2:])
     assert repository.find_deletion_command_for_identity("issuer-hash", "someone-else") is None
 
 
