@@ -29,6 +29,9 @@ words. This module reads what a pupil writes around or instead of the plain valu
   asked for;
 - **the value of the variable** (`pour x=3`) and **the period** (`0.16 kWh pro Tag`) asked for;
 - **radians** written out, where the author lists `rad`;
+- **the asked angle** by its name in the question: `Zentriwinkel = 120°`, `angolo = 81°`;
+- **a part of a unit** as a prompt writes it (`12/5 of a litre`), and **a number after its
+  letter**: `x·2-5` is `2x-5`;
 - **how many times**: `8x`, `×9`, `mal 9`, `2-mal; 1.25-mal`;
 - **a binomial coefficient** in a calculation that is true: `C(8,2)=28`, `C(4,2)·2^2=24`;
 - **the numbers** of the prompt's questions: `(1) 16; (2) 12`;
@@ -48,9 +51,9 @@ from fractions import Fraction
 import math
 import re
 
-from stoa.services import asked_form, worded_form
+from stoa.services import asked_form, asked_name, worded_form
 
-_SENTENCE = re.compile(r"(?<=[.?!])\s+")
+_SENTENCE = re.compile(r"(?<=[.?!])(?<!\bi\.e\.)(?<!\be\.g\.)\s+")
 
 
 def _low(prompt: str) -> str:
@@ -487,7 +490,8 @@ _BOX = re.compile(r"□|\\square|\\Box")
 _ASKED_THING = (
     r"\b(?:ist|sind|beträgt|berechne|bestimme|is|are|calculate|find|determine|est|sont|calcule"
     r"|trouve|détermine|è|sono|calcola|trova|determina)(?: dann)? "
-    r"(?:(?:der|die|das|den|the|le|la|il|lo) |l')?{}(?![\w-])"
+    r"(?:lunga |la longueur de |the length of |die länge |la lunghezza del(?:la )?)?"
+    r"(?:(?:der|die|das|den|the|le|la|il|lo|seinen?|ihren?|its|son|sa|il suo|la sua) |l')?{}(?![\w-])"
 )
 
 
@@ -537,6 +541,28 @@ def _asked_thing(answer: str, prompts: list[str]) -> Iterator[str]:
                 orders.add(tuple(sorted(range(len(named)), key=lambda index: found[index][0])))
         if len(orders) == 1:
             yield ";".join(named[index][1] for index in orders.pop())
+
+
+_ANGLE_WORD = re.compile(r"\b\w*winkel\b|\bangle\b|\bangolo\b")
+
+
+def _asked_angle(answer: str, prompts: list[str]) -> Iterator[str]:
+    """`Mittelpunktswinkel=81°`, `angolo=81°`: the one angle in the question, by its name there
+    or as an angle only. `Aussenwinkel` is another one than the `Innenwinkel` asked for."""
+    name, equals, value = answer.partition("=")
+    name = name.strip()
+    asked = _question(prompts[0])
+    if (
+        not equals
+        or not _ANGLE_WORD.search(name)
+        or len(_ANGLE_WORD.findall(asked)) != 1
+        or not re.search(r"\bwie gross ist\b|\bberechne\b|\bbestimme\b", asked)
+        or re.search(r"\bum wie ?viel|\bsumme\b|\bcos\b|\bsin\b|\btan\b", asked)
+        or not asked_name.may_be_degrees(prompts[0])
+    ):
+        return
+    if name in {"winkel", "angle", "angolo"} or _asks(prompts, rf"\b{re.escape(name)}(?![\w-])"):
+        yield value.strip()
 
 
 _CHANCE_OF = re.compile(r"p\((?:x=)?([^\W\d_][^()=]+)\)=(.+)")
@@ -591,7 +617,7 @@ def _money(answer: str, _prompts: list[str]) -> Iterator[str]:
 # `1.5 fr. pro setzling`, where one of them is what the question asks the price of.
 _PRICE_OF_ONE = re.compile(
     rf"(?:{_CURRENCY} ?({_AMOUNT})|({_AMOUNT}) (?:chf|s?fr\.?|franken|francs?|franchi|franco))"
-    r" ?(?:pro |per |par |je |a |al |the |/)(?:1 )?([^\W\d_]{2,})"
+    r" ?(?:pro |per |par |je |a |al |the |l[ea] |il |d(?:as|er|ie) |l'|/)(?:1 )?([^\W\d_]{2,})"
 )
 _ONE_COSTS = re.compile(r"\b(?:1|eine?|a|an|one|une?|un[oa]?)[ '](\w+)")
 # `ein solcher Eimer`, `un tel seau`, `such a bucket`.
@@ -619,6 +645,31 @@ def _price_of_one(answer: str, prompts: list[str]) -> Iterator[str]:
 # `8x` and `8×` where the author lists `8-mal`; each value of a list with its `-mal`.
 _TIMES_SIGN = re.compile(rf"({_AMOUNT}) ?[x·]")
 _SO_MANY_TIMES = re.compile(rf"({_AMOUNT})(?:[ -]?(?:mal|times|fois|volte|fach)| ?[x·])")
+
+# `12/5 of a litre`, `12/5 de litre`, as a prompt writes a part of one.
+_PART_OF_A_UNIT = re.compile(r"((?:\d+ )?\d+/\d+) (?:of an? |de |d'|di |eine[sr] )([^\W\d_]+)")
+
+
+def _part_of_a_unit(answer: str, _prompts: list[str]) -> Iterator[str]:
+    match = _PART_OF_A_UNIT.fullmatch(answer)
+    if match is None:
+        return
+    word = next((form for form in (match.group(2), match.group(2).removesuffix("s"))
+                 if asked_form.unit_written(form) is not None), None)
+    if word is not None:
+        yield f"{match.group(1)} {word}"
+
+
+# `x·2-5`: the number after its letter, where nothing else is multiplied.
+_LETTER_FIRST = re.compile(r"(?:^|(?<=[-+=;(]))([a-z])·(\d+(?:\.\d+)?)(?=$|[-+=;)])")
+
+
+def _letter_first(answer: str, prompts: list[str]) -> Iterator[str]:
+    if _LETTER_FIRST.search(answer) and not re.search(
+        r"[A-Za-z]\s*(?:\\cdot|\\times|[·×*])\s*\d", prompts[0]  # it is to be written another way
+    ):
+        yield _LETTER_FIRST.sub(r"\2\1", answer)
+
 
 # `×9`, `mal 9`, which French and Italian say with `par` and `per`.
 _TIMES_FIRST = re.compile(rf"(?:[x·*] ?|(?:mal|times|fois|volte|par|per) )({_AMOUNT})")
@@ -829,7 +880,7 @@ def _radians(answer: str, _prompts: list[str]) -> Iterator[str]:
 _RULES = (
     _radians,
     _logarithm, _two_steps, _described, _signs, _mixed, _solution_set, _roots, _calculated, _with_rate, _rest, _about, _times,
-    _question_words, _direction, _where, _at_value, _each_period, _box, _whose, _asked_thing, _chance, _lists, _money, _price_of_one, _so_many_times, _dimension, _times_letter,
+    _question_words, _direction, _where, _at_value, _each_period, _box, _whose, _asked_thing, _asked_angle, _chance, _lists, _money, _price_of_one, _part_of_a_unit, _letter_first, _so_many_times, _dimension, _times_letter,
     _other_words,
 )
 

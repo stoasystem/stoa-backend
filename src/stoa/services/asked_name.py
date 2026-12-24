@@ -120,7 +120,7 @@ _QUANTITIES = (
     _quantity(r"stichprobenumfang", "n"),
     _quantity(r"\w*umfang", "u p c l umfang perimeter circumference périmètre perimetro", "r d a"),
     _quantity(
-        r"steigung|ableitung|änderungsrate",
+        r"(?:tangenten|kurven|sekanten)?steigung|ableitung|änderungsrate",
         "m k a steigung slope gradient pente pendenza", "x y b q",
     ),
     _quantity(r"\w*beschleunigung", "g a", "t v s l f m r"),
@@ -505,7 +505,10 @@ def _read(prompt: str) -> _Named:
         if quantity is None and not asked and noun.group(3) and not noun.group(2):
             asked = _spellings(noun.group(3))  # `die Kraft $F$`
         if quantity is not None and "steigung" in quantity.names:
-            quantity = _slope(quantity, formulas, _spellings(noun.group(3) or ""))
+            if _BETWEEN_TWO.search(noun.group(1)):
+                quantity = replace(quantity, names=quantity.names | {"δy/δx", "δf/δx"})
+            else:
+                quantity = _slope(quantity, formulas, _spellings(noun.group(3) or ""))
     question = sentences[questions[-1]] if questions else next(
         (sentence for sentence in reversed(sentences) if not sentence.startswith("(")), text
     )
@@ -614,9 +617,27 @@ def _length(text: str, question: str) -> _Quantity:
     return replace(_quantity("", names, others), length=True)
 
 
+def _of_a_model(text: str, asked: frozenset[str]) -> str | None:
+    """`p(10)` for the value of `$P=20+3t$` at `$t=10$`: a relation of one variable but `x`."""
+    found = {
+        (name.lower(), variables.pop())
+        for name, right in re.findall(r"\$\s*([A-Za-z])\s*=([^$=]+)\$", text)
+        if len(variables := set(re.findall(r"[A-Za-z]", re.sub(r"\\[A-Za-z]+", " ", right)))) == 1
+    }
+    if len(found) != 1:
+        return None
+    name, variable = found.pop()
+    places = set(re.findall(rf"\$\s*{variable}\s*=\s*(-?\d+(?:[.,]\d+)?)\s*\$", text))
+    if asked != {name} or variable in {"x", name} or len(places) != 1:
+        return None
+    return f"{name}({_canonical(places.pop())})"
+
+
 def _at_a_place(text: str, asked: frozenset[str], also: frozenset[str]) -> frozenset[str]:
     """`f(-3)` and `y(-3)` for the `$y$` of a function at `$x=-3$`, and for the `$m$` of a
     point `$(2, m)$` on its graph."""
+    if (value := _of_a_model(text, asked)) is not None:
+        return frozenset({value})
     if not re.search(r"\$\s*(?:y|f\s*\(x\))\s*=[^$]*x", text):
         return frozenset()
     places: set[str] = set()
@@ -758,6 +779,10 @@ def _listed(asking: str) -> tuple[str, ...]:
         for match in _ASKS_LIST.finditer(re.sub(r"\([^)]*\)", "", asking))
     }
     return found.pop() if len(found) == 1 else ()
+
+
+# The rate of change between two places, which is no derivative: `f'(1)` is another value.
+_BETWEEN_TWO = re.compile(r"\b(?:mittlere|durchschnittliche)|sekante", re.IGNORECASE)
 
 
 def _slope(quantity: _Quantity, formulas: list[str], of: frozenset[str]) -> _Quantity:

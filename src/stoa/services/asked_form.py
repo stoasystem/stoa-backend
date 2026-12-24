@@ -247,7 +247,8 @@ _PER = frozenset({"pro", "per", "par", "je", "al", "all'ora", "alla"})
 
 _APOSTROPHES = str.maketrans({"’": "'", "‘": "'", "ʼ": "'", "ß": "ss", "⋅": "·", "∙": "·"})
 _QUOTED = re.compile(r"«[^»]*»|“[^”]*”|„[^“”]*[“”]|\"[^\"]*\"")
-_SENTENCE_END = re.compile(r"(?<=[.?!:])\s+|\n+")
+# `(i.e. what frequency in Hz)`: that dot ends no sentence.
+_SENTENCE_END = re.compile(r"(?<=[.?!:])(?<!\bi\.e\.)(?<!\be\.g\.)\s+|\n+")
 _TRAILING = ".,;:?!)»”\"'"
 
 
