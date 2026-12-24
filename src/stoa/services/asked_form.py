@@ -590,7 +590,9 @@ _ASKS_LENGTH = re.compile(
     # Not every compound: a Stichprobenumfang or Quartilsabstand is no length.
     r"(?:(?:seiten|kanten|bogen)?längen?|umfang|\w*radius|durchmesser|(?:brennpunkt)?abstand)\b"
     r"|(?:wie gross ist|berechne|bestimme|ermittle)(?: \w+ \$[^$]+\$)? (?:der|den|sein(?:en)?|ihr(?:en)?)"
-    r" (?:umfang|radius|durchmesser|abstand)\b"
+    r" (?:umfang|\w*radius|durchmesser|abstand)\b"
+    # `Wie gross ist der kleinste Wert von $PA+PB$?`: segments put together.
+    r"|(?:wie gross ist|berechne|bestimme) (?:der|den) (?:kleinsten?|grössten?) wert von \$(?-i:[A-Z]{2}\+[A-Z]{2})\$"
     r"|wie gross ist(?: \w+ \$[^$]+\$)? die summe (?:der abstände|(?:der|ihrer|seiner) längen)\b"
     r"|welchen abstand ha(?:t|ben)\b|wie lang (?:war|wird|werden) (?:er|sie|es|der|die|das)\b"
     r"|um wie ?viel ist \w+ \w+ (?:kürzer|länger) als\b"

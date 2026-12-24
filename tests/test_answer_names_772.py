@@ -136,7 +136,7 @@ CASES: list[tuple[dict[str, Any], list[str], list[str]]] = [
     (row("$a=(2,-1,2)$. Wie gross ist $|a|^{2}$?", "9"),
      ["|a|²=9", "|a|^2=9"], ["|a|=9", "|a|²=3", "a²=8"]),
     (row("Bestimme den Kehrwert als Bruch.", "-2/3"),
-     ["2/(-3)", "2/-3", "2 / (-3)", "x=2/(-3)"], ["3/(-2)", "4/(-6)", "-2/(-3)", "2/3", "2/(3)"]),
+     ["2/(-3)", "2/-3", "2 / (-3)", "x=2/(-3)", "4/(-6)"], ["3/(-2)", "4/(-3)", "-2/(-3)", "2/3", "2/(3)"]),
     (row("Wie viele Säcke werden voll, und wie viele Bälle bleiben übrig?", "4; 3", "4, 3",
          en="How many bags are full, and how many balls are left over?",
          fr="Combien de sacs sont pleins et combien de balles restent ?",

@@ -269,7 +269,7 @@ _ALSO_ASKED = re.compile(
 )
 _ASKS_SQUARE = re.compile(rf"\bdas quadrat (?:von|der strecke) {_FORMULA}", re.IGNORECASE)
 _ASKS_A_SQUARE = re.compile(r"\b(?:wie gross ist|berechne|bestimme|werte für) das quadrat (?:der|des|dieser)\b", re.IGNORECASE)
-_FROM_TO = re.compile(r"\bvon \$([A-Z]'?)\$ (?:nach|bis|zu|und) \$([A-Z]'?)\$")
+_FROM_TO = re.compile(r"\b(?:von|(?:Abstand|Entfernung) zwischen) \$([A-Z]'?)\$ (?:nach|bis|zu|und) \$([A-Z]'?)\$")
 _ASKS = (
     r"(?:berechne|bestimme|ermittle|was ist|wie (?:gross|lang|hoch|breit|weit|viel) (?:ist|sind|muss|war)"
     r"|wie viele? \S+ (?:misst|ist|hat|beträgt)|welche[nr]? (?:wert|zahl) (?:hat|muss|ist)"
@@ -312,7 +312,7 @@ _ONLY_THE_VALUE = re.compile(
 )
 _SOLVES = re.compile(rf"\blöse\b[^$?]*{_FORMULA}(?: nach {_FORMULA} auf)?", re.IGNORECASE)
 _ASKS_NOUN = re.compile(
-    rf"\b(?i:{_ASKS})\s+(?:der|die|das|den|ihr\w*|sein\w*)\s+"
+    rf"\b(?i:{_ASKS})\s+(?:der|die|das|den|ihr\w*|sein\w*|diese[rsn]?)\s+"
     r"((?:[a-zäöü]+\s+){0,2}(?:[A-ZÄÖÜ]\w+-)?[A-ZÄÖÜ]\w+)"
     rf"(?:(\s+(?:des|der|von)\b[^$?.]{{0,40}}?)?\s+{_FORMULA})?"
 )
@@ -552,7 +552,9 @@ def _read(prompt: str) -> _Named:
     also |= _at_a_place(text, asked, also)
     also |= frozenset().union(*(_spellings(name) for name in _ALSO_ASKED.findall(asking)))
     also |= {f"{_canonical(name)}^2" for name in _ASKS_SQUARE.findall(asking)}
-    if quantity is not None and "verschiebung" in quantity.names or re.search(r"abstand|weit|entfern", question):
+    if quantity is not None and "verschiebung" in quantity.names or re.search(
+        r"abstand|weit|entfern", question, re.IGNORECASE
+    ):
         also |= {_canonical(a + b) for ends in _FROM_TO.findall(question) for a, b in (ends, ends[::-1])}
     if re.search(r"\bkleinste[rn]? (?:mögliche[rn]? )?wert\b", question, re.IGNORECASE):
         also |= {"min", "minimum", "minimo"}
@@ -567,7 +569,7 @@ def _read(prompt: str) -> _Named:
     )
     return _Named(
         asked,
-        _of_its_kind(quantity, question) if quantity is not None else None,
+        _of_its_kind(quantity, question, text) if quantity is not None else None,
         frozenset(letters), frozenset(given), frozenset(given_as_written),
         orders, listed, also, never, _index(question),
         re.search(r"gesamt(?!heit)", question, re.IGNORECASE) is not None,
@@ -599,7 +601,11 @@ def _which(question: str) -> _Quantity | None:
 
 
 # `Wie viele Meter Zaun braucht man, um es einzuzäunen?`: a perimeter by another name.
-_ALL_AROUND = re.compile(r"\bzaun braucht man\b|\bwie lang ist (?:der ganze rand|eine runde)\b", re.IGNORECASE)
+_ALL_AROUND = re.compile(
+    r"\bzaun braucht man\b|\bwie lang ist (?:der ganze rand|eine runde)\b"
+    r"|\bsind (?:seine|ihre|die|alle) (?:\w+ )?seiten zusammen lang\b",
+    re.IGNORECASE,
+)
 
 
 def _length(text: str, question: str) -> _Quantity:
@@ -651,9 +657,14 @@ def _at_a_place(text: str, asked: frozenset[str], also: frozenset[str]) -> froze
     return frozenset({f"f({place})", f"y({place})"})
 
 
-def _of_its_kind(quantity: _Quantity, question: str) -> _Quantity:
+_ABOUT_VOLTAGE = re.compile(r"spannung|\d V\b", re.IGNORECASE)
+
+
+def _of_its_kind(quantity: _Quantity, question: str, text: str) -> _Quantity:
     """The names of the force or the energy a question asks for, without those of another."""
     names = quantity.names
+    if "epot" in names and _ABOUT_VOLTAGE.search(text):
+        names -= {"u", "δu"}  # `U` is the voltage there
     if names == frozenset({"f"}) and quantity.strict:
         names = names.union(*(more for asked, more in _FORCES if asked.search(question)))
     elif "ekin" in names:

@@ -17,7 +17,7 @@
 - **what is rounded** before the result (`3.84≈3.8`), a decimal before its fraction
   (`-0.25=-1/4`), a part `des Kreises`, a weight `42 kg schwer`;
 - **the prompt's own words** once more: `34 Blätter Papier`, `50 Schüler` for the size of a sample,
-  `10% jedes Mal`, `8%=0.08`; and one name for both values (`AC=14;AC=6`).
+  `10% jedes Mal`, `8%=0.08`, `2+3=5` for the other part of 5; and one name for both values (`AC=14;AC=6`).
 
 What a reading leaves is judged like any other answer. `is_another` finds what is not the answer
 though its number is: `3.050` for three significant figures, `a=(1;1)` where `$a+b$` is asked.
@@ -67,6 +67,10 @@ def _result(calculation: str, prompts: list[str]) -> list[str]:
 
 def _steps(answer: str, prompts: list[str]) -> Iterator[str]:
     said = _TIMES_X.sub("·", answer.replace("÷", ":"))
+    # `180°-120°=60°;90°-60°=30°`: every number of an angle has its sign.
+    degrees = "°" in said and not re.search(r"sin|cos|tan|'", said)
+    if degrees:
+        said = said.replace("°", "")
     steps = [step.strip() for step in _NEXT_STEP.split(said)]
     if not 2 <= len(steps) <= _MOST_STEPS:
         return
@@ -82,7 +86,7 @@ def _steps(answer: str, prompts: list[str]) -> Iterator[str]:
                 return
             found = [step.rpartition("=")[2]]
         results.append(found[0])
-    yield results[-1]
+    yield f"{results[-1]}°" if degrees and answer.endswith("°") else results[-1]
 
 
 # --- the condition the prompt gives ---------------------------------------------------------------------
@@ -207,7 +211,7 @@ _DIVISORS = (
 def _divisor(answer: str, prompts: list[str]) -> Iterator[str]:
     name, equals, value = answer.partition("=")
     asked = [names for asks, names in _DIVISORS if asks.search(_question(prompts[0]))]
-    if equals and len(asked) == 1 and name in asked[0]:
+    if equals and len(asked) == 1 and name.replace(".", "") in asked[0]:
         yield value
 
 
@@ -568,7 +572,40 @@ def _sample(answer: str, prompts: list[str]) -> Iterator[str]:
                 return
 
 
+_TWO_PARTS = re.compile(r"\bzerlege (\d+) in zwei teile\. ein teil ist (\d+)\b")
+_CHECKED = re.compile(r"\bmit einer malrechnung\b.*\bergebnis von \$?(\d+) ?(?::|\\div) ?(\d+)\b")
+_THREE_NUMBERS = re.compile(r"(\d+)([+·])(\d+)=(\d+)")
+
+
+def _missing_part(answer: str, prompts: list[str]) -> Iterator[str]:
+    """`2+3=5` for the part that 5 has beside 2, and `6·6=36` for 36:6 checked by a
+    multiplication: the other two numbers are the prompt's."""
+    text = _low(prompts[0])
+    left, equals, right = _TIMES_X.sub("·", answer).partition("=")
+    if equals and re.fullmatch(r"\d+", left):
+        left, right = right, left
+    said = _THREE_NUMBERS.fullmatch(f"{left}={right}")
+    for sign, asked in (("+", _TWO_PARTS.search(text)), ("·", _CHECKED.search(text))):
+        if said is None or asked is None or said.group(2) != sign:
+            continue
+        first, second, whole = int(said.group(1)), int(said.group(3)), int(said.group(4))
+        total, given = map(int, asked.groups())
+        if whole == total == (first + second if sign == "+" else first * second) and given in {first, second}:
+            yield str(second if first == given else first)
+
+
+_ANGLED = re.compile(r"(?:an? )?(right|acute|obtuse)[ -]angled(?: triangle)?")
+
+
+def _angled(answer: str, prompts: list[str]) -> Iterator[str]:
+    """`right angled` and `a right-angled triangle`, where the kind of triangle is asked for."""
+    said = _ANGLED.fullmatch(answer)
+    if said is not None and written_form.asks(prompts, r"\bwas für ein dreieck\b|\bkind of triangle\b"):
+        yield f"{said.group(1)}-angled"
+
+
 _RULES = (
+    _missing_part, _angled,
     _function, _scalar_product, _percent_as_decimal, _same_name, _material, _sample,
     _steps, _condition, _side, _sizes, _change_of, _divisor, _by_their_places, _named_list, _for_each,
     _greatest, _made_simpler, _rounded, _decimal_first, _of_the_whole, _weight,

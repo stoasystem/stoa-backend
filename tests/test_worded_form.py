@@ -98,7 +98,7 @@ def test_another_multiple_or_another_question_stays_wrong() -> None:
     "answer",
     ["drei Viertel", "3 Viertel", "dreiviertel", "three quarters", "three-quarters",
      "three fourths", "trois quarts", "tre quarti", "3/4 des Kreises", "drei Viertel des Kreises",
-     "three quarters of the circle"],
+     "three quarters of the circle", "sechs Achtel"],
 )
 def test_a_fraction_in_words(answer: str) -> None:
     assert right(answer, PART)
@@ -106,7 +106,7 @@ def test_a_fraction_in_words(answer: str) -> None:
 
 
 @pytest.mark.parametrize(
-    "answer", ["zwei Viertel", "drei Achtel", "sechs Achtel", "drei", "Viertel", "3/4 der Schnur"]
+    "answer", ["zwei Viertel", "drei Achtel", "fünf Achtel", "drei", "Viertel", "3/4 der Schnur"]
 )
 def test_another_fraction_in_words_stays_wrong(answer: str) -> None:
     assert not right(answer, PART)

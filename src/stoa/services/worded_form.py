@@ -482,6 +482,9 @@ def value_of(text: str) -> Fraction | None:
     # `45% von 1200` is `45/100·1200` and `4/13 von 169` is `4/13·169`; `3 von 5` is no product.
     plain = part_of(text)
     plain = re.sub(r"(\d+(?:\.\d+)?)%", r"(\1/100)", plain)
+    if ":" in plain:
+        # `6/7:2/7`, `6:2/5`: beside the sign of a division the bar makes a fraction.
+        plain = re.sub(r"(?<![\d./^)])(\d+/\d+)(?![\d./^!])", r"(\1)", plain)
     plain = re.sub(r" ?x ?", "*", plain.replace("·", "*").replace(":", "/")).strip()
     if "**" in plain or "//" in plain or re.search(r"[^\W\d_]", plain):
         return None

@@ -123,9 +123,12 @@ prompt asks for the decimal, for a rounded value or a time of day
 (`written_form.takes_equal_fraction`; decided in stoa-backend#772). The prefix of a unit
 keeps its case: `3 MA` is not `3 mA`.
 
-Otherwise it does not make different writings of a value equal. `4/6` is not `2/3`: several exercises ask
-for the reduced fraction, so which equivalent forms count is the author's call,
-written down as `accepted_answers` (a mixed number, a decimal, a value with its
+A fraction that is equal to the author's counts too (`2/12` for `1/6`), unless a prompt asks for
+the reduced or the expanded fraction or has it picked out of several
+(`written_form.equal_fractions`; decided in stoa-backend#772).
+
+Otherwise it does not make different writings of a value equal: which other forms count is the
+author's call, written down as `accepted_answers` (a mixed number, a decimal, a value with its
 unit). Before this, the prompts wrote `π ≈ 3,14` while the keys said `31.4`, and a
 student who answered in the prompt's own notation was marked wrong.
 """
@@ -705,7 +708,7 @@ def judge_challenge(
         several += written_form.in_the_gap(submitted, asked)
     if locale == "it" and (half := re.fullmatch(r"\s*2\s?p\s*=(.*)", submitted)) and (
         asked_name.takes_half_perimeter(asked)
-        and any("perimetro" in prompt.lower() for prompt in prompts)  # no `circonferenza`
+        and any(re.search(r"perimetro|\bi suoi \d lati\b", prompt, re.IGNORECASE) for prompt in prompts)  # no `circonferenza`
     ):
         several.append(f"p={half.group(1)}")  # `2p = 26`, the perimeter
     if locale in {"en", "it"} and "scheitelpunkt" in asked.lower() and not re.search(r"\b[SV]\b", asked):
@@ -733,6 +736,7 @@ def judge_challenge(
                 *rounded_form.readings(answer, prompts, str(key)),
                 *solution_form.readings(answer, prompts, by_author, names, str(key)),
                 *(written_form.fractions_as_decimals(answer) if decimal else ()),
+                *written_form.equal_fractions(answer, normalize_answer(key), prompts),
                 *asked_name.readings(answer, asked, names, points),
                 *asked_form.readings(answer, prompts, figure),
             )
