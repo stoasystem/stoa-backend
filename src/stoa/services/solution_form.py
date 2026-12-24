@@ -139,7 +139,7 @@ def _at_the_point(answer: str, prompts: list[str], written: frozenset[str]) -> I
     question = written_form.sentence_asked(prompts[0])
     points = set(re.findall(r"\$([A-Z])\$", question))
     said = re.fullmatch(r"([a-z][a-z]{0,3}?|[a-z]_[a-z]{1,3}?)[_,]{0,2}([a-z])=(.+)", answer)
-    if len(points) != 1 or said is None:
+    if len(points) != 1 or said is None or "?" not in question:
         return
     point = points.pop()
     if said.group(2) == point.lower() and any(name.endswith(point) for name in written) and re.search(
