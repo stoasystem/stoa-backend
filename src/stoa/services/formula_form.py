@@ -177,7 +177,7 @@ _CHANGE = re.compile(
 
 
 def _change(answer: str, prompts: list[str]) -> Iterator[str]:
-    match = re.fullmatch(rf"[△δ] ?(({_LETTER}(?:_?\w)?)=.+)", answer)
+    match = re.fullmatch(rf"[△δ] ?(({_LETTER}(?:_?\w{{1,4}})?)=.+)", answer)
     question = _question(prompts[0])
     if match is not None and _CHANGE.search(question) and (
         asked_name.is_the_letter_of(match.group(2), prompts[0])

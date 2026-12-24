@@ -636,10 +636,12 @@ def _of_its_kind(quantity: _Quantity, question: str) -> _Quantity:
     if names == frozenset({"f"}) and quantity.strict:
         names = names.union(*(more for asked, more in _FORCES if asked.search(question)))
     elif "ekin" in names:
-        if re.search(r"potentiell|lageenergie|höhenenergie", question, re.IGNORECASE):
-            names -= _KINETIC
-        if re.search(r"kinetisch|bewegungsenergie", question, re.IGNORECASE):
-            names -= _POTENTIAL
+        potential = re.search(r"potentiell|lageenergie|höhenenergie", question, re.IGNORECASE)
+        kinetic = re.search(r"kinetisch|bewegungsenergie", question, re.IGNORECASE)
+        if potential:
+            names = names - _KINETIC | (_POTENTIAL if not kinetic else frozenset())
+        if kinetic:
+            names = names - _POTENTIAL | (_KINETIC if not potential else frozenset())
     elif "maximum" in names:
         if re.search(r"kleinst|minim", question, re.IGNORECASE):
             names -= {"max", "maximum", "massimo"}

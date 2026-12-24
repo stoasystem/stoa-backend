@@ -680,6 +680,9 @@ def judge_challenge(
         if right(written[-1]):
             return True
     several = written_form.of_several_numbers(submitted, prompts) + written_form.by_places(submitted, prompts)
+    several += written_form.with_binomials(submitted, asked) + written_form.by_number(submitted, asked)
+    if challenge.get("subject_id") in {"german", "english"}:
+        several += written_form.in_the_gap(submitted, asked)
     if locale == "it" and (half := re.fullmatch(r"\s*2\s?p\s*=(.*)", submitted)) and (
         asked_name.takes_half_perimeter(asked)
         and any("perimetro" in prompt.lower() for prompt in prompts)  # no `circonferenza`
