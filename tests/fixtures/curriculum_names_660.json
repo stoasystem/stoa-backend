@@ -359,7 +359,7 @@
    ]
   },
   "en": {
-   "digest": "1719fc6a7e8d2e7e9f697bea311b21fcd75cb5ca122bdd06697a6eed6c653182",
+   "digest": "9aace1720829b21d0d75832bbc5ca713711a725f8ca41b096cf61a6972a11107",
    "names": [
     ".lessons[0].title=Reading and reducing fractions",
     ".lessons[1].title=Equivalent fractions",
@@ -612,7 +612,7 @@
     ".units[111].title=Angles at parallel lines and geometric proofs",
     ".units[112].title=Congruence and isosceles triangles",
     ".units[113].title=Parallelograms and special quadrilaterals",
-    ".units[114].title=Right triangles and the Pythagorean theorem",
+    ".units[114].title=Right-angled triangles and Pythagoras' theorem",
     ".units[115].title=Special lines in a triangle, incircle and circumcircle",
     ".units[116].title=Similarity and dilation",
     ".units[117].title=Circle theorems: chords, tangents and inscribed angles",
