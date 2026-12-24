@@ -200,7 +200,7 @@ def _canonical_number(match: re.Match[str]) -> str:
     except InvalidOperation:
         return match.group(0)
     if value == value.to_integral_value():
-        return str(value.quantize(Decimal(1)))
+        return str(int(value))  # `quantize` fails above 28 digits
     return format(value.normalize(), "f")
 
 

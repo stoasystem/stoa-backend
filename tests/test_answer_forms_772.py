@@ -4,6 +4,9 @@ their calculation, their two steps or as a fraction."""
 
 from __future__ import annotations
 
+import os
+import subprocess
+import sys
 from typing import Any
 
 import pytest
@@ -250,6 +253,38 @@ CASES: list[tuple[dict[str, Any], list[str], list[str]]] = [
     # The comma in `C(5,0)` separates.
     (row("Wie viel ist $C(5,0)$?", "1"),
      ["C(5,0)=1", "C(5, 0)=1", "C(5;0)=1"], ["C(5,1)=1", "C(6,0)=1", "C(5,0)=5"]),
+    # --- after the release of the thirteenth sample ---
+    # At which value of the variable, in the words of each language.
+    *((row(prompt, "3", "x=3"),
+       ["pour x=3", "per x=3", "bei x=3", "at x=3", "für x=3", "for x=3"],
+       ["pour x=4", "pour y=3", "pour f=3", "ohne x=3"]) for prompt in (
+        "$f(x)=x^{2}-6x+5$. An welcher Stelle wechselt $f$ von fallend zu steigend?",
+        "$f(x)=x^{2}-6x$. Für welches $x$ ist $f'(x)=0$?",
+    )),
+    (row("Löse $x+4=7$.", "3", "x=3"), ["x=3"], ["pour x=3"]),
+    # Radians written out, where the author lists `rad`.
+    (row("Wie gross ist die kleinste positive Periode von $y=\\sin (2x)$? ($x$ im Bogenmass)",
+         "π", "pi", "π rad"),
+     ["π rad", "π radians", "pi radians", "π radianti", "π Radiant", "pi Radiant"],
+     ["2π radians", "π Grad", "π degrees", "π rad/s"]),
+    (row("Wie gross ist der Umfang in m?", "2", "2 m"), ["2 m"], ["2 radians", "2 Radiant"]),
+    # The period the question asks for.
+    (row("Eine Lampe brennt täglich 5 h. Wie viele kWh spart man pro Tag? (nur Zahl)", "0.16", "0.16 kWh"),
+     ["0.16 kWh pro Tag", "0.16 kWh/Tag", "0.16 kWh am Tag", "0.16 kWh per day", "0.16 kWh a day",
+      "0.16 kWh par jour", "0.16 kWh al giorno", "0.16 pro Tag"],
+     ["0.16 kWh pro Stunde", "0.16 kWh/h", "0.16 kWh pro Woche", "0.17 kWh pro Tag", "0.16 kW pro Tag",
+      "0.16 kWh pro Tag pro Tag", "0.16 ad"]),
+    (row("Wie viele Kilometer sind das durchschnittlich pro Stunde?", "12", "12 km", "12 km/h"),
+     ["12 km pro Stunde", "12 km/h", "12 pro Stunde"],
+     ["12 km/h pro Stunde", "12 km pro Tag", "12 km pro Minute"]),
+    (row("Wie viele Wellen empfängt er pro Sekunde (also welche Frequenz in Hz)?", "440", "440 Hz"),
+     ["440 pro Sekunde"], ["440 Hz pro Sekunde"]),
+    (row("Wie viele Tage braucht man bei 40 Stück pro Tag?", "15", "15 Tage"),
+     ["15 Tage"], ["15 pro Tag", "15 Tage pro Tag"]),
+    (row("Eine Pumpe fördert 12 l pro Minute. Wie viele Liter sind das in 5 Minuten?", "60", "60 l"),
+     ["60 l"], ["60 l pro Minute", "60 l/min"]),
+    # A fraction of a decimal number is read as a result too, and is no error.
+    (row("Berechne $x$.", "0.8125"), ["6.5:8=0.8125"], ["6.5:8=6.6/8", "x=6.5/0"]),
 ]
 
 
@@ -282,3 +317,24 @@ def test_the_italian_name_of_a_perimeter(german: str, italian: str, locale: str,
     challenge = row(german, "26", "26 cm", it=italian)
     assert judge_challenge("2p = 26 cm", challenge, locale=locale) is right
     assert not judge_challenge("2p = 13 cm", challenge, locale=locale)
+
+
+@pytest.mark.parametrize(
+    "answer",
+    [
+        "x=6.5/8", "2·3=6.5/8", "x=6.5/0", "3/0", "0/0", "3x+4=22;x=6.5/8",
+        # More digits than a decimal keeps, and what an ambiguous pattern would try for hours.
+        "9" * 200, "9" * 40 + ".5", "x=" + "9" * 40, "1.1" * 60, "a" * 200, "1 " * 100, "(" * 200,
+        "kgV(4,6)=12" + "a" * 60 + "!", "(((((((9^9)^9)^9)^9)^9)^9)^9)", "2(" * 80 + ")" * 40,
+    ],
+)
+def test_no_answer_stops_the_judge(answer: str) -> None:
+    """In a process of its own, so that an endless match fails the test and does not hang it."""
+    code = (
+        "import sys; from stoa.services.answer_judging import judge_challenge as judge\n"
+        "for prompt in ('Berechne $x$.', 'Wie gross ist das kgV von 4 und 6?'):\n"
+        "    exercise = {'type': 'text_input', 'prompt': prompt, 'correct_answer': '7'}\n"
+        "    assert judge(sys.argv[1], exercise) is False\n"
+    )
+    environment = os.environ | {"PYTHONPATH": os.pathsep.join(filter(None, sys.path)), "PYTHONUTF8": "1"}
+    subprocess.run([sys.executable, "-c", code, answer], check=True, timeout=20, env=environment)

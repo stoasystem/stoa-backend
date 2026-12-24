@@ -429,6 +429,7 @@ _OPERATIONS = {
 
 
 #: The highest power a pupil writes in a calculation that is worked out here.
+_LONGEST_VALUE = 4000  # bits
 _HIGHEST_POWER = 12
 
 
@@ -438,6 +439,12 @@ def _root(value: Fraction) -> Fraction:
     if value < 0 or Fraction(parts[0] ** 2, parts[1] ** 2) != value:
         raise ValueError(value)
     return Fraction(*parts)
+
+
+def number(text: str) -> Fraction:
+    """A written number, `6.5/8` too, which `Fraction` does not read. Not for a zero below."""
+    above, _, below = text.partition("/")
+    return Fraction(above) / Fraction(below or 1)
 
 
 def part_of(text: str) -> str:
@@ -453,7 +460,11 @@ def value_of(text: str) -> Fraction | None:
             power = of(node.right)
             if power.denominator != 1 or not 0 <= power <= _HIGHEST_POWER:
                 raise ValueError(text)
-            return of(node.left) ** int(power)
+            base = of(node.left)
+            # A power of a power of a power grows beyond what can be worked out.
+            if max(abs(base.numerator), base.denominator).bit_length() * power > _LONGEST_VALUE:
+                raise ValueError(text)
+            return base ** int(power)
         if isinstance(node, ast.Call) and isinstance(node.func, ast.Name) and len(node.args) == 1:
             return _root(of(node.args[0]))
         if isinstance(node, ast.BinOp) and type(node.op) in _OPERATIONS:
@@ -488,7 +499,7 @@ def _calculated(answer: str, _prompts: list[str]) -> Iterator[str]:
     ):
         return
     value = value_of(match.group(1))
-    if value is not None and not match.group(2).endswith("/0") and value == Fraction(match.group(2)):
+    if value is not None and not match.group(2).endswith("/0") and value == number(match.group(2)):
         yield match.group(2) + match.group(3)
 
 
