@@ -192,7 +192,14 @@ def _angle_function(answer: str, prompts: list[str]) -> Iterator[str]:
     used = set(re.findall(r"sin|cos|tan", calculation))
     if result is None or result.group(1).endswith("/0") or not used:
         return
+    given = {(function, angle): number for function, angle, number in _GIVEN_FUNCTION.findall(prompts[0])}
     shown = set(re.findall(r"\\(sin|cos|tan)\b", prompts[0]))
+    for angle in {angle for _function, angle in given}:
+        sine, cosine = given.get(("sin", angle)), given.get(("cos", angle))
+        if sine and cosine and float(cosine):
+            # `tan 37°` where the prompt gives `sin 37° = 0.6, cos 37° = 0.8`.
+            given.setdefault(("tan", angle), f"{sine}/{cosine}")
+            shown.add("tan")
     works = re.search(r"\d ?[+\-·*] ?\(?-?\d", _ANY_FUNCTION.sub("1", calculation))
     # `tan 45°` is 1 too, but no working for `cos 0°`; `22+20·sin(30°)` works a height out.
     if not (
@@ -200,7 +207,6 @@ def _angle_function(answer: str, prompts: list[str]) -> Iterator[str]:
     ):
         return
     value = float(worded_form.number(result.group(1)))
-    given = {(function, angle): number for function, angle, number in _GIVEN_FUNCTION.findall(prompts[0])}
     if all(
         any(worth is not None and abs(worth - value) < 1e-9 for worth in (angle_value(side), angle_value(side, given)))
         for side in calculation.split("=")
@@ -210,7 +216,7 @@ def _angle_function(answer: str, prompts: list[str]) -> Iterator[str]:
 
 _CHANGE = re.compile(
     r"\bnimmt\b.*\b(?:zu|ab)\b|änder(?!ungsrate)|\bgedehnt\b|zunahme|abnahme|differenz(?!enverfahren)|unterschied|verlänger"
-    r"|verkürz|werden frei\b|wird frei\b|benachbart|bindungsenergie",
+    r"|verkürz|um wie ?viele?\b[^?]*\bverkleiner|werden frei\b|wird frei\b|benachbart|bindungsenergie",
     re.IGNORECASE,
 )
 

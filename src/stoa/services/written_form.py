@@ -518,6 +518,19 @@ def _whose(answer: str, prompts: list[str]) -> Iterator[str]:
             yield match.group(2)
 
 
+# `Ist $-2a$ grösser, antworte 1, kleiner $-1$`: each word has its number.
+_CODED = re.compile(r"\bgrösser, antworte 1, kleiner \$?-1\b")
+_CODES = {
+    word: code
+    for code, words in {
+        "1": "grösser|larger|greater|bigger|plus grand|maggiore",
+        "-1": "kleiner|smaller|less|plus petit|minore",
+        "0": "gleich|equal|égal|uguale",
+    }.items()
+    for word in words.split("|")
+}
+
+
 def _asked_thing(answer: str, prompts: list[str]) -> Iterator[str]:
     items = [_NAMED_ITEM.fullmatch(item.strip()) for item in answer.split(";")]
     if not all(items):
@@ -527,6 +540,10 @@ def _asked_thing(answer: str, prompts: list[str]) -> Iterator[str]:
         return
     if len(named) == 1:
         name, value = named[0]
+        if _CODED.search(_question(prompts[0])):
+            if _CODES.get(name) == value:
+                yield value  # not `larger: -1`
+            return
         # `höchstens 5` says something else than `Summe: 5`.
         if re.search(r"[=:]", answer) and _asks(prompts, _ASKED_THING.format(re.escape(name))):
             yield value
@@ -995,14 +1012,16 @@ _BINOMIAL = re.compile(r"(?<![^\W_])C\s*\(\s*(\d{1,2})\s*[,;|]\s*(\d{1,2})\s*\)"
 # `7C2`, `7 über 2`, `7 choose 2`; `7!/(2!·5!)`.
 _N_OVER_K = re.compile(r"(?<![\w.,])\(?(\d{1,2})\s?(?:C|nCr|über|choose|parmi|su)\s?(\d{1,2})(?![\w.,])\)?")
 _FACTORIAL = re.compile(r"(?<![\w.,])(\d|1\d)!(?!!)")
+_FACTORIAL_OF_DIFFERENCE = re.compile(r"\((\d|1\d)\s?-\s?(\d|1\d)\)(?=!(?!!))")
 _POINT_C = re.compile(
     r"\bpunkte?n?\b|koordinat|\bgeraden?\b|(?<!pascalschen )\bdreiecks?\b|viereck|\bC\b(?!\s*\(\s*\w+\s*,)|\bABC",
     re.IGNORECASE,
 )
 # Where a pupil may count with one: choices, Pascal's triangle, `$(a+b)^{5}$`, `$B(4,\\frac{1}{2})$`.
+_PERMUTED = re.compile(r"(?<![\w.,])(\d{1,2})\s?n?P\s?(\d{1,2})(?![\w.,])")  # `6P2`
 _COUNTS_CHOICES = re.compile(
     r"\bC\s*\(\d|\bpascal|binomialkoeff|\bentwicklung von|ohne zurücklegen|ausgewählt|\bB\\left\(\d"
-    r"|\bwie viele (?:\w+ ){0,2}(?:möglichkeiten|kombinationen|arten|stichproben|ergebnisse"
+    r"|\bwie viele (?:\w+ ){0,2}(?:möglichkeiten|kombinationen|variationen|permutationen|arten|stichproben|ergebnisse"
     r"|händedrücke|teilmengen|diagonalen|paare|spiele|strecken|geraden)\b",
     re.IGNORECASE,
 )
@@ -1014,7 +1033,9 @@ def with_binomials(submitted: str, prompt: str) -> list[str]:
     """The result of `C(8,2)=28` or `C(4,2)·2^2=24`, if each step is right. Read as typed:
     normalized, `8,2` is a decimal. Not where the prompt may have a point `C`."""
     submitted = _N_OVER_K.sub(r"C(\1,\2)", submitted)
-    if len(submitted) > _LONGEST_CALCULATION or not (_BINOMIAL.search(submitted) or _FACTORIAL.search(submitted)) or (
+    if len(submitted) > _LONGEST_CALCULATION or not any(
+        sign.search(submitted) for sign in (_BINOMIAL, _FACTORIAL, _PERMUTED)
+    ) or (
         _POINT_C.search(prompt) or not _COUNTS_CHOICES.search(prompt)
     ):
         return []
@@ -1028,6 +1049,9 @@ def with_binomials(submitted: str, prompt: str) -> list[str]:
     named = _NAME_FIRST.fullmatch(submitted)
     name, submitted = (f"{named.group(1)}=", named.group(2)) if named else ("", submitted)
     plain = _BINOMIAL.sub(lambda match: str(math.comb(int(match.group(1)), int(match.group(2)))), submitted)
+    plain = _PERMUTED.sub(lambda match: str(math.perm(int(match.group(1)), int(match.group(2)))), plain)
+    # `6!/(6-2)!`
+    plain = _FACTORIAL_OF_DIFFERENCE.sub(lambda match: str(max(int(match.group(1)) - int(match.group(2)), 0)), plain)
     plain = _FACTORIAL.sub(lambda match: str(math.factorial(int(match.group(1)))), plain)
     *steps, last = re.sub(r"\s*([·*×+:/^()=-])\s*", r"\1", plain.replace("−", "-").replace("²", "^2").replace("³", "^3").strip()).split("=")
     result = re.fullmatch(rf"({_NUMBER})([^\d]*)", last)

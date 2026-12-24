@@ -116,6 +116,7 @@ those rules. What is written around the value (`= 4`, `L={1; 2}`, `2 t = 2000 kg
 `noch 45 Sekunden`, `Ecken: 8; Kanten: 12`) is left out by `written_form`.
 A formula, π as 3.14, an angle function or a `Δ` in the working (`P=W/t=2500 W`,
 `9π=28.26`, `tan 45°=1`, `ΔR=4 Ω`) is left out by `formula_form` (#772).
+A result rounded as the prompt asks (`5·sin(60°)=4.3 m`, `4.33≈4.3`) is read by `rounded_form`.
 
 A fraction that is exactly equal to a decimal key counts (`1/2` for `0.5`) unless the
 prompt asks for the decimal, for a rounded value or a time of day
@@ -137,7 +138,7 @@ import re
 import unicodedata
 from typing import Any
 
-from stoa.services import asked_form, asked_name, formula_form, solution_form, worded_form, written_form
+from stoa.services import asked_form, asked_name, formula_form, rounded_form, solution_form, worded_form, written_form
 
 #: How many alternative answers one exercise may list, and how long each may be.
 MAX_ACCEPTED_ANSWERS = 20
@@ -729,6 +730,7 @@ def judge_challenge(
                 *worded_form.readings(answer, prompts),
                 *written_form.readings(answer, prompts),
                 *formula_form.readings(answer, prompts, names),
+                *rounded_form.readings(answer, prompts, str(key)),
                 *solution_form.readings(answer, prompts, by_author, names, str(key)),
                 *(written_form.fractions_as_decimals(answer) if decimal else ()),
                 *asked_name.readings(answer, asked, names, points),
