@@ -257,6 +257,18 @@ TEXT: dict[str, dict[str, str]] = {
         "fr": "Une figure par option, vide lorsqu’une option n’en a pas.",
         "it": "Una figura per opzione, vuota dove un’opzione non ne ha.",
     },
+    "curriculum_issue.passage_field_missing": {
+        "de": "Dem Lesetext fehlt: {fields}.",
+        "en": "The reading text is missing: {fields}.",
+        "fr": "Il manque au texte à lire : {fields}.",
+        "it": "Al testo da leggere manca: {fields}.",
+    },
+    "curriculum_issue.passage_too_long": {
+        "de": "Das Feld «{field}» des Lesetexts ist länger als {limit} Zeichen.",
+        "en": "Field '{field}' of the reading text is longer than {limit} characters.",
+        "fr": "Le champ « {field} » du texte à lire dépasse {limit} caractères.",
+        "it": "Il campo «{field}» del testo da leggere supera {limit} caratteri.",
+    },
     "curriculum_issue.sections_not_a_list": {
         "de": "Die Erklärkarten der Lektion müssen eine Liste sein.",
         "en": "The lesson's explanation cards must be a list.",

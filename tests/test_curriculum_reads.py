@@ -25,7 +25,10 @@ again when they began to carry the constellation zones (#753): `zones` and
 `zoneDependencies` are new, every other field is as it was; and again when
 they began to carry the horizon chapters (#754): `horizonChapters` is new, and
 empty. And again when the big zones were cut finer (2026-12-22): only `zones`,
-`zoneDependencies` and `horizonChapters` differ.
+`zoneDependencies` and `horizonChapters` differ. And again when the last zone
+loops went (2026-12-24): six stars changed zone and two stars lost a
+prerequisite, so only `zones`, `zoneDependencies`, `prerequisites` and those two
+stars' own prerequisites differ.
 
 To record them again: `STOA_RECORD_CURRICULUM_READS=1 pytest
 tests/test_curriculum_reads.py -k responses_are_the_ones_main_gave`.

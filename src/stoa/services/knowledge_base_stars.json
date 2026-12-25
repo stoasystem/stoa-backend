@@ -1437,9 +1437,7 @@
    },
    "description": "Mit Adjektiven beschreiben, Komparativ und Superlativ bilden und vergleichen sowie Wörter mit Vor- und Nachsilben erschliessen.",
    "order": 2,
-   "prerequisites": [
-    "englisch-ich-aussehen-und-koerpersprache"
-   ]
+   "prerequisites": []
   },
   "englisch-woerter-praepositionen-adverbien-und-verbindungswoerter": {
    "topic_id": "englisch-woerter",
@@ -2696,8 +2694,7 @@
     "physik-mechanik-arbeit-leistung-und-einfache-maschinen",
     "physik-mechanik-bewegung-geschwindigkeit-und-beschleunigung",
     "physik-mechanik-kraefte-elastische-kraft-und-reibung",
-    "physik-mechanik-masse-dichte-und-gewichtskraft",
-    "physik-waerme-teilchenmodell-temperatur-und-waerme"
+    "physik-mechanik-masse-dichte-und-gewichtskraft"
    ]
   },
   "physik-mechanik-freier-fall-und-wurfbewegungen": {

@@ -17,6 +17,7 @@ from stoa.db.repositories import practice_repo, review_repo
 from stoa.models.practice import DEFAULT_CHALLENGE_TYPE
 from stoa.services import (
     exercise_localization,
+    exercise_passage,
     grid_drawing,
     message_catalog,
     review_scheduler,
@@ -152,6 +153,7 @@ def due_review(
                 "subjectId": _text(card.get("subject_id")) or _text(challenge.get("subject_id")),
                 "topicId": _text(card.get("topic_id")) or _text(challenge.get("topic_id")),
                 "prompt": _text(shown.get("prompt")),
+                **({"passage": passage} if (passage := exercise_passage.shown(challenge)) else {}),
                 "options": [str(option) for option in (shown.get("options") or [])],
                 **(
                     {"figure": grid_drawing.render(challenge), "grid": grid_drawing.client_grid(challenge)}

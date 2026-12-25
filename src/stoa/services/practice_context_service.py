@@ -24,6 +24,8 @@ from stoa.db.repositories import practice_repo
 from stoa.models.practice import DEFAULT_CHALLENGE_TYPE
 from stoa.services import (
     curriculum_service,
+    exercise_passage,
+    figure_svg,
     grid_drawing,
     knowledge_map_service,
     knowledge_mastery_service,
@@ -44,6 +46,7 @@ RECENT_MISTAKE_LIMIT = 3
 
 _MAX_PROMPT_CHARS = 400
 _MAX_ANSWER_CHARS = 200
+_MAX_FIGURE_CHARS = 600
 
 
 class PracticeContextUnresolved(Exception):
@@ -86,6 +89,10 @@ def resolve(
     if judged is None:
         raise PracticeContextUnresolved("no such knowledge point")
 
+    # Whole, not cut: a question about the end of a text needs the end of it.
+    # `exercise_passage` bounds its length where it is written.
+    passage = exercise_passage.shown(challenge)
+
     return {
         "schemaVersion": SCHEMA_VERSION,
         "challengeId": challenge_id,
@@ -94,6 +101,12 @@ def resolve(
         "subjectId": str(unit.get("subjectId") or ""),
         "challengeType": str(challenge.get("type") or DEFAULT_CHALLENGE_TYPE),
         "challengePrompt": _bounded(challenge.get("prompt"), _MAX_PROMPT_CHARS),
+        **({"challengePassage": passage} if passage else {}),
+        # A chart question keeps its numbers in the chart (#807), and the
+        # assistant is sent words only: what the figure says of itself.
+        "challengeFigure": _bounded(
+            figure_svg.description(challenge.get("figure")), _MAX_FIGURE_CHARS
+        ),
         "lessonTitle": _bounded(lesson.get("title"), _MAX_PROMPT_CHARS),
         "unitTitle": _bounded(unit.get("title"), _MAX_PROMPT_CHARS),
         "topicId": str(unit.get("topicId") or ""),
