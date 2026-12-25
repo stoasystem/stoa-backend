@@ -545,7 +545,7 @@ def _read(prompt: str) -> _Named:
         # The mean of some times is a time.
         for unit in asked_form.asked_units(prompt) & _BY_UNIT.keys():
             quantity = replace(quantity, names=quantity.names | _BY_UNIT[unit].names)
-    units = asked_form.asked_units(prompt) if not asked and quantity is None else frozenset()
+    units = asked_form.asked_units(prompt)
     if not asked and quantity is None and not units:
         # `gib sie in Gramm an: ...`
         said = {asked_form.unit_written(word.lower()) for word in re.findall(r"\bin (\S+) an\b", text)}
@@ -566,6 +566,11 @@ def _read(prompt: str) -> _Named:
             quantity = _PARTICLES if re.search(r"avogadro|\bmol\b", text, re.IGNORECASE) else (
                 _COUNT_OF_DATA if re.search(r"quartil", question, re.IGNORECASE) else _COUNT
             )
+    indexed = re.findall(r"\$\s*([A-Z])_\{?(\d)\}?\s*\$", question)
+    if len(indexed) == 1 and asked == {"".join(indexed[0]).lower()} and re.search(r"\bin \S+\?", question) and not any(
+        re.search(rf"(?<![A-Za-z\\]){indexed[0][0]}(?![A-Za-z_])", formula) for formula in re.findall(_FORMULA, text)
+    ):
+        asked |= {indexed[0][0].lower()}  # `T=400 K` for `$T_{2}$`, where no `$T$` is another
     listed = _listed(asking)
     also, never = _sides(text, asked)
     also |= (_in_point(text, asked) | (_in_sequence(text, asked) - letters)) - given
@@ -597,6 +602,13 @@ def _read(prompt: str) -> _Named:
         never |= {
             name.lower() for name in re.findall(r"[A-Z]", labels.group(0)) if not re.search(rf"\b{name}\b", question)
         }
+    if quantity is not None and not quantity.strict and not re.search(r"quartil|\$Q", text, re.IGNORECASE):
+        never |= {"q1", "q2", "q3"}  # a quartile
+    if quantity is not None and not asked and re.search(r"\bnach \S+ \w+ noch\b|\bjetzt\b", question):
+        # `m0`, `V1`: the value at the beginning.
+        never |= {f"{name}{index}" for name in quantity.names if len(name) == 1 for index in "01"} | {"n0", "n1"}
+    if _BETWEEN_ENDS.search(question) and "indu" not in question:
+        never |= {"u0"}  # the voltage of the source
     if "ffektivwert" in question:
         never |= {"i0", "u0"}  # the greatest value
     orders = tuple(
@@ -701,11 +713,28 @@ def _at_a_place(text: str, asked: frozenset[str], also: frozenset[str]) -> froze
 _ABOUT_VOLTAGE = re.compile(r"spannung|\d V\b", re.IGNORECASE)
 
 
+_BETWEEN_ENDS = re.compile(r"\bSpannung zwischen \$([A-Za-z])\$ und \$([A-Za-z])\$")
+
+
 def _of_its_kind(quantity: _Quantity, question: str, text: str) -> _Quantity:
     """The names of the force or the energy a question asks for, without those of another."""
     names = quantity.names
     if "epot" in names and _ABOUT_VOLTAGE.search(text):
         names -= {"u", "δu"}  # `U` is the voltage there
+    ends = _BETWEEN_ENDS.search(question)
+    if "uind" in names and ends is not None:
+        names |= {f"u{''.join(ends.groups()).lower()}"}
+        if "indu" not in question:
+            names -= {"uind", "u0", "uq", "uh", "e"}  # the voltage of the source
+        if len(set(re.findall(r"\$\s*(R(?:_\{?\w+\}?)?)\s*=", text))) == 1 and re.search(r"schiene", text, re.IGNORECASE):
+            names |= {"ur"}  # the one resistor between the rails
+    if "ekin" in names and re.search(r"\bArbeit\b", question) and "nergie" not in question:
+        names -= _KINETIC | _POTENTIAL | {"em"}
+        if "gegen den Luftwiderstand" in question:
+            names |= {"wl", "wluft", "wair", "waria"}
+    if re.search(r"\bHalbwertszeit", text) and "noch" in question and "m" in names:
+        names |= {"n"}  # what is left of it
+        names |= {f"{letter}({time})" for letter in "mn" for time in re.findall(r"\bnach (\d+) ", question)}
     if names == frozenset({"f"}) and quantity.strict:
         names = names.union(*(more for asked, more in _FORCES if asked.search(question)))
     elif "ekin" in names:
