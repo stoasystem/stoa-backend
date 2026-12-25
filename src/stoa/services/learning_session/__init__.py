@@ -17,7 +17,9 @@ made by `append`. The entry points:
 - `list_for_student` is one student's records, newest first, within a page
   budget, saying whether any were left unread (#431).
 - `between` is one student's records and assistant answers created in a
-  stretch of time, every one of them (#693).
+  stretch of time, every one of them (#693). `between_among` and
+  `records_among` answer the same from index rows a caller has read already
+  (`student_history`).
 - `history` is every message, oldest first, as `Message` values, a question
   sent again read once; the student's `ChatMessage` and the teacher's
   `MessageOut` are built from them.
@@ -36,7 +38,7 @@ will not write, or whose fenced write the table refuses, raises
 """
 
 import uuid
-from collections.abc import Mapping
+from collections.abc import Iterable, Mapping
 from datetime import datetime, timedelta, timezone
 from itertools import islice
 from typing import Any, NamedTuple, Protocol, cast
@@ -47,6 +49,7 @@ from stoa.services.learning_session import _history, _store, _write
 from stoa.services.learning_session._history import Message, message_from_row
 from stoa.services.learning_session._write import Role, append
 from stoa.services.learning_session._store import (
+    NO_MESSAGE_BUT_ANSWERS,
     SessionWriteRefused,
     build_conversation_write_transaction,
     conv_pk,
@@ -56,6 +59,7 @@ __all__ = [
     "Answer",
     "DynamoConversationTable",
     "Message",
+    "NO_MESSAGE_BUT_ANSWERS",
     "STUDENT_LIST_PAGE_BUDGET",
     "StudentPeriod",
     "StudentSessions",
@@ -66,6 +70,7 @@ __all__ = [
     "append",
     "asked_about",
     "between",
+    "between_among",
     "build_conversation_write_transaction",
     "committed_message",
     "conv_pk",
@@ -79,6 +84,7 @@ __all__ = [
     "open",
     "owned_by",
     "read",
+    "records_among",
     "required_conversation_text",
     "retitle",
     "stored_message",
@@ -255,13 +261,51 @@ def between(student_id: str, start: datetime, end: datetime) -> StudentPeriod:
     record, strongly, for its subject. A row whose moment cannot be read falls
     in no stretch.
     """
-    # The index compares stored strings; a day either side covers any offset
-    # a writer used, and each row's moment is judged here.
-    low = (start - timedelta(days=1)).astimezone(timezone.utc).isoformat()
-    high = (end + timedelta(days=1)).astimezone(timezone.utc).isoformat()
+    return _period(
+        _store.student_rows_between(student_id, *_index_range(start, end)), student_id, start, end
+    )
+
+
+def between_among(
+    rows: Iterable[Mapping[str, Any]], student_id: str, start: datetime, end: datetime
+) -> StudentPeriod:
+    """What `between` answers, from index rows already read, oldest first."""
+    low, high = _index_range(start, end)
+    return _period(
+        (
+            row
+            for row in rows
+            if _store.is_record_or_answer(row) and low <= str(row.get("created_at") or "") <= high
+        ),
+        student_id,
+        start,
+        end,
+    )
+
+
+def records_among(rows: Iterable[Mapping[str, Any]], limit: int) -> list[dict]:
+    """The first `limit` session records among index rows already read."""
+    return list(islice((dict(row) for row in rows if _store.is_record(row)), limit))
+
+
+def _index_range(start: datetime, end: datetime) -> tuple[str, str]:
+    """The `created_at` range of the index that holds `[start, end)`.
+
+    The index compares stored strings; a day either side covers any offset a
+    writer used, and `_period` judges each row's moment.
+    """
+    return (
+        (start - timedelta(days=1)).astimezone(timezone.utc).isoformat(),
+        (end + timedelta(days=1)).astimezone(timezone.utc).isoformat(),
+    )
+
+
+def _period(
+    rows: Iterable[Mapping[str, Any]], student_id: str, start: datetime, end: datetime
+) -> StudentPeriod:
     records: list[dict] = []
     messages: list[dict] = []
-    for row in _store.student_rows_between(student_id, low, high):
+    for row in rows:
         if row.get("student_id") != student_id or not _within(row.get("created_at"), start, end):
             continue
         if row.get("entity_type") == "conversation":

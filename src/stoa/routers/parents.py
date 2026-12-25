@@ -15,10 +15,8 @@ from stoa.config import Settings
 from stoa import config
 from stoa.db import table as db_table
 from stoa.db.repositories import (
-    asked_knowledge_repo,
     checkout_command_repo,
     parent_link_repo,
-    question_repo,
     report_repo,
     user_repo,
 )
@@ -52,6 +50,7 @@ from stoa.services import (
     report_service,
     student_activity,
     student_evidence,
+    student_history,
     subscription_service,
     teacher_support_allowance_service,
     usage_period,
@@ -1339,9 +1338,11 @@ async def get_child_summary(
 
     locale = locale_service.reader_locale(actor.user_id)
     evidence = student_evidence.for_student(child_id, locale=locale)
+    # Everything the page reads of the child, once and side by side.
+    history = student_history.read_beside(evidence)
     # "This week" is the Zurich week, turning over when the allowance does (#693).
     week = student_activity.counts(
-        child_id, student_activity.zurich_week(evidence.now), evidence=evidence
+        child_id, student_activity.zurich_week(evidence.now), evidence=evidence, history=history
     )
     latest_report = _latest_report_for_child(actor.user_id, child_id)
 
@@ -1349,18 +1350,15 @@ async def get_child_summary(
     # projection in the reader's language (#674). A stored report's weak points
     # are what was sent that week; they are not counted again here. What the
     # projection reads is #632's, unchanged here.
-    questions = [
-        row
-        for row in _response_items(question_repo.list_questions_by_student(child_id, limit=500))
-        if question_repo.is_question_record(row)
-    ]
     weak = weak_topics.for_student(
         evidence,
-        [*questions, *asked_knowledge_repo.list_for_student(child_id)],
+        [*history.questions(), *history.asked()],
         locale=evidence.content.locale,
     )
 
-    activities = student_activity.recent(child_id, limit=5, evidence=evidence, locale=locale)
+    activities = student_activity.recent(
+        child_id, limit=5, evidence=evidence, locale=locale, history=history
+    )
     if latest_report and (report_activity := _report_activity(latest_report, locale)):
         activities.append(report_activity)
 
@@ -1392,19 +1390,16 @@ async def get_child_learning_profile(
     """Return subject-level profile seeds for an authorized child."""
     child_id = authorized_child.ref.student_id
 
-    questions = [
-        row
-        for row in _response_items(question_repo.list_questions_by_student(child_id, limit=500))
-        if question_repo.is_question_record(row)
-    ]
     evidence = student_evidence.for_student(
         child_id, locale=locale_service.reader_locale(actor.user_id)
     )
+    history = student_history.read_beside(evidence)
     return learning_profile_service.build_learning_profile(
         student_id=child_id,
-        questions=questions,
+        questions=history.questions(),
         evidence=evidence,
-        asked=asked_knowledge_repo.list_for_student(child_id),
+        asked=history.asked(),
+        history=history,
         locale=evidence.content.locale,
     )
 

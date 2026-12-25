@@ -12,7 +12,6 @@ from starlette.concurrency import run_in_threadpool
 from stoa.db import table as db_table
 from stoa.deps import get_actor
 from stoa.db.repositories import (
-    asked_knowledge_repo,
     parent_link_repo,
     question_repo,
     user_repo,
@@ -39,6 +38,7 @@ from stoa.services import (
     locale_service,
     parent_link_service,
     student_evidence,
+    student_history,
     voice_audio,
     voice_questions,
     voice_transcription,
@@ -574,19 +574,17 @@ async def get_learning_profile(
     """Return subject-level activity and topic seeds for a student."""
     student_id = authorized.ref.student_id
 
-    questions = _question_rows(
-        question_repo.list_questions_by_student(student_id, limit=500).get("Items", []),
-        correlation_id,
-    )
     # In the language of whoever reads it: the student, a parent or a teacher.
     evidence = student_evidence.for_student(
         student_id, locale=locale_service.reader_locale(actor.user_id)
     )
+    history = student_history.read_beside(evidence)
     return learning_profile_service.build_learning_profile(
         student_id=student_id,
-        questions=questions,
+        questions=_question_rows(history.questions(), correlation_id),
         evidence=evidence,
-        asked=asked_knowledge_repo.list_for_student(student_id),
+        asked=history.asked(),
+        history=history,
         locale=evidence.content.locale,
     )
 
