@@ -673,6 +673,8 @@ def judge_challenge(
         return False  # `1 4/9` for the point `(13/9)`
     if typed and solution_form.is_another(submitted, str(key), asked):
         return False  # `3.050` for three significant figures, `a=(1;1)` for `$a+b$`
+    if typed and solution_form.is_worth_another(normalize_answer(submitted), normalize_answer(key), asked):
+        return False  # `1+1=2√2`
     if typed and formula_form.names_its_place(normalize_answer(submitted), asked):
         return False  # `n=2n+1` for the `n`th term
 

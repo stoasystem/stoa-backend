@@ -391,7 +391,7 @@ _ASKS_FUNCTION = re.compile(r"\$\\(sin|cos|tan)\s*(\d+)\s*\^\s*\{?\\circ\}?\$")
 
 def _root_value(text: str) -> float | None:
     """The value of a calculation with roots of whole numbers and of such calculations."""
-    if not re.fullmatch(r"[\d+\-·*:/()√ ]{2,60}", text) or "√" not in text:
+    if not re.fullmatch(r"[\d+\-·*:/()√^ ]{2,60}", text) or "√" not in text:
         return None
     plain = re.sub(r"√(\d+)", r"√(\1)", text.replace(":", "/"))
     for _ in range(4):
@@ -404,6 +404,45 @@ def _root_value(text: str) -> float | None:
         before = "·" if re.search(r"[\d)] ?$", plain[: inner.start()]) else ""
         plain = f"{plain[: inner.start()]}{before}{math.sqrt(under):.15f}{plain[inner.end() :]}"
     return None if "√" in plain else formula_form.angle_value(plain)
+
+
+_EXACT = re.compile(r"(?:sin|cos|tan|[\d.+\-·*:/()√π°^ ]){1,60}")
+
+
+def _exact_worth(text: str) -> float | None:
+    """The value of a calculation that may have roots, `π` and angle functions in it."""
+    text = re.sub(r"(?<![a-z])pi(?![a-z])", "π", text.strip())
+    if not _EXACT.fullmatch(text):
+        return None
+    return _root_value(text) if "√" in text else formula_form.angle_value(text)
+
+
+def is_worth_another(answer: str, key: str, prompt: str) -> bool:
+    """Whether a calculation in front of an exact value or of a term does not come to it:
+    `1+1=2√2`, where 2 is no result and `√2` no unit, and `2+1=3ab`."""
+    if "=" not in answer or re.search("[=;]", key + answer.replace("=", "")):
+        return False
+    sides = [side for side in answer.split("=") if re.search(r"[\d)°] ?[+\-·*:/^x(]|√|sin|cos|tan", side)]
+    if re.search("[√π]", key):
+        wanted = _exact_worth(key)
+        worths = [_exact_worth(side) for side in sides]
+        return wanted is not None and any(worth is not None and abs(worth - wanted) > 0.005 for worth in worths)
+    letters = set(re.findall(r"[^\W\d_]", key))
+    in_formulas = re.sub(r"\\[a-z]+", "", " ".join(re.findall(r"\$([^$]+)\$", prompt)))
+    if not letters or not letters <= set(re.findall(r"[^\W\d_]", in_formulas)) or re.search(r"[^\W\d_]{3}", key):
+        return False
+    # The `x` of `y=2x-5` is no times sign.
+    return any(worded_form.value_of(side) is not None for side in sides if not letters & set(side))
+
+
+def _comes_to(answer: str, key: str) -> Iterator[str]:
+    """`4·sin(45°)=2√2`: every side is worth what the author's exact value is."""
+    *before, last = answer.split("=")
+    if not before or not re.search("[√π]", key) or (wanted := _exact_worth(key)) is None:
+        return
+    worths = [_exact_worth(side) for side in (*before, last)]
+    if all(worth is not None and abs(worth - wanted) < 1e-9 for worth in worths):
+        yield last.strip()
 
 
 def _exactly(answer: str, prompts: list[str], key: str) -> Iterator[str]:
@@ -752,6 +791,7 @@ def readings(
     yield from _book_letter(answer, asked, written)
     yield from _exactly(answer, asked, key)
     yield from _unequal(answer, key)
+    yield from _comes_to(answer, key.lower())
 
 
 _A_POINT = re.compile(r"\s*([A-Z]['’′]*)\s*=?\s*\(\s*([-−]?\d+)\s*,\s*([-−]?\d+)\s*\)\s*")
