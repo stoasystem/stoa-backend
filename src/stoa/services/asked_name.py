@@ -617,6 +617,8 @@ def _length(text: str, question: str) -> _Quantity:
     """A length: the words the question has for it, and the letters of what is given."""
     names = " ".join(words for asked, words in _LENGTH_NAMES if asked.search(question))
     others = _NO_LENGTH
+    if re.search(r"\bwie breit\b|\bbreit\?|\bbreite\b", question, re.IGNORECASE):
+        others = others.replace(" w ", " ")  # the width
     if _ALL_AROUND.search(question):
         names += " u p umfang perimeter périmètre perimetro"
     if re.search(r"radius|durchmesser", text, re.IGNORECASE) and not re.search(

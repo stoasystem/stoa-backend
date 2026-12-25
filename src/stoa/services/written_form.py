@@ -37,6 +37,11 @@ words. This module reads what a pupil writes around or instead of the plain valu
 - **the numbers** of the prompt's questions: `(1) 16; (2) 12`;
 - **the words next to a gap**: `malte ich` for `Gestern ___ ich.`, not `malte er`;
 - **the dimension** asked for (`35 m hoch`) and **a times sign** before a letter (`5+5*i`);
+- **how far** something is (`30 m entfernt`, `30 m from the square`) and **where** a curve rests
+  (`bei y=2`), by the question's own place and axis;
+- **the event** of the question: `P(rot, blau)`, `P(RB)`, `P(defekt)`, `P(K1|R)`, not the other
+  way round;
+- **a weight** as `W` for English and `P` for French and Italian readers;
 - **a fraction** for a decimal key, where the prompt does not ask for the decimal.
 
 Every reading is judged like an answer, so none makes another value right. Answers come
@@ -454,6 +459,45 @@ def _at_value(answer: str, prompts: list[str]) -> Iterator[str]:
         yield answer[match.end() :]
 
 
+_AT_PLACE = re.compile(r"(?:bei|at|à|en|a|in) (?=(?:([a-z])=)?-?\d)")
+
+
+def _where_it_rests(answer: str, prompts: list[str]) -> Iterator[str]:
+    """`bei y=2` for the middle line of a sine curve, `bei 9` for a zero."""
+    match = _AT_PLACE.match(answer)
+    found = re.search(r"\bwo liegt die (gleichgewichtslage|nullstelle)\b", _question(prompts[0]))
+    if match is not None and found is not None and match.group(1) in {
+        None, "y" if found.group(1) == "gleichgewichtslage" else "x"
+    }:
+        yield answer[match.end() :]
+
+
+_AWAY = re.compile(r"(-?\d+(?:\.\d+)? ?[^\W\d_]+)((?: [^\W\d_]\S*)*?)( entfernt| away| distante?| lontan[oa]| éloignée?)?")
+_AWAY_FROM = re.compile(r" (?:away |entfernt |distante? |lontan[oa] |éloignée? )?((?:vom|von|from|de|du|d'|da|dal|dalla|dallo|dai) ?.+)")
+_ASKS_HOW_FAR = re.compile(r"\bwie (?:viele (?:kilo|zenti|milli)?meter|viele k?m|weit)\b.*\bentfernt\b")
+_LENGTHS = frozenset("mm cm dm m km le".split())
+
+
+def _how_far(answer: str, prompts: list[str]) -> Iterator[str]:
+    """`30 m entfernt`, `30 m from the square`, where the question asks how far it is from there."""
+    said = _AWAY.fullmatch(answer)
+    if said is None or not (said.group(2) or said.group(3)) or not _ASKS_HOW_FAR.search(_question(prompts[0])):
+        return
+    length, start, _away = said.groups()
+    if asked_form.unit_written(length.lstrip("-0123456789. ")) not in _LENGTHS:
+        return
+    if start and start != " away":
+        place = _AWAY_FROM.fullmatch(start)
+        # `du` is French here, not in `bist du jetzt`.
+        asking = () if place is None else prompts[:1] if place.group(1).startswith("vo") else prompts[1:]
+        if place is None or asked_form.unit_written(place.group(1).split()[-1]) in _LENGTHS or not any(
+            re.search(rf"\b{re.escape(place.group(1))}(?![\w-])", _question(prompt).replace("$", ""))
+            for prompt in asking
+        ):
+            return
+    yield length
+
+
 # `0.16 kWh pro Tag`, where the question asks how much it is a day.
 _PERIODS = {
     "sekunde": ("sekunde|second|seconde|secondo|s", "sekündlich"),
@@ -656,6 +700,77 @@ def _chance(answer: str, prompts: list[str]) -> Iterator[str]:
     )
     if "wahrscheinlichkeit" in _low(prompts[0]) and any(map(asked.search, questions)):
         yield match.group(2)
+
+
+# `zuerst Rot und dann Blau`, `red first, then blue`, `d'abord une rouge, puis une bleue`.
+_ONE_THEN_ANOTHER = re.compile(
+    r"\bzuerst (\w+) und dann (\w+)|(\w+) first, then (\w+)|\bd'abord une? (\w+), puis une? (\w+)"
+    r"|\bprima un[ao]? (\w+) e poi un[ao]? (\w+)"
+)
+_PAIR_OF_EVENTS = re.compile(r"p\(([^\W\d_]+)(?: ?[,;→-] ?|,? (?:und )?(?:dann|then|puis|poi) )([^\W\d_]+)\)=(.+)")
+_PAIR_OF_LETTERS = re.compile(r"p\(([^\W\d_])([^\W\d_])\)=(.+)")
+# `dass ein zufällig gewähltes Produkt defekt ist?`
+_IS_SO = re.compile(r"\bdass [^,.?]*?(\w+) ist ?(?=[?(.]|$)|\bthat [^,.?]*\bis (?:really )?(\w+) ?(?=[?(.]|$)"
+                    r"|\bqu[^,.?]*\bsoit (?:vraiment )?(\w+) ?(?=[?(.]|$)|\bche [^,.?]*\bsia (?:davvero )?(\w+) ?(?=[?(.]|$)")
+# `dass die Kugel aus Kiste 1 stammt?`, `dass es von $A$ stammt?`
+_FROM_WHERE = re.compile(r"(?:\b(?:aus|von|from|de la|de|dalla|da) )((?:[^\W\d_]+ \d|[a-z]))(?: stammt)? ?(?=[?(.]|$)")
+_HAS_HAPPENED = re.compile(r"\bgezogen(?:es)? |\bdrawn\b|\bpicked\b|\btirée?\b|\bestratt[oa]\b|\bpositi[vf]")
+
+
+def _writings(event: str) -> set[str]:
+    """`rot`, `r` for an event in one word; `kiste 1`, `k1`, `k_1` for a numbered one."""
+    word, _, number = event.partition(" ")
+    return {event, f"{word[0]}{number}", *([f"{word[0]}_{number}"] if number else [])}
+
+
+def _same_word(said: str, event: str) -> bool:
+    """`rote` for `rot`, `rosso` for `rossa`."""
+    return said == event or len(event) > 2 and re.fullmatch(
+        re.escape(re.sub(r"(?<=\w{3})[aeo]$", "", event)) + "(?:e[nrs]?|a|o)?", said
+    ) is not None
+
+
+def _event_asked(answer: str, prompts: list[str]) -> Iterator[str]:
+    """`P(rot, blau)`, `P(RB)`, `P(defekt)`, `P(D)`, `P(K1|R)`: the event of the question,
+    under the condition the sentence before it gives."""
+    questions = [_question(prompt).replace("$", "") for prompt in prompts]
+    if "wie gross ist die wahrscheinlichkeit" not in questions[0]:
+        return
+    pair = _PAIR_OF_EVENTS.fullmatch(answer) or _PAIR_OF_LETTERS.fullmatch(answer)
+    for asked in filter(None, map(_ONE_THEN_ANOTHER.search, questions)):
+        first, second = filter(None, asked.groups())
+        if pair is not None and (
+            _same_word(pair.group(1), first) and _same_word(pair.group(2), second)
+            or pair.group(1) == first[0] != second[0] == pair.group(2)
+        ):
+            yield pair.group(3)
+            return
+    said = re.fullmatch(r"p\(([^()=|]+?)(?: ?\| ?([^()=|]+))?\)=(.+)", answer)
+    if said is None or re.search(r"\b(?:nicht|kein\w*|und|höchstens|mindestens|beide|alle)\b", questions[0]):
+        return
+    event, condition, value = said.groups()
+    asked = [next(filter(None, found.groups())) for question in questions if (found := _IS_SO.search(question))]
+    source = [found.group(1) for question in questions if (found := _FROM_WHERE.search(question))]
+    letters = {letter.lower() for letter in re.findall(r"\$([A-Za-z])\$", prompts[0])}
+    known = {writing for name in asked for writing in _writings(name) if len(writing) > 1 or writing not in letters}
+    if " stammt" in questions[0]:
+        known = {writing for name in source for writing in _writings(name) if len(writing) > 1 or name == writing}
+    if event not in known:
+        return
+    if condition is None:
+        yield value
+        return
+    given = set()
+    for prompt in prompts:
+        sentences = [part for part in _SENTENCE.split(_low(prompt)) if part]
+        at = next((index for index, part in enumerate(sentences) if "?" in part), 0)
+        if at and _HAS_HAPPENED.search(sentences[at - 1]):
+            words = re.findall(r"[^\W\d_]+", sentences[at - 1].removesuffix(" getestet."))
+            given |= {words[-1], *([words[-2]] if words[-1] == "positive" else [])}
+    if any(_same_word(condition, word) or condition == word[0] for word in given) or (
+        condition == "+" and any(word.startswith("positi") for word in given)
+    ):
+        yield value
 
 
 # --- lists, money, people, units ---------------------------------------------------------------------------------
@@ -968,7 +1083,7 @@ def _radians(answer: str, _prompts: list[str]) -> Iterator[str]:
 _RULES = (
     _radians,
     _logarithm, _two_steps, _described, _signs, _mixed, _solution_set, _roots, _calculated, _with_rate, _rest, _about, _times,
-    _question_words, _direction, _where, _at_value, _each_period, _box, _whose, _asked_thing, _asked_angle, _chance, _so_many, _lists, _money, _price_of_one, _part_of_a_unit, _letter_first, _so_many_times, _dimension, _times_letter,
+    _question_words, _direction, _where, _at_value, _each_period, _box, _whose, _asked_thing, _asked_angle, _chance, _so_many, _event_asked, _where_it_rests, _how_far, _lists, _money, _price_of_one, _part_of_a_unit, _letter_first, _so_many_times, _dimension, _times_letter,
     _other_words,
 )
 
@@ -1156,6 +1271,19 @@ def by_number(submitted: str, prompt: str) -> list[str]:
     ):
         return []
     return ["; ".join(value for _number, value in sorted(parts))]
+
+
+# `weight`, `poids`, `peso`.
+_WEIGHT_LETTERS = {"en": "W", "fr": "P", "it": "P"}
+
+
+def as_weight(submitted: str, prompt: str, locale: str | None) -> str | None:
+    """`W=500 N` and `P=500 N` as `F=500 N` for a reader of a language that writes a weight so."""
+    letter = _WEIGHT_LETTERS.get(locale or "")
+    said = re.fullmatch(rf"\s*{letter}\s*=(.*)", submitted) if letter else None
+    if said is None or not re.search(r"\bwie gross ist (?:die|ihre|seine) gewichtskraft\b", _question(prompt)):
+        return None
+    return f"F={said.group(1)}"
 
 
 _GAP = re.compile(r"_{2,}|…|\.{3}")
