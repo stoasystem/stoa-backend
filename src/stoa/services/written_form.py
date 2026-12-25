@@ -413,6 +413,12 @@ _SAID_WITH = (
         r"(?:es bleiben |es bleibt |il (?:en )?reste |ne restano |restano |ne resta )",
         r" (?:übrig|left|left over|restants?|restantes?|rimasti|rimaste|rimanenti)",
     ),
+    (
+        r"\binsgesamt\b|\bzusammen\b",
+        r"(?:insgesamt|zusammen|total:?|a total of|altogether|in total|in all|en tout|au total|un total de"
+        r"|in tutto|in totale|un totale di) ",
+        r" (?:insgesamt|zusammen|total|altogether|in total|in all|en tout|au total|in tutto|in totale)",
+    ),
     (r"\bjede[rsnm]?\b|\bje\b|\bpro\b", r"je |jeweils ", r" (?:each|chacune?|ciascun[oa]|je)"),
     (r"\bfür wie ?viele|\bwie lange?\b", r"für |for |pendant |pour |per ", ""),
 )
@@ -836,6 +842,19 @@ def _same_word(said: str, event: str) -> bool:
     ) is not None
 
 
+# `Blutgruppe O hat?`, `blood group O?`
+_LABELLED = re.compile(r"((?:[^\W\d_]+ ){1,2})([A-Z]{1,2})\s?(?:hat\s?)?(?=[?(])")
+
+
+def _labels(prompt: str) -> set[str]:
+    """`o`, `blutgruppe o`, `group o` for the one of some groups the question is about."""
+    asked = _LABELLED.search(sentence_asked(prompt))
+    if asked is None or len(set(re.findall(r"\b[A-Z]{1,2}\b", prompt))) < 2:
+        return set()
+    label, words = asked.group(2).lower(), asked.group(1).lower().split()
+    return {label, f"{' '.join(words)} {label}", *(f"{word} {label}" for word in words)}
+
+
 def _event_asked(answer: str, prompts: list[str]) -> Iterator[str]:
     """`P(rot, blau)`, `P(RB)`, `P(defekt)`, `P(D)`, `P(K1|R)`: the event of the question,
     under the condition the sentence before it gives."""
@@ -861,6 +880,9 @@ def _event_asked(answer: str, prompts: list[str]) -> Iterator[str]:
     known = {writing for name in asked for writing in _writings(name) if len(writing) > 1 or writing not in letters}
     if " stammt" in questions[0]:
         known = {writing for name in source for writing in _writings(name) if len(writing) > 1 or name == writing}
+    if condition is None and event in {name for prompt in prompts for name in _labels(prompt)}:
+        yield value
+        return
     if event not in known:
         return
     if condition is None:
