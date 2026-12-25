@@ -116,6 +116,8 @@ those rules. What is written around the value (`= 4`, `L={1; 2}`, `2 t = 2000 kg
 `noch 45 Sekunden`, `Ecken: 8; Kanten: 12`) is left out by `written_form`.
 A formula, π as 3.14, an angle function or a `Δ` in the working (`P=W/t=2500 W`,
 `9π=28.26`, `tan 45°=1`, `ΔR=4 Ω`) is left out by `formula_form` (#772).
+The size `|F|` of a vector, the greatest value `h_max=20` of `$h=-5t^2+20t$` and the `y_S` of a
+vertex are read by `letter_form` (#772).
 A result rounded as the prompt asks (`5·sin(60°)=4.3 m`, `4.33≈4.3`) is read by `rounded_form`.
 
 A fraction that is exactly equal to a decimal key counts (`1/2` for `0.5`) unless the
@@ -141,7 +143,7 @@ import re
 import unicodedata
 from typing import Any
 
-from stoa.services import asked_form, asked_name, formula_form, rounded_form, solution_form, worded_form, written_form
+from stoa.services import asked_form, asked_name, formula_form, letter_form, rounded_form, solution_form, worded_form, written_form
 
 #: How many alternative answers one exercise may list, and how long each may be.
 MAX_ACCEPTED_ANSWERS = 20
@@ -673,6 +675,10 @@ def judge_challenge(
         return False  # `1 4/9` for the point `(13/9)`
     if typed and solution_form.is_another(submitted, str(key), asked):
         return False  # `3.050` for three significant figures, `a=(1;1)` for `$a+b$`
+    if typed and solution_form.is_worth_another(normalize_answer(submitted), normalize_answer(key), asked):
+        return False  # `1+1=2√2`
+    if typed and solution_form.is_on_the_other_axis(normalize_answer(submitted), by_author, asked):
+        return False  # `x=2` for `y=2`
     if typed and formula_form.names_its_place(normalize_answer(submitted), asked):
         return False  # `n=2n+1` for the `n`th term
 
@@ -711,6 +717,9 @@ def judge_challenge(
         and any(re.search(r"perimetro|\bi suoi \d lati\b", prompt, re.IGNORECASE) for prompt in prompts)  # no `circonferenza`
     ):
         several.append(f"p={half.group(1)}")  # `2p = 26`, the perimeter
+    several += letter_form.without_bars(submitted, asked)
+    if weight := written_form.as_weight(submitted, asked, locale):
+        several.append(weight)
     if locale in {"en", "it"} and "scheitelpunkt" in asked.lower() and not re.search(r"\b[SV]\b", asked):
         several += [f"S{vertex.group(1)}" for vertex in [re.fullmatch(r"\s*V(\s*=?\s*\(.*)", submitted)] if vertex]
     if "|" in submitted and "ntervall" not in asked and any(
@@ -737,6 +746,7 @@ def judge_challenge(
                 *solution_form.readings(answer, prompts, by_author, names, str(key)),
                 *(written_form.fractions_as_decimals(answer) if decimal else ()),
                 *written_form.equal_fractions(answer, normalize_answer(key), prompts),
+                *letter_form.readings(answer, asked),
                 *asked_name.readings(answer, asked, names, points),
                 *asked_form.readings(answer, prompts, figure),
             )

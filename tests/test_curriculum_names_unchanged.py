@@ -27,8 +27,15 @@ to say its `schoolYear` (#751): the same names, only the digests changed.
 The star map's digests were recorded again when it began to carry the
 constellation zones (#753), and again for the horizon chapters (#754), and
 again when the big zones were cut finer (2026-12-22); its names did not change.
+Both digests, the catalog's and the star map's, were recorded again when the last
+zone loops went (2026-12-24: six stars changed zone, two lost a prerequisite).
 The catalog was recorded again when the unit on Pythagoras got its British English
 title (#773): one English name changed, and the English digest with it.
+The two learning profiles and the two parent pages were recorded again when a
+retired star's id began to name the star it was merged into (#753): one old
+answer under `prozentrechnung-u2` is named by that star, no longer by its topic.
+The catalog, the skill list and the star map were recorded again for the three
+calculus stars (#807): three more units and twelve more skills, no name changed.
 
 To record it again (on main, before a change to names):
 `STOA_RECORD_CURRICULUM_NAMES=1 pytest tests/test_curriculum_names_unchanged.py`.

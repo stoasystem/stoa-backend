@@ -3244,6 +3244,16 @@
             ],
             "title": "Order"
           },
+          "passage": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/CurriculumExercisePassage"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
           "prompt": {
             "maxLength": 2000,
             "minLength": 1,
@@ -3293,6 +3303,30 @@
           "prompt"
         ],
         "title": "CurriculumExerciseDraftRequest",
+        "type": "object"
+      },
+      "CurriculumExercisePassage": {
+        "additionalProperties": false,
+        "description": "The reading text an exercise asks about (`exercise_passage`, #807).",
+        "properties": {
+          "text": {
+            "maxLength": 8000,
+            "minLength": 1,
+            "title": "Text",
+            "type": "string"
+          },
+          "title": {
+            "maxLength": 200,
+            "minLength": 1,
+            "title": "Title",
+            "type": "string"
+          }
+        },
+        "required": [
+          "title",
+          "text"
+        ],
+        "title": "CurriculumExercisePassage",
         "type": "object"
       },
       "CurriculumExerciseTranslation": {
@@ -4692,6 +4726,28 @@
           "accountActivationStatus"
         ],
         "title": "EmailVerificationResponse",
+        "type": "object"
+      },
+      "ExercisePassage": {
+        "additionalProperties": false,
+        "description": "The reading text an exercise asks about (`exercise_passage`, #807).\n\nIn the language it was written in, whatever the reader's; paragraphs are\nseparated by blank lines. The exercises of one set carry the same passage.",
+        "properties": {
+          "text": {
+            "minLength": 1,
+            "title": "Text",
+            "type": "string"
+          },
+          "title": {
+            "minLength": 1,
+            "title": "Title",
+            "type": "string"
+          }
+        },
+        "required": [
+          "title",
+          "text"
+        ],
+        "title": "ExercisePassage",
         "type": "object"
       },
       "FeatureDetailResponse": {
@@ -10014,6 +10070,16 @@
             ],
             "title": "Options"
           },
+          "passage": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/ExercisePassage"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
           "prompt": {
             "minLength": 1,
             "title": "Prompt",
@@ -10185,6 +10251,16 @@
               }
             ],
             "title": "Optionfigures"
+          },
+          "passage": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/ExercisePassage"
+              },
+              {
+                "type": "null"
+              }
+            ]
           },
           "prompt": {
             "minLength": 1,
@@ -12646,6 +12722,16 @@
             },
             "title": "Options",
             "type": "array"
+          },
+          "passage": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/ExercisePassage"
+              },
+              {
+                "type": "null"
+              }
+            ]
           },
           "prompt": {
             "default": "",

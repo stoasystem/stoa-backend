@@ -5834,6 +5834,50 @@
    },
    "extension": false
   },
+  "gleichungen-ableiten-und-optimieren--begriffe": {
+   "subject": "mathematics",
+   "unit": "gleichungen-ableiten-und-optimieren",
+   "titles": {
+    "de": "Begriffe verstehen",
+    "en": "Understanding concepts",
+    "fr": "Comprendre les notions",
+    "it": "Capire i concetti"
+   },
+   "extension": false
+  },
+  "gleichungen-ableiten-und-optimieren--darstellen": {
+   "subject": "mathematics",
+   "unit": "gleichungen-ableiten-und-optimieren",
+   "titles": {
+    "de": "Darstellen und Zerlegen",
+    "en": "Representing and decomposing",
+    "fr": "Représenter et décomposer",
+    "it": "Rappresentare e scomporre"
+   },
+   "extension": false
+  },
+  "gleichungen-ableiten-und-optimieren--rechnen": {
+   "subject": "mathematics",
+   "unit": "gleichungen-ableiten-und-optimieren",
+   "titles": {
+    "de": "Rechnen und Umformen",
+    "en": "Calculating and transforming",
+    "fr": "Calculer et transformer",
+    "it": "Calcolare e trasformare"
+   },
+   "extension": false
+  },
+  "gleichungen-ableiten-und-optimieren--sachaufgaben": {
+   "subject": "mathematics",
+   "unit": "gleichungen-ableiten-und-optimieren",
+   "titles": {
+    "de": "Sachaufgaben",
+    "en": "Word problems",
+    "fr": "Problèmes",
+    "it": "Problemi"
+   },
+   "extension": false
+  },
   "gleichungen-ableitung-und-ableitungsregeln--begriffe": {
    "subject": "mathematics",
    "unit": "gleichungen-ableitung-und-ableitungsregeln",
@@ -6273,6 +6317,94 @@
     "it": "Formule e ragionamento"
    },
    "extension": true
+  },
+  "gleichungen-hauptsatz-und-anwendungen--begriffe": {
+   "subject": "mathematics",
+   "unit": "gleichungen-hauptsatz-und-anwendungen",
+   "titles": {
+    "de": "Begriffe verstehen",
+    "en": "Understanding concepts",
+    "fr": "Comprendre les notions",
+    "it": "Capire i concetti"
+   },
+   "extension": false
+  },
+  "gleichungen-hauptsatz-und-anwendungen--darstellen": {
+   "subject": "mathematics",
+   "unit": "gleichungen-hauptsatz-und-anwendungen",
+   "titles": {
+    "de": "Darstellen und Zerlegen",
+    "en": "Representing and decomposing",
+    "fr": "Représenter et décomposer",
+    "it": "Rappresentare e scomporre"
+   },
+   "extension": false
+  },
+  "gleichungen-hauptsatz-und-anwendungen--rechnen": {
+   "subject": "mathematics",
+   "unit": "gleichungen-hauptsatz-und-anwendungen",
+   "titles": {
+    "de": "Rechnen und Umformen",
+    "en": "Calculating and transforming",
+    "fr": "Calculer et transformer",
+    "it": "Calcolare e trasformare"
+   },
+   "extension": false
+  },
+  "gleichungen-hauptsatz-und-anwendungen--sachaufgaben": {
+   "subject": "mathematics",
+   "unit": "gleichungen-hauptsatz-und-anwendungen",
+   "titles": {
+    "de": "Sachaufgaben",
+    "en": "Word problems",
+    "fr": "Problèmes",
+    "it": "Problemi"
+   },
+   "extension": false
+  },
+  "gleichungen-integral-und-stammfunktion--begriffe": {
+   "subject": "mathematics",
+   "unit": "gleichungen-integral-und-stammfunktion",
+   "titles": {
+    "de": "Begriffe verstehen",
+    "en": "Understanding concepts",
+    "fr": "Comprendre les notions",
+    "it": "Capire i concetti"
+   },
+   "extension": false
+  },
+  "gleichungen-integral-und-stammfunktion--darstellen": {
+   "subject": "mathematics",
+   "unit": "gleichungen-integral-und-stammfunktion",
+   "titles": {
+    "de": "Darstellen und Zerlegen",
+    "en": "Representing and decomposing",
+    "fr": "Représenter et décomposer",
+    "it": "Rappresentare e scomporre"
+   },
+   "extension": false
+  },
+  "gleichungen-integral-und-stammfunktion--rechnen": {
+   "subject": "mathematics",
+   "unit": "gleichungen-integral-und-stammfunktion",
+   "titles": {
+    "de": "Rechnen und Umformen",
+    "en": "Calculating and transforming",
+    "fr": "Calculer et transformer",
+    "it": "Calcolare e trasformare"
+   },
+   "extension": false
+  },
+  "gleichungen-integral-und-stammfunktion--sachaufgaben": {
+   "subject": "mathematics",
+   "unit": "gleichungen-integral-und-stammfunktion",
+   "titles": {
+    "de": "Sachaufgaben",
+    "en": "Word problems",
+    "fr": "Problèmes",
+    "it": "Problemi"
+   },
+   "extension": false
   },
   "gleichungen-lineare-funktionen--begriffe": {
    "subject": "mathematics",
@@ -16653,6 +16785,36 @@
    "fr": "Comparer et ordonner",
    "it": "Confrontare e ordinare"
   },
+  "gleichungen-ableiten-und-optimieren--begriffe--1": {
+   "de": "Begriffe verstehen",
+   "en": "Understanding concepts",
+   "fr": "Comprendre les notions",
+   "it": "Capire i concetti"
+  },
+  "gleichungen-ableiten-und-optimieren--darstellen--1": {
+   "de": "Darstellen und Zerlegen",
+   "en": "Representing and decomposing",
+   "fr": "Représenter et décomposer",
+   "it": "Rappresentare e scomporre"
+  },
+  "gleichungen-ableiten-und-optimieren--rechnen--1": {
+   "de": "Rechnen und Umformen",
+   "en": "Calculating and transforming",
+   "fr": "Calculer et transformer",
+   "it": "Calcolare e trasformare"
+  },
+  "gleichungen-ableiten-und-optimieren--rechnen--2": {
+   "de": "Rechnen und Umformen · Stufe 2",
+   "en": "Calculating and transforming · Level 2",
+   "fr": "Calculer et transformer · Niveau 2",
+   "it": "Calcolare e trasformare · Livello 2"
+  },
+  "gleichungen-ableiten-und-optimieren--sachaufgaben--1": {
+   "de": "Sachaufgaben",
+   "en": "Word problems",
+   "fr": "Problèmes",
+   "it": "Problemi"
+  },
   "gleichungen-ableitung-und-ableitungsregeln--begriffe--1": {
    "de": "Begriffe verstehen · Stufe 1–3",
    "en": "Understanding concepts · Level 1–3",
@@ -17078,6 +17240,66 @@
    "en": "Formulas and reasoning",
    "fr": "Formules et raisonnement",
    "it": "Formule e ragionamento"
+  },
+  "gleichungen-hauptsatz-und-anwendungen--begriffe--1": {
+   "de": "Begriffe verstehen",
+   "en": "Understanding concepts",
+   "fr": "Comprendre les notions",
+   "it": "Capire i concetti"
+  },
+  "gleichungen-hauptsatz-und-anwendungen--darstellen--1": {
+   "de": "Darstellen und Zerlegen",
+   "en": "Representing and decomposing",
+   "fr": "Représenter et décomposer",
+   "it": "Rappresentare e scomporre"
+  },
+  "gleichungen-hauptsatz-und-anwendungen--rechnen--1": {
+   "de": "Rechnen und Umformen",
+   "en": "Calculating and transforming",
+   "fr": "Calculer et transformer",
+   "it": "Calcolare e trasformare"
+  },
+  "gleichungen-hauptsatz-und-anwendungen--rechnen--2": {
+   "de": "Rechnen und Umformen · Stufe 2",
+   "en": "Calculating and transforming · Level 2",
+   "fr": "Calculer et transformer · Niveau 2",
+   "it": "Calcolare e trasformare · Livello 2"
+  },
+  "gleichungen-hauptsatz-und-anwendungen--sachaufgaben--1": {
+   "de": "Sachaufgaben",
+   "en": "Word problems",
+   "fr": "Problèmes",
+   "it": "Problemi"
+  },
+  "gleichungen-integral-und-stammfunktion--begriffe--1": {
+   "de": "Begriffe verstehen",
+   "en": "Understanding concepts",
+   "fr": "Comprendre les notions",
+   "it": "Capire i concetti"
+  },
+  "gleichungen-integral-und-stammfunktion--darstellen--1": {
+   "de": "Darstellen und Zerlegen",
+   "en": "Representing and decomposing",
+   "fr": "Représenter et décomposer",
+   "it": "Rappresentare e scomporre"
+  },
+  "gleichungen-integral-und-stammfunktion--rechnen--1": {
+   "de": "Rechnen und Umformen",
+   "en": "Calculating and transforming",
+   "fr": "Calculer et transformer",
+   "it": "Calcolare e trasformare"
+  },
+  "gleichungen-integral-und-stammfunktion--rechnen--2": {
+   "de": "Rechnen und Umformen · Stufe 2",
+   "en": "Calculating and transforming · Level 2",
+   "fr": "Calculer et transformer · Niveau 2",
+   "it": "Calcolare e trasformare · Livello 2"
+  },
+  "gleichungen-integral-und-stammfunktion--sachaufgaben--1": {
+   "de": "Sachaufgaben",
+   "en": "Word problems",
+   "fr": "Problèmes",
+   "it": "Problemi"
   },
   "gleichungen-lineare-funktionen--begriffe--1": {
    "de": "Begriffe verstehen · Stufe 1–2",

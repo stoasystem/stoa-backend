@@ -18,6 +18,7 @@ from stoa.services import (
     curriculum_translations,
     error_causes,
     exercise_localization,
+    exercise_passage,
     grid_drawing,
     lesson_sections,
     multi_select,
@@ -115,6 +116,7 @@ EXERCISE_FIELD_ALIASES = {
     "incorrectFeedback": "incorrect_feedback",
     "knowledge_point": "knowledge_point",
     "knowledgePoint": "knowledge_point",
+    "passage": "passage",
     "figure": "figure",
     "option_figures": "option_figures",
     "optionFigures": "option_figures",
@@ -675,6 +677,11 @@ def _exercise_payloads(public_id: str, exercises: list[dict[str, Any]]) -> list[
         if drawn:
             # The checks judge; `correct_answer` writes out the first solution.
             item["answer_key"] = item["correct_answer"] = drawn
+        passage = exercise_passage.normalize(exercise.get(exercise_passage.FIELD))
+        if passage is not None:
+            item[exercise_passage.FIELD] = passage
+        else:
+            item.pop(exercise_passage.FIELD, None)
         figure = str(exercise.get("figure") or "").strip()
         if figure:
             item["figure"] = figure
@@ -935,6 +942,10 @@ def _validation_issues(
         issues.extend(
             _validation_issue(f"exercises[{index}].figure", issue)
             for issue in exercise_localization.figure_issues(exercise, options)
+        )
+        issues.extend(
+            _validation_issue(f"exercises[{index}].{exercise_passage.FIELD}", issue)
+            for issue in exercise_passage.issues(exercise)
         )
         issues.extend(
             _validation_issue(f"exercises[{index}].{field}", issue)

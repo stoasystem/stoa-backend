@@ -115,6 +115,23 @@ def has_text(svg: str) -> bool:
     )
 
 
+def description(svg: object) -> str:
+    """What the figure says of itself: the `aria-label` of its root, else its `<title>`.
+
+    The words a reader who cannot see the drawing goes by. Empty when it has
+    none, or does not parse.
+    """
+    if not isinstance(svg, str) or not svg.strip():
+        return ""
+    try:
+        root = ET.fromstring(svg)
+    except ET.ParseError:
+        return ""
+    title = root.find(f"{{{SVG_NAMESPACE}}}title")
+    words = root.get("aria-label") or ("".join(title.itertext()) if title is not None else "")
+    return " ".join(words.split())
+
+
 def hotspots(svg: object) -> list[str]:
     """The `data-choice` values of a figure's hotspots, in document order.
 

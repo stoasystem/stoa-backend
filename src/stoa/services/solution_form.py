@@ -11,7 +11,7 @@
 - **for each**: `7 Kinder pro Gruppe`, `11.50 Fr. pro Kind`, where the question asks for one;
 - **the value of a function** at its greatest or smallest one (`f(0)=0`), and **a term made
   simpler** before its value (`x-1=4` for `$x=5$`), both worked out;
-- **the letters of a school book**: `a_z`, `a_n`, `a_c` for a centripetal acceleration, `i` for
+- **the letters of a school book**: `F_x` for a horizontal component, `a_z`, `a_n`, `a_c` for a centripetal acceleration, `i` for
   the distance of two fringes, `s(3)=120` for `$s=40t$` after 3 hours, `a+b=(1;1)`;
 - **an exact value** written another way: `√(2-√3)/2` for `(√6-√2)/4`;
 - **what is rounded** before the result (`3.84≈3.8`), a decimal before its fraction
@@ -20,7 +20,8 @@
   `10% jedes Mal`, `8%=0.08`, `2+3=5` for the other part of 5; and one name for both values (`AC=14;AC=6`).
 
 What a reading leaves is judged like any other answer. `is_another` finds what is not the answer
-though its number is: `3.050` for three significant figures, `a=(1;1)` where `$a+b$` is asked.
+though its number is: `3.050` for three significant figures, `a=(1;1)` where `$a+b$` is asked,
+`A=30%` for class B, `13 Stunden` for a time of day; `is_on_the_other_axis` finds `x=2` for `y=2`.
 """
 
 from __future__ import annotations
@@ -53,7 +54,7 @@ _WORKS = re.compile(r"[\d)] ?[+\-·:/] ?[\d(]|[\d)%] ?[^\W\d_]* ?[+\-·:/] ?[\d(
 
 # `25 x 4`: between two numbers an x is the times sign.
 _TIMES_X = re.compile(r"(?<=[\d)]) ?x ?(?=[\d(])")
-_DIVISION = re.compile(r"(\d+(?:\.\d+)?/\d+(?:\.\d+)?)=(\d+(?:\.\d+)?)((?: [^\W\d_]+[23]?)?)")
+_DIVISION = re.compile(r"(\d+(?:\.\d+)?/\d+(?:\.\d+)?)=(\d+(?:\.\d+)?|\d+/[1-9]\d*)((?: [^\W\d_]+[23]?)?)")
 
 
 def _result(calculation: str, prompts: list[str]) -> list[str]:
@@ -63,11 +64,12 @@ def _result(calculation: str, prompts: list[str]) -> list[str]:
         given, result, unit = division.groups()
         right = not given.endswith("/0") and worded_form.number(given) == worded_form.number(result)
         return [result + unit] if right else []
-    return list(written_form.calculated(calculation, prompts))
+    # `8% von 120=9.6`: a percentage is part of a calculation only there.
+    return list((worded_form if "%·" in calculation else written_form).calculated(calculation, prompts))
 
 
 def _steps(answer: str, prompts: list[str]) -> Iterator[str]:
-    said = _TIMES_X.sub("·", answer.replace("÷", ":"))
+    said = worded_form.part_of(_TIMES_X.sub("·", answer.replace("÷", ":")))  # `8% von 120=9.6;…`
     # `180°-120°=60°;90°-60°=30°`: every number of an angle has its sign.
     degrees = "°" in said and not re.search(r"sin|cos|tan|'", said)
     if degrees:
@@ -302,21 +304,27 @@ def _worth(term: str, letter: str, value: str) -> float | None:
     return formula_form.angle_value(text)
 
 
-_GREATEST = re.compile(r"\b(?:grösste|kleinste)[nr]? wert\b|\b(?:maximum|minimum)\b")
+_GREATEST = re.compile(r"\b(?:grösste|kleinste)[nr]? (?:funktions)?wert\b|\b(?:maximum|minimum|maximalwert|minimalwert)\b")
 _FUNCTION = re.compile(r"\$\s*(?:y|f\s*\(x\))\s*=([^$=]+)\$")
 
 
 def _greatest(answer: str, prompts: list[str]) -> Iterator[str]:
-    said = re.fullmatch(rf"[fy]\(([^()=]+)\)=({_NUMBER}(?:/\d+)?)", answer)
+    said = re.fullmatch(rf"[fy]\(([^()=]+)\)=((?:[^=]+=)*({_NUMBER}(?:/\d+)?))", answer)
     functions = _FUNCTION.findall(prompts[0])
     if said is None or len(functions) != 1 or not _GREATEST.search(_question(prompts[0])):
         return
     place = re.sub(r"(?<![a-z])pi(?![a-z])", "π", said.group(1))
-    if not re.fullmatch(r"[-\d.π/· ]+", place) or said.group(2).endswith("/0"):
+    if not re.fullmatch(r"[-\d.π/· ]+", place) or said.group(3).endswith("/0"):
         return
     value = _worth(_plain(functions[0]), "x", place)
-    if value is not None and abs(value - float(worded_form.number(said.group(2)))) < 1e-9:
-        yield said.group(2)
+    if value is None or abs(value - float(worded_form.number(said.group(3)))) > 1e-9:
+        return
+    if "lokale" in _question(prompts[0]):
+        # `f(2)=2` is as great as the local maximum `f(-1)=2`, and none itself.
+        around = [_worth(_plain(functions[0]), "x", f"({place}){step}") for step in ("+0.001", "-0.001")]
+        if any(near is None for near in around) or len({near > value for near in around if near is not None}) > 1:
+            return
+    yield said.group(2)  # `1-3=-2` of `f(1)=1-3=-2`, still to be right itself
 
 
 _SIMPLER = re.compile(
@@ -351,6 +359,12 @@ def _book_letter(answer: str, prompts: list[str], written: frozenset[str]) -> It
     induced = re.fullmatch(r"u_?i=(.+)", answer)
     if induced is not None and re.search(r"\binduzierte spannung\b", question):
         yield f"u={induced.group(1)}"
+    force = re.fullmatch(r"f_?(.{1,2})=(.+)", answer)
+    component = re.search(r"\b(waagrechte|horizontale|senkrechte|vertikale) komponente\b", question)
+    if force is not None and component is not None and "komponente in n?" in question and (
+        force.group(1) in ("xh" if component.group(1) in {"waagrechte", "horizontale"} else "yv")
+    ):
+        yield f"f={force.group(2)}"  # `F_x`
     if answer.startswith("i=") and "I" not in written and _FRINGES.search(question):
         yield answer[2:]
 
@@ -391,7 +405,7 @@ _ASKS_FUNCTION = re.compile(r"\$\\(sin|cos|tan)\s*(\d+)\s*\^\s*\{?\\circ\}?\$")
 
 def _root_value(text: str) -> float | None:
     """The value of a calculation with roots of whole numbers and of such calculations."""
-    if not re.fullmatch(r"[\d+\-·*:/()√ ]{2,60}", text) or "√" not in text:
+    if not re.fullmatch(r"[\d+\-·*:/()√^ ]{2,60}", text) or "√" not in text:
         return None
     plain = re.sub(r"√(\d+)", r"√(\1)", text.replace(":", "/"))
     for _ in range(4):
@@ -404,6 +418,47 @@ def _root_value(text: str) -> float | None:
         before = "·" if re.search(r"[\d)] ?$", plain[: inner.start()]) else ""
         plain = f"{plain[: inner.start()]}{before}{math.sqrt(under):.15f}{plain[inner.end() :]}"
     return None if "√" in plain else formula_form.angle_value(plain)
+
+
+_EXACT = re.compile(r"(?:sin|cos|tan|[\d.+\-·*:/()√π°^ ]){1,60}")
+
+
+def _exact_worth(text: str) -> float | None:
+    """The value of a calculation that may have roots, `π` and angle functions in it."""
+    text = re.sub(r"(?<![a-z])pi(?![a-z])", "π", text.strip())
+    if not _EXACT.fullmatch(text):
+        return None
+    return _root_value(text) if "√" in text else formula_form.angle_value(text)
+
+
+def is_worth_another(answer: str, key: str, prompt: str) -> bool:
+    """Whether a calculation in front of an exact value or of a term does not come to it:
+    `1+1=2√2`, where 2 is no result and `√2` no unit, and `2+1=3ab`."""
+    if "=" not in answer or re.search("[=;]", key + answer.replace("=", "")):
+        return False
+    sides = [side for side in answer.split("=") if re.search(r"[\d)°] ?[+\-·*:/^x(]|√|sin|cos|tan", side)]
+    if re.search("[√π]", key):
+        wanted = _exact_worth(key)
+        worths = [_exact_worth(side) for side in sides]
+        return wanted is not None and any(worth is not None and abs(worth - wanted) > 0.005 for worth in worths)
+    letters = set(re.findall(r"[^\W\d_]", key))
+    in_formulas = re.sub(r"\\[a-z]+", "", " ".join(re.findall(r"\$([^$]+)\$", prompt)))
+    if not letters or not letters <= set(re.findall(r"[^\W\d_]", in_formulas)) or re.search(r"[^\W\d_]{3}", key):
+        return False
+    # The `x` of `y=2x-5` is no times sign.
+    return any(worded_form.value_of(side) is not None for side in sides if not letters & set(side))
+
+
+def _comes_to(answer: str, key: str) -> Iterator[str]:
+    """`4·sin(45°)=2√2`: every side is worth what the author's exact value is."""
+    *before, last = answer.split("=")
+    if not before or not re.search("[√π]", key) and "π" not in answer or (wanted := _exact_worth(key)) is None:
+        return
+    for below in (r"/\1π", r"/(\1π)"):  # `2π/4π` is meant as `2π/(4π)`
+        worths = [_exact_worth(re.sub(r"/(\d+) ?π", below, side)) for side in (*before, last)]
+        if all(worth is not None and abs(worth - wanted) < 1e-9 for worth in worths):
+            yield last.strip()
+            return
 
 
 def _exactly(answer: str, prompts: list[str], key: str) -> Iterator[str]:
@@ -455,8 +510,54 @@ def _of_another_place(submitted: str, prompt: str) -> bool:
     return letter != "S" and len(asked) == 1 and place not in asked
 
 
+_ONE_OF_SOME = re.compile(r"\b(?:Klasse|Säule|Sektor|Balken|Kategorie|Gruppe) \$?([A-Z])\$?(?![\w+])(?! ?\+)")
+_PLACES_AND_VALUES = re.compile(r"\bgraph|\bgeraden?\b|funktion|\$[^$]*[xy]", re.IGNORECASE)
+
+
+def _of_another_one(submitted: str, prompt: str) -> bool:
+    """Whether `A=30%` names another class, bar or sector than the `B` asked for."""
+    said = re.match(r"\s*([A-Za-z])\s*=", submitted)
+    asked = _ONE_OF_SOME.findall(written_form.sentence_asked(prompt))
+    if said is None or not asked or said.group(1).upper() == asked[-1]:
+        return False
+    # A small letter may be a name of the pupil's own: `f=3` for a factor.
+    others = set(re.findall(r"(?<![^\W\d_])[A-Z](?![^\W\d_])", prompt)) | {
+        letter for letter in "ABCDEFGH" if letter < asked[-1]
+    }
+    return said.group(1).upper() in others or said.group(1) in "ABCDE"
+
+
+def is_on_the_other_axis(answer: str, by_author: frozenset[tuple[str, ...]], prompt: str) -> bool:
+    """Whether `x=2` is given for the author's `y=2`, or `x=2x+1` for `y=2x+1`."""
+    if re.fullmatch(r"x=[^;y]*", answer) is None:
+        return False
+    return ("y",) in by_author and ("x",) not in by_author and _PLACES_AND_VALUES.search(prompt) is not None
+
+
+_HOURS_LONG = re.compile(r"\s*\d+(?:[.,:]\d+)?\s*(?:Stunden?|Std\.?|hours?|hrs?\.?)\s*", re.IGNORECASE)
+
+
+_NAMES_A_FORCE = re.compile(r"\s*\|?\s*F(?:_?\w{1,6})?\s*\|?\s*=")
+_NO_FORCE = re.compile(
+    r"\b(?:\w*feldstärke|\w*flussdichte|\w*flussänderung|\w*impulse?s|kraftstoss|\w*geschwindigkeit|\w*wellenlänge)\b"
+)
+
+
+def _names_a_force(submitted: str, prompt: str) -> bool:
+    """Whether `F=0.05 T` is given for a flux density, a momentum, a speed or a wavelength."""
+    question = _question(prompt)
+    asked = _NO_FORCE.search(question)
+    return _NAMES_A_FORCE.match(submitted) is not None and asked is not None and "$f" not in question and (
+        asked.group(0) == "kraftstoss" or re.search(r"\w*kr[aä]ft(?:e|en)?\b", question[: asked.start()]) is None
+    )
+
+
 def is_another(submitted: str, key: str, prompt: str) -> bool:
     """Whether an answer has the right numbers but says another thing with them."""
+    if _of_another_one(submitted, prompt) or _names_a_force(submitted, prompt):
+        return True
+    if _HOURS_LONG.fullmatch(submitted) and re.search(r"\bwie ?viel uhr ist\b", _question(prompt)):
+        return True  # `13 Stunden` is no time of day
     if _of_another_place(submitted, prompt):
         return True
     turned = re.match(r"\s*[Pp]\s*=([^=;]+);\s*[Ss]\s*=", submitted)
@@ -491,11 +592,30 @@ def _decimal_first(answer: str, _prompts: list[str]) -> Iterator[str]:
 
 
 def _of_the_whole(answer: str, prompts: list[str]) -> Iterator[str]:
-    said = re.fullmatch(r"(.+?) (?:des|der|of the|du|de la|del|della) ([^\W\d_]+)", answer)
-    if said is not None and written_form.asks(
+    said = re.fullmatch(r"(.+?) (?:des|der|of the|du|de la|del|della|dei|degli|delle) ([^\W\d_]+)", answer)
+    if said is not None and said.group(2) != "the" and written_form.asks(
         prompts, rf"\b(?:ganzen|whole|full|intero) {said.group(2)}\b|\b{said.group(2)} (?:entier|intero)\b"
+        # `Welcher Anteil aller Guetzli`
+        rf"|\b(?:anteil|bruchteil) aller {said.group(2)}\b|\b(?:fraction|part) (?:of all the|of all|de tou(?:te)?s les) {said.group(2)}\b"
+        rf"|\bfrazione di tutt[ie] (?:i|gli|le) {said.group(2)}\b"
     ):
         yield said.group(1)
+
+
+_OF_ALL = (
+    r"(?:aller|der|des|of all the|of all|of the|de l'ensemble des|de tou(?:te)?s les|des|du|de la"
+    r"|di tutt[ei] (?:le|i|gli)|delle|della|dei|degli|del)"
+)
+_PERCENT = r"(?:%| ?(?:prozent|percent|per cent|pour ?cent|per ?cento))"
+
+
+def _share_of_all(answer: str, prompts: list[str]) -> Iterator[str]:
+    """`30% der spenden` for `Wie viel Prozent aller Spenden`: the same whole."""
+    said = re.fullmatch(rf"(\d+(?:\.\d+)?){_PERCENT} {_OF_ALL} ([^\W\d_]+)", answer)
+    if said is not None and written_form.asks(
+        prompts, rf"\b(?:prozent|percent(?:age)?|pour ?cent|pourcentage|percentuale) {_OF_ALL} {said.group(2)}\b"
+    ):
+        yield f"{said.group(1)}%"
 
 
 def _weight(answer: str, prompts: list[str]) -> Iterator[str]:
@@ -727,7 +847,7 @@ _RULES = (
     _missing_part, _angled, _of_the_roots, _two_terms, _simplified,
     _function, _scalar_product, _percent_as_decimal, _same_name, _material, _sample,
     _steps, _condition, _side, _sizes, _change_of, _divisor, _by_their_places, _named_list, _for_each,
-    _greatest, _made_simpler, _rounded, _decimal_first, _of_the_whole, _weight,
+    _greatest, _made_simpler, _rounded, _decimal_first, _of_the_whole, _share_of_all, _weight,
     _at_a_time, _combined, _truth,
 )
 
@@ -752,6 +872,7 @@ def readings(
     yield from _book_letter(answer, asked, written)
     yield from _exactly(answer, asked, key)
     yield from _unequal(answer, key)
+    yield from _comes_to(answer, key.lower())
 
 
 _A_POINT = re.compile(r"\s*([A-Z]['’′]*)\s*=?\s*\(\s*([-−]?\d+)\s*,\s*([-−]?\d+)\s*\)\s*")

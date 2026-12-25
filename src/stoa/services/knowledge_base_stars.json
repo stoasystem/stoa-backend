@@ -1437,9 +1437,7 @@
    },
    "description": "Mit Adjektiven beschreiben, Komparativ und Superlativ bilden und vergleichen sowie Wörter mit Vor- und Nachsilben erschliessen.",
    "order": 2,
-   "prerequisites": [
-    "englisch-ich-aussehen-und-koerpersprache"
-   ]
+   "prerequisites": []
   },
   "englisch-woerter-praepositionen-adverbien-und-verbindungswoerter": {
    "topic_id": "englisch-woerter",
@@ -1957,6 +1955,22 @@
     "geometrie-vektoren-in-der-ebene"
    ]
   },
+  "gleichungen-ableiten-und-optimieren": {
+   "topic_id": "gleichungen",
+   "subject_id": "mathematics",
+   "titles": {
+    "de": "Ableiten und optimieren",
+    "en": "Differentiating and optimising",
+    "fr": "Dériver et optimiser",
+    "it": "Derivare e ottimizzare"
+   },
+   "description": "Zusammengesetzte Funktionen mit Produkt-, Quotienten- und Kettenregel ableiten, Tangenten bestimmen und grösste oder kleinste Werte in Sachsituationen finden.",
+   "order": 26,
+   "prerequisites": [
+    "gleichungen-exponential-und-logarithmusfunktionen",
+    "gleichungen-monotonie-und-extremwerte"
+   ]
+  },
   "gleichungen-ersetzen-und-groessenbeziehungen": {
    "topic_id": "gleichungen",
    "subject_id": "mathematics",
@@ -1972,6 +1986,37 @@
     "zahlen-einmaleins-und-teilen",
     "zahlen-mehrstellig-multiplizieren-und-dividieren",
     "zahlen-plus-und-minus-bis-1000"
+   ]
+  },
+  "gleichungen-hauptsatz-und-anwendungen": {
+   "topic_id": "gleichungen",
+   "subject_id": "mathematics",
+   "titles": {
+    "de": "Hauptsatz und Anwendungen",
+    "en": "The fundamental theorem and its uses",
+    "fr": "Le théorème fondamental et ses applications",
+    "it": "Il teorema fondamentale e le sue applicazioni"
+   },
+   "description": "Bestimmte Integrale mit dem Hauptsatz berechnen und damit Flächen zwischen Graphen, Wege aus Geschwindigkeiten und Mittelwerte bestimmen.",
+   "order": 28,
+   "prerequisites": [
+    "gleichungen-integral-und-stammfunktion"
+   ]
+  },
+  "gleichungen-integral-und-stammfunktion": {
+   "topic_id": "gleichungen",
+   "subject_id": "mathematics",
+   "titles": {
+    "de": "Integral und Stammfunktion",
+    "en": "Integrals and antiderivatives",
+    "fr": "Intégrales et primitives",
+    "it": "Integrali e primitive"
+   },
+   "description": "Das bestimmte Integral als Fläche mit Vorzeichen und als Gesamtmenge verstehen und Stammfunktionen von Potenz-, einfachen Sinus-, Kosinus- und Exponentialfunktionen bestimmen.",
+   "order": 27,
+   "prerequisites": [
+    "gleichungen-ableiten-und-optimieren",
+    "gleichungen-trigonometrische-funktionen"
    ]
   },
   "gleichungen-lineare-gleichungen-loesen": {
@@ -2696,8 +2741,7 @@
     "physik-mechanik-arbeit-leistung-und-einfache-maschinen",
     "physik-mechanik-bewegung-geschwindigkeit-und-beschleunigung",
     "physik-mechanik-kraefte-elastische-kraft-und-reibung",
-    "physik-mechanik-masse-dichte-und-gewichtskraft",
-    "physik-waerme-teilchenmodell-temperatur-und-waerme"
+    "physik-mechanik-masse-dichte-und-gewichtskraft"
    ]
   },
   "physik-mechanik-freier-fall-und-wurfbewegungen": {
