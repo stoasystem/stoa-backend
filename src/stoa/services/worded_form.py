@@ -66,7 +66,7 @@ _NUMBERS: dict[str, int] = {
 }
 
 
-def _number(word: str) -> int | None:
+def whole_number(word: str) -> int | None:
     return int(word) if word.isdecimal() and len(word) < 6 else _NUMBERS.get(word)
 
 
@@ -104,7 +104,7 @@ def _multiple(answer: str, prompts: list[str]) -> Iterator[str]:
         yield str(named)
     fold = _FOLD.fullmatch(answer)
     if fold is not None:
-        number = _number(fold.group(1))
+        number = whole_number(fold.group(1))
         if number is not None:
             yield str(number)
 
@@ -144,7 +144,7 @@ def _fraction_of(words: str) -> str | None:
         return "1/2"
     for split in (words.replace("-", " ").split(), _run_together(words)):
         if len(split) == 2:
-            numerator, denominator = _number(split[0]), _DENOMINATORS.get(split[1])
+            numerator, denominator = whole_number(split[0]), _DENOMINATORS.get(split[1])
             if numerator is not None and denominator is not None:
                 return f"{numerator}/{denominator}"
     return None
