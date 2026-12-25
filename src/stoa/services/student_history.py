@@ -39,7 +39,7 @@ from boto3.dynamodb.conditions import Attr, Key
 
 from stoa.db import table as db_table
 from stoa.db.repositories import asked_knowledge_repo, question_repo
-from stoa.services import curriculum_cache, help_requests, learning_session, student_evidence
+from stoa.services import help_requests, learning_session, student_evidence
 
 #: Most questions of the retired flow a page reads, newest first.
 QUESTION_LIMIT = 500
@@ -113,13 +113,12 @@ def _without_text(row: Row) -> Row:
     return row
 
 
-def _walk(student_id: str, *, table: Any | None = None) -> _Walk | None:
+def _walk(student_id: str) -> _Walk | None:
     """Every row of the student some reader may want; None past `WALK_PAGE_BUDGET`."""
     pages: list[tuple[Row, ...]] = []
     for page in islice(
         db_table.pages(
             "query",
-            table=table if table is not None else db_table.table(),
             key=question_repo.STUDENT_INDEX_KEY,
             IndexName="GSI-StudentId",
             KeyConditionExpression=Key("student_id").eq(student_id),
@@ -219,10 +218,10 @@ def read_beside(
     that failed is raised where its rows are asked for; the curriculum's, here.
     """
     student_id = evidence.student_id
-    practice, walk = curriculum_cache.run_all(
+    practice, walk = db_table.side_by_side(
         [
             lambda: evidence.read_all(tuple(partitions)),
-            lambda: curriculum_cache.with_table(_walk, student_id),
+            lambda: _walk(student_id),
         ]
     )
     if isinstance(practice, Exception):
