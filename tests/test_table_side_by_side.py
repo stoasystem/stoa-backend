@@ -8,7 +8,9 @@ from __future__ import annotations
 
 import json
 import threading
+import time
 from collections.abc import Callable
+from concurrent.futures import ThreadPoolExecutor
 from typing import Any
 
 import boto3
@@ -22,6 +24,7 @@ from stoa.db import read_metering
 from stoa.db import table as db_table
 
 READS = 5
+ROUNDS = 4
 
 
 class _Raw:
@@ -102,10 +105,11 @@ def test_a_reading_thread_keeps_its_table_for_the_next_read(sessions) -> None:
 
     with pytest.MonkeyPatch.context() as patch:
         patch.setattr(db_table, "_new_resource", counted)
-        _together(_query)
-        _together(_query)
+        for _ in range(ROUNDS):
+            _together(_query)
 
-    assert READS <= len(built) <= db_table.READING_THREADS + 1
+    # Threads that kept nothing would build one each, every round.
+    assert len(built) <= db_table.READING_THREADS + 1 < ROUNDS * (READS - 1)
     assert len(sessions) == 1
 
 
@@ -179,3 +183,21 @@ def test_what_is_read_beside_a_request_is_metered_for_it(sessions) -> None:
         _together(_query)
 
     assert (meter.calls("Query"), meter.units("Query")) == (READS, READS * 2.0)
+
+
+def test_requests_that_read_first_at_the_same_moment_share_the_threads(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    pools: list[ThreadPoolExecutor] = []
+
+    def slow_to_build(*args: Any, **kwargs: Any) -> ThreadPoolExecutor:
+        time.sleep(0.02)
+        pools.append(ThreadPoolExecutor(*args, **kwargs))
+        return pools[-1]
+
+    monkeypatch.setattr(db_table, "ThreadPoolExecutor", slow_to_build)
+    with ThreadPoolExecutor(max_workers=4) as requests:
+        reads = [requests.submit(_together, lambda index: index) for _ in range(4)]
+        assert [read.result() for read in reads] == [list(range(READS))] * 4
+
+    assert len(pools) == 1

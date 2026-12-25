@@ -136,7 +136,12 @@ def _epoch(value: object) -> float | None:
 
 
 def current() -> Snapshot:
-    """The student curriculum: the kept snapshot while it holds, else read now."""
+    """The student curriculum: the kept snapshot while it holds, else read now.
+
+    Beside other reads, ask for it first (`db_table.side_by_side` runs that one on
+    the calling thread): the snapshot is kept for one table, and each reading
+    thread has its own.
+    """
     global _kept
     table = db_table.table()
     seen = _stamp(table)

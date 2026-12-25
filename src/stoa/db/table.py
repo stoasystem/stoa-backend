@@ -208,11 +208,20 @@ def _start_reading() -> None:
     _thread.tables = {}
 
 
+_pool_lock = threading.Lock()
+
+
 @lru_cache
-def _pool() -> ThreadPoolExecutor:
+def _built_pool() -> ThreadPoolExecutor:
     return ThreadPoolExecutor(
         max_workers=READING_THREADS, thread_name_prefix="table-read", initializer=_start_reading
     )
+
+
+def _pool() -> ThreadPoolExecutor:
+    # `lru_cache` alone lets two first calls at once each build one.
+    with _pool_lock:
+        return _built_pool()
 
 
 def side_by_side(calls: Sequence[Callable[[], Any]]) -> list[Any]:

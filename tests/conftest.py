@@ -117,7 +117,7 @@ def _fresh_gateway_clients():
         db_table._shared_table.cache_clear,
         db_table._shared_resource.cache_clear,
         # New threads too: a reading thread keeps the resource it built.
-        db_table._pool.cache_clear,
+        db_table._built_pool.cache_clear,
     )
     for clear in clears:
         clear()
