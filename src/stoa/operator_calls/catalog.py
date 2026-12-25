@@ -422,8 +422,10 @@ class RollbackLessonArguments(_Arguments):
         min_length=1,
         max_length=128,
         description=(
-            "The version to put live again. Leave it out for the version that was live "
-            "before the current one."
+            "The version to put live again. Required when dryRun is false: the dry run's "
+            "rollbackToVersionId. Leave it out of a dry run for the version that was live "
+            "before the current one, or for a lesson taken offline the one that was live "
+            "then."
         ),
     )
     reason: str = Field(
@@ -435,7 +437,8 @@ class RollbackLessonArguments(_Arguments):
         default=None,
         max_length=128,
         description=(
-            "Required when dryRun is false: the live version the dry run showed. "
+            "Required when dryRun is false: the live version the dry run showed. Leave "
+            "it out when the dry run showed none, for a lesson that is offline. "
             "Refused if another version went live since."
         ),
     )
@@ -463,6 +466,13 @@ class WithdrawLessonArguments(_Arguments):
         max_length=128,
         description="Required when dryRun is false: the live version the dry run showed. "
         "Refused if another version went live since.",
+    )
+    withdrawnVersionId: str | None = Field(
+        default=None,
+        max_length=128,
+        description="Instead of expectedPublishedVersionId when the dry run says "
+        "finishesCutOffWithdrawal: the withdrawnVersionId it showed. Refused if the "
+        "lesson has come back since.",
     )
     dryRun: bool = Field(strict=True, description=DRY_RUN_DESCRIPTION)
 
@@ -739,7 +749,9 @@ OPERATIONS: tuple[OperationSpec, ...] = (
         description=(
             "Read only. Shows one curriculum lesson, named by publicLessonId, as the "
             "console's curriculum desk does: the live version (publishedVersionId, the "
-            "one students see, and the version that was live before it), every version "
+            "one students see, and the version that was live before it), whether its "
+            "release was finished (releaseFinished), the version taken offline if it "
+            "was (withdrawnVersionId), every version "
             "with its state (draft, in_review, changes_requested, approved, published, "
             "superseded or archived), title, migration and last change, and the newest "
             "lifecycle events. Lesson content and exercises are not included. Every "
@@ -812,6 +824,8 @@ OPERATIONS: tuple[OperationSpec, ...] = (
             "onlyLessonIds and excludeLessonIds) through review, approval and "
             "publication, lesson after lesson, as the console's buttons do; a lesson "
             "already published, sent back for changes or failing validation is skipped. "
+            "A lesson whose publication was cut off is listed as publish_unfinished and "
+            "published again, which finishes it. "
             "A replacement is published only if the version live when the migration "
             "was applied is still live. The first refusal, such as another version "
             "having gone live in between, stops the run there: the answer says which "
@@ -829,11 +843,15 @@ OPERATIONS: tuple[OperationSpec, ...] = (
             "Changes data. Students see the result. Before calling, confirm with the "
             "person: run with dryRun=true first, show them which version is live now "
             "and which would be live after, and only call with dryRun=false, passing "
-            "the live version the dry run showed as expectedPublishedVersionId, once "
+            "the latter as versionId and the former as expectedPublishedVersionId, once "
             "they have said yes. Puts an earlier version of one lesson live again, as "
             "the console's rollback does: by default the version that was live before "
-            "the current one, or the versionId given. Refused if another version went "
-            "live since the dry run. Every call, dry runs included, is recorded in the "
+            "the current one, or the versionId given. Also brings back a lesson that "
+            "was taken offline, by default the version that was live then; once back, the "
+            "lesson has no default and the version has to be named. Refused if "
+            "another version went live since the dry run, or if another lesson has taken "
+            "an exercise id the version uses. A call that was cut off can be sent again "
+            "as it was: it finishes the release (`finishesCutOffRelease`). Every call, dry runs included, is recorded in the "
             "audit trail with its reason."
         ),
         arguments=RollbackLessonArguments,
@@ -874,7 +892,9 @@ OPERATIONS: tuple[OperationSpec, ...] = (
             "practice set whose exercises all live on in another lesson. Refused if "
             "another version went live since the dry run, for a lesson with no live "
             "version, and while the lesson has active assignments (the dry run says "
-            "so). To bring it back, import it again. Every call, dry runs included, is "
+            "so). A call that was cut off can be sent again as it was: it finishes the "
+            "withdrawal (`finishesCutOffWithdrawal`). To bring the lesson back, use "
+            "rollback_lesson. Every call, dry runs included, is "
             "recorded in the audit trail with its reason."
         ),
         arguments=WithdrawLessonArguments,

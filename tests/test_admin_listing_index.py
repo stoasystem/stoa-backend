@@ -145,10 +145,12 @@ def _curriculum(table: FakeTable) -> None:
             "updated_at": f"2026-10-01T10:{minute:02d}:00Z",
         })
     for lesson, live in (("l-1", "l-1-v1"), ("l-2", "l-2-v0")):
-        curriculum_ops_repo.set_published_pointer(
-            public_id=lesson, version_id=live, manifest_id=f"m-{lesson}",
-            expected_published_version_id=None, actor_id="admin-1",
-            updated_at="2026-10-01T11:00:00Z",
+        curriculum_ops_repo.start_release(
+            {
+                "public_id": lesson, "lesson_version_id": live, "manifest_id": f"m-{lesson}",
+                "created_by": "admin-1", "created_at": "2026-10-01T11:00:00Z",
+            },
+            seen={},
         )
 
 

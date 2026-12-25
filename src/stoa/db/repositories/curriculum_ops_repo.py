@@ -2,10 +2,12 @@
 
 from __future__ import annotations
 
-from collections.abc import Callable, Collection, Iterable, Iterator, Mapping
+import time
+from collections.abc import Callable, Iterable, Iterator, Mapping
 from decimal import Decimal
 from itertools import islice
 from typing import NamedTuple, Protocol, SupportsInt, runtime_checkable
+from uuid import uuid4
 
 from boto3.dynamodb.conditions import Attr, Key
 
@@ -60,6 +62,10 @@ class _DeleteTable(Protocol):
 
 class StalePointerError(RuntimeError):
     """Raised when a conditional publish/rollback pointer update loses a race."""
+
+
+class ReleaseOvertakenError(RuntimeError):
+    """Raised when a write of a release comes after a later release took its place."""
 
 
 class ExerciseIdConflictError(RuntimeError):
@@ -156,15 +162,23 @@ def listing_fields(item: Mapping[str, object]) -> dict[str, str]:
     return {}
 
 
-def put_version(item: CurriculumItem) -> None:
-    table = db_table.table()
+def _version_row(item: CurriculumItem) -> CurriculumItem:
     row: CurriculumItem = {
         "PK": f"CURRICULUM_VERSION#{item['public_id']}",
         "SK": f"VERSION#{item['version_id']}",
         "entity_type": VERSION_ENTITY,
         **item,
     }
-    _put_item(table, Item={**row, **listing_fields(row)})
+    return {**row, **listing_fields(row)}
+
+
+def put_version(item: CurriculumItem) -> None:
+    _put_item(db_table.table(), Item=_version_row(item))
+
+
+def put_released_version(item: CurriculumItem, release_id: str) -> None:
+    """Store the state a release gave its version, while that release is the latest."""
+    _write_for_release(item["public_id"], release_id, [{"Put": {"Item": _version_row(item)}}])
 
 
 # Every read of a lesson's versions, pointer and manifests is strongly consistent.
@@ -227,8 +241,8 @@ def put_pointer(item: CurriculumItem) -> None:
 
     A new draft names only `draft_version_id`. Replacing the row erased the published
     version and manifest, so the next publish that named the live version as expected
-    was refused as stale."""
-    table = db_table.table()
+    was refused as stale. Sent as a transaction to be tried again when a release of
+    the lesson holds the row: the draft it names is already stored."""
     fields = {
         "entity_type": POINTER_ENTITY,
         **{key: value for key, value in item.items() if value is not None},
@@ -236,82 +250,221 @@ def put_pointer(item: CurriculumItem) -> None:
     fields.update(listing_fields(fields))
     names = {f"#f{index}": key for index, key in enumerate(sorted(fields))}
     values: CurriculumItem = {f":f{index}": fields[key] for index, key in enumerate(sorted(fields))}
-    _update_item(
-        table,
-        Key={"PK": f"CURRICULUM_POINTER#{item['public_id']}", "SK": "META"},
-        UpdateExpression="SET " + ", ".join(f"{name} = :{name[1:]}" for name in names),
-        ExpressionAttributeNames=names,
-        ExpressionAttributeValues=values,
+    _transact(
+        [
+            {
+                "Update": {
+                    "Key": {"PK": f"CURRICULUM_POINTER#{item['public_id']}", "SK": "META"},
+                    "UpdateExpression": "SET "
+                    + ", ".join(f"{name} = :{name[1:]}" for name in names),
+                    "ExpressionAttributeNames": names,
+                    "ExpressionAttributeValues": values,
+                }
+            }
+        ]
     )
 
 
-def set_published_pointer(
+_TRANSACT_ATTEMPTS = 5
+_TRANSACT_WAIT_SECONDS = 0.05
+# Nothing wrong with the request: it can go through a moment later.
+_PASSING_REASONS = frozenset(
+    {db_table.ReasonKind.TRANSACTION_CONFLICT, db_table.ReasonKind.RETRYABLE}
+)
+
+
+def _transact(operations: list[dict[str, object]]) -> None:
+    """One transaction; tried again while the table is busy.
+
+    Two releases of a lesson at once both name its pointer, and the table turns one
+    of them away without looking at its condition. The client retries neither that
+    nor a throttled operation inside a transaction."""
+    for attempt in range(1, _TRANSACT_ATTEMPTS + 1):
+        try:
+            return db_table.transact(operations)
+        except db_table.WriteRefused as exc:
+            if exc.failed_conditions:
+                raise
+            busy = bool(exc.causes) and exc.causes <= _PASSING_REASONS
+            if not busy or attempt == _TRANSACT_ATTEMPTS:
+                # Still busy, or a fault in the request: nothing was written, and nothing says
+                # another version went live.
+                raise db_table.TableUnavailable(exc.code) from exc
+        time.sleep(_TRANSACT_WAIT_SECONDS * attempt)
+
+
+_WITHDRAWAL_ID_PREFIX = "withdrawal_"
+
+
+def new_withdrawal_id() -> str:
+    return f"{_WITHDRAWAL_ID_PREFIX}{uuid4().hex}"
+
+
+def is_withdrawal_id(release_id: str) -> bool:
+    return release_id.startswith(_WITHDRAWAL_ID_PREFIX)
+
+
+def _write_for_release(
+    public_id: object, release_id: str, operations: list[dict[str, object]]
+) -> None:
+    """Write these rows if `release_id` is still the lesson's latest release.
+
+    Raises `ReleaseOvertakenError`, with nothing written, once a later release has
+    moved the pointer: no release can write over the one that replaced it, however
+    slow it is. Any other condition that fails is `WriteRefused`.
+
+    The manifest is checked beside `release_id` because code from before releases
+    were marked, which answers for a moment during a deployment, moves the pointer
+    without touching the latter."""
+    manifest = (
+        "attribute_not_exists(#manifest_id)"
+        if is_withdrawal_id(release_id)
+        else "#manifest_id = :release_id"
+    )
+    check: dict[str, object] = {
+        "ConditionCheck": {
+            "Key": {"PK": f"CURRICULUM_POINTER#{public_id}", "SK": "META"},
+            "ConditionExpression": f"#release_id = :release_id AND {manifest}",
+            "ExpressionAttributeNames": {
+                "#release_id": "release_id",
+                "#manifest_id": "manifest_id",
+            },
+            "ExpressionAttributeValues": {":release_id": release_id},
+        }
+    }
+    try:
+        _transact([check, *operations])
+    except db_table.WriteRefused as exc:
+        if 0 in exc.failed_conditions:
+            raise ReleaseOvertakenError(release_id) from exc
+        raise
+
+
+def _move_pointer(
+    seen: CurriculumItem,
+    fields: CurriculumItem,
+    *,
+    removed: tuple[str, ...],
+    manifest: CurriculumItem | None = None,
+) -> None:
+    """Set and remove pointer fields, with the manifest, if it is still as `seen`.
+
+    As seen means the same live version put there by the same release: a version
+    taken offline and brought back in between is another release."""
+    public_id = fields["public_id"]
+    guards = ("published_version_id", "manifest_id", "release_id")
+    names = {f"#{name}": name for name in (*fields, *removed, *guards)}
+    values: CurriculumItem = {f":{name}": value for name, value in fields.items()}
+    conditions = []
+    for name in guards:
+        if seen.get(name) is None:
+            conditions.append(f"attribute_not_exists(#{name})")
+        else:
+            conditions.append(f"#{name} = :seen_{name}")
+            values[f":seen_{name}"] = seen[name]
+    operations: list[dict[str, object]] = [
+        {
+            "Update": {
+                "Key": {"PK": f"CURRICULUM_POINTER#{public_id}", "SK": "META"},
+                "UpdateExpression": (
+                    "SET " + ", ".join(f"#{name} = :{name}" for name in fields)
+                    + " REMOVE " + ", ".join(f"#{name}" for name in removed)
+                ),
+                "ConditionExpression": " AND ".join(conditions),
+                "ExpressionAttributeNames": names,
+                "ExpressionAttributeValues": values,
+            }
+        }
+    ]
+    if manifest is not None:
+        row = {
+            "PK": f"CURRICULUM_MANIFEST#{public_id}",
+            "SK": f"MANIFEST#{manifest['manifest_id']}",
+            "entity_type": MANIFEST_ENTITY,
+            **manifest,
+        }
+        operations.append({"Put": {"Item": row}})
+    try:
+        _transact(operations)
+    except db_table.WriteRefused as exc:
+        raise StalePointerError("Published pointer changed") from exc
+
+
+def start_release(manifest: CurriculumItem, *, seen: CurriculumItem) -> None:
+    """Make a version live: its manifest and the pointer that names it, or neither.
+
+    The pointer moves only if it is still as `seen`, else `StalePointerError`.
+    `release_id` says which release the lesson's rows are written for, and
+    `unfinished_release` that they are still to be written; `finish_release` takes
+    that away. A pointer without it is finished."""
+    created_at = str(manifest["created_at"])
+    _move_pointer(
+        seen,
+        {
+            "entity_type": POINTER_ENTITY,
+            "public_id": manifest["public_id"],
+            "published_version_id": manifest["lesson_version_id"],
+            "manifest_id": manifest["manifest_id"],
+            "release_id": manifest["manifest_id"],
+            "unfinished_release": manifest["manifest_id"],
+            "updated_by": manifest["created_by"],
+            "updated_at": created_at,
+            "listing": POINTER_LISTING,
+            "listed_at": created_at or _LISTED_AT_UNKNOWN,
+        },
+        removed=("withdrawn_version_id", "withdrawal_reason"),
+        manifest=manifest,
+    )
+
+
+def start_withdrawal(
     *,
     public_id: str,
     version_id: str,
-    manifest_id: str,
-    expected_published_version_id: str | None,
+    withdrawal_id: str,
+    seen: CurriculumItem,
     actor_id: str,
     updated_at: str,
-) -> CurriculumItem:
-    table = db_table.table()
-    names = {
-        "#published_version_id": "published_version_id",
-        "#manifest_id": "manifest_id",
-        "#updated_at": "updated_at",
-        "#updated_by": "updated_by",
-        "#entity_type": "entity_type",
-        "#public_id": "public_id",
-        "#listing": "listing",
-        "#listed_at": "listed_at",
-    }
-    values: CurriculumItem = {
-        ":version_id": version_id,
-        ":manifest_id": manifest_id,
-        ":updated_at": updated_at,
-        ":updated_by": actor_id,
-        ":entity_type": POINTER_ENTITY,
-        ":public_id": public_id,
-        ":listing": POINTER_LISTING,
-        ":listed_at": updated_at or _LISTED_AT_UNKNOWN,
-    }
-    condition = "attribute_not_exists(#published_version_id)"
-    if expected_published_version_id is not None:
-        condition = "#published_version_id = :expected"
-        values[":expected"] = expected_published_version_id
-    if not isinstance(table, _UpdateTable):
-        raise RuntimeError("curriculum dependency unavailable")
-    try:
-        attributes = db_table.update(
-            table=table,
-            Key={"PK": f"CURRICULUM_POINTER#{public_id}", "SK": "META"},
-            UpdateExpression=(
-                "SET #entity_type = :entity_type, #public_id = :public_id, "
-                "#published_version_id = :version_id, #manifest_id = :manifest_id, "
-                "#updated_at = :updated_at, #updated_by = :updated_by, "
-                "#listing = :listing, #listed_at = :listed_at"
-            ),
-            ConditionExpression=condition,
-            ExpressionAttributeNames=names,
-            ExpressionAttributeValues=values,
-            ReturnValues="ALL_NEW",
-        )
-    except db_table.WriteRefused as exc:
-        raise StalePointerError("Published pointer changed") from exc
-    return _mapping(attributes)
+    reason: str,
+) -> None:
+    """Leave a lesson without a live version, if its pointer is still as `seen`.
 
-
-def put_manifest(item: CurriculumItem) -> None:
-    table = db_table.table()
-    _put_item(
-        table,
-        Item={
-            "PK": f"CURRICULUM_MANIFEST#{item['public_id']}",
-            "SK": f"MANIFEST#{item['manifest_id']}",
-            "entity_type": MANIFEST_ENTITY,
-            **item,
+    The practice rows are still to be removed: `unfinished_release` as in
+    `start_release`. The reason stays on the pointer for whoever finishes; a
+    withdrawal has no manifest to keep it."""
+    _move_pointer(
+        seen,
+        {
+            "public_id": public_id,
+            "withdrawn_version_id": version_id,
+            "withdrawal_reason": reason,
+            "release_id": withdrawal_id,
+            "unfinished_release": withdrawal_id,
+            "updated_by": actor_id,
+            "updated_at": updated_at,
         },
+        removed=("published_version_id", "manifest_id"),
     )
+
+
+def finish_release(public_id: str, release_id: str) -> None:
+    """Mark a release or withdrawal finished, unless a later one has taken its place."""
+    try:
+        _transact(
+            [
+                {
+                    "Update": {
+                        "Key": {"PK": f"CURRICULUM_POINTER#{public_id}", "SK": "META"},
+                        "UpdateExpression": "REMOVE #unfinished_release",
+                        "ConditionExpression": "#unfinished_release = :release_id",
+                        "ExpressionAttributeNames": {"#unfinished_release": "unfinished_release"},
+                        "ExpressionAttributeValues": {":release_id": release_id},
+                    }
+                }
+            ]
+        )
+    except db_table.WriteRefused:
+        pass
 
 
 def put_migration_evidence(item: CurriculumItem) -> None:
@@ -421,6 +574,7 @@ def assert_exercise_ids_available(version: CurriculumItem) -> None:
         resp = _get_item(
             table,
             Key={"PK": practice_repo.CHALLENGE_POINTER_PK, "SK": f"CHALLENGE#{exercise_id}"},
+            ConsistentRead=True,
         )
         pointer = resp.get("Item")
         if pointer is None:
@@ -436,6 +590,9 @@ def _lesson_challenge_rows(table: object, public_id: object) -> list[CurriculumI
         table,
         KeyConditionExpression=Key("PK").eq(PRACTICE_PK)
         & Key("SK").begins_with(_challenge_sort_key(public_id, "")),
+        # Another release may have written these a moment ago; one missed here is
+        # never retired.
+        ConsistentRead=True,
     )
 
 
@@ -444,16 +601,17 @@ def put_published_projection(version: CurriculumItem, manifest: CurriculumItem) 
 
     Each exercise becomes a versioned challenge row with its lookup pointer, the way
     the seed writes them, and the exercises an earlier projection wrote that this
-    version no longer has are retired with their pointers."""
+    version no longer has are retired with their pointers. Every write holds only
+    while `manifest` is the lesson's latest release, else `ReleaseOvertakenError`."""
     table = db_table.table()
     public_id = version["public_id"]
+    release_id = str(manifest["manifest_id"])
     assert_exercise_ids_available(version)
     rows = published_challenge_rows(version, manifest)
     previous = _lesson_challenge_rows(table, public_id)
 
     for row in rows:
-        _put_item(table, Item=row)
-        _put_item(table, Item=practice_repo.challenge_pointer(row))
+        _put_challenge(public_id, release_id, row)
 
     raw_lesson = version.get("lesson")
     lesson = {} if raw_lesson is None else _mapping(raw_lesson)
@@ -469,78 +627,76 @@ def put_published_projection(version: CurriculumItem, manifest: CurriculumItem) 
         if kept is not None:
             lesson["titles"] = kept
     lesson_row = {"PK": PRACTICE_PK, "SK": f"LESSON#{public_id}", **lesson}
-    _put_item(table, Item={**lesson_row, **practice_repo.topic_shelf_fields(lesson_row)})
+    lesson_row.update(practice_repo.topic_shelf_fields(lesson_row))
+    _write_for_release(public_id, release_id, [{"Put": {"Item": lesson_row}}])
 
-    _retire_challenge_rows(table, previous, keep={row["SK"] for row in rows})
+    kept = {row["SK"] for row in rows}
+    _retire_challenge_rows(
+        public_id, release_id, [row for row in previous if row.get("SK") not in kept]
+    )
 
 
-def withdraw_published_projection(
-    *, public_id: str, expected_published_version_id: str, actor_id: str, updated_at: str
-) -> int:
-    """Take a lesson out of the practice partition: students no longer see it.
+def _own_lookup(target_sk: object) -> dict[str, object]:
+    """The condition that an exercise's lookup is free or already leads to this row."""
+    return {
+        "ConditionExpression": "attribute_not_exists(target_sk) OR target_sk = :target_sk",
+        "ExpressionAttributeValues": {":target_sk": target_sk},
+    }
 
-    The pointer gives up its live version first, on the condition that it is still
-    the one expected, so a publish racing this one is refused rather than undone.
-    Then the lesson row and every challenge row with its lookup pointer go, which
-    frees the exercise ids. Answers, review cards and progress are kept. Returns
-    how many challenge rows were removed."""
-    table = db_table.table()
-    if not isinstance(table, _UpdateTable):
-        raise RuntimeError("curriculum dependency unavailable")
+
+def _put_challenge(public_id: object, release_id: str, row: CurriculumItem) -> None:
+    """An exercise's row and its lookup together: neither is ever there alone."""
+    lookup = practice_repo.challenge_pointer(row)
     try:
-        db_table.update(
-            table=table,
-            Key={"PK": f"CURRICULUM_POINTER#{public_id}", "SK": "META"},
-            UpdateExpression=(
-                "SET #withdrawn_version_id = :expected, #updated_at = :updated_at, "
-                "#updated_by = :updated_by REMOVE #published_version_id, #manifest_id"
-            ),
-            ConditionExpression="#published_version_id = :expected",
-            ExpressionAttributeNames={
-                "#withdrawn_version_id": "withdrawn_version_id",
-                "#published_version_id": "published_version_id",
-                "#manifest_id": "manifest_id",
-                "#updated_at": "updated_at",
-                "#updated_by": "updated_by",
-            },
-            ExpressionAttributeValues={
-                ":expected": expected_published_version_id,
-                ":updated_at": updated_at,
-                ":updated_by": actor_id,
-            },
+        _write_for_release(
+            public_id,
+            release_id,
+            [
+                {"Put": {"Item": row}},
+                {"Put": {"Item": lookup, **_own_lookup(row["SK"])}},
+            ],
         )
     except db_table.WriteRefused as exc:
-        raise StalePointerError("Published pointer changed") from exc
-    previous = _lesson_challenge_rows(table, public_id)
-    _retire_challenge_rows(table, previous, keep=set())
-    _delete_item(table, Key={"PK": PRACTICE_PK, "SK": f"LESSON#{public_id}"})
+        # Another lesson took the id since `assert_exercise_ids_available`.
+        raise ExerciseIdConflictError(row["challenge_id"]) from exc
+
+
+def remove_published_projection(public_id: str, release_id: str) -> int:
+    """Take a lesson out of the practice partition: students no longer see it.
+
+    The lesson row and every challenge row with its lookup pointer go, which frees
+    the exercise ids. Answers, review cards and progress are kept. Returns how many
+    challenge rows were removed. Every write holds only while `release_id` is the
+    lesson's latest release, else `ReleaseOvertakenError`."""
+    previous = _lesson_challenge_rows(db_table.table(), public_id)
+    _retire_challenge_rows(public_id, release_id, previous)
+    lesson_key = {"PK": PRACTICE_PK, "SK": f"LESSON#{public_id}"}
+    _write_for_release(public_id, release_id, [{"Delete": {"Key": lesson_key}}])
     return len(previous)
 
 
 def _retire_challenge_rows(
-    table: object, rows: Iterable[CurriculumItem], *, keep: Collection[object]
+    public_id: object, release_id: str, rows: Iterable[CurriculumItem]
 ) -> None:
-    """Delete these challenge rows, except those whose sort key is kept, with the
-    lookup pointers that still point at them."""
+    """Delete these challenge rows together with the lookups that lead to them."""
     for row in rows:
-        sort_key = row.get("SK")
-        if sort_key in keep:
-            continue
-        _delete_item(table, Key={"PK": PRACTICE_PK, "SK": sort_key})
+        sort_key = row["SK"]
+        delete_row: dict[str, object] = {"Delete": {"Key": {"PK": PRACTICE_PK, "SK": sort_key}}}
         challenge_id = row.get("challenge_id")
-        if not isinstance(challenge_id, str):
-            continue
-        if not isinstance(table, _DeleteTable):
-            raise RuntimeError("curriculum dependency unavailable")
-        try:
-            db_table.delete(
-                table=table,
-                Key={"PK": practice_repo.CHALLENGE_POINTER_PK, "SK": f"CHALLENGE#{challenge_id}"},
-                ConditionExpression=Attr("target_sk").eq(sort_key),
-            )
-        except db_table.WriteRefused:
-            # No pointer was ever written for it, or the id now points elsewhere.
-            pass
+        if isinstance(challenge_id, str):
+            lookup_key = {
+                "PK": practice_repo.CHALLENGE_POINTER_PK,
+                "SK": f"CHALLENGE#{challenge_id}",
+            }
+            delete_lookup: dict[str, object] = {
+                "Delete": {"Key": lookup_key, **_own_lookup(sort_key)}
+            }
+            try:
+                _write_for_release(public_id, release_id, [delete_row, delete_lookup])
+                continue
+            except db_table.WriteRefused:
+                pass  # The id leads to another lesson's exercise now: that one stays.
+        _write_for_release(public_id, release_id, [delete_row])
 
 
 def _kept_titles(table: object, public_id: str, title: object) -> object | None:
@@ -587,6 +743,26 @@ def append_audit_event(public_id: str, event: CurriculumItem) -> None:
             **event,
         },
     )
+
+
+def append_audit_event_once(public_id: str, event: CurriculumItem) -> bool:
+    """Record an event under an id its caller derives, and say whether it was new."""
+    try:
+        db_table.put(
+            table=db_table.table(),
+            Item=omit_none_attributes(
+                {
+                    "PK": f"CURRICULUM_AUDIT#{public_id}",
+                    "SK": f"EVENT#{event['event_id']}",
+                    "entity_type": AUDIT_ENTITY,
+                    **event,
+                }
+            ),
+            ConditionExpression="attribute_not_exists(PK)",
+        )
+    except db_table.WriteRefused:
+        return False
+    return True
 
 
 def list_audit_events(public_id: str, limit: int = 50) -> list[CurriculumItem]:

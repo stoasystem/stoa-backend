@@ -48,7 +48,8 @@ from stoa.operator_calls.catalog import (
 )
 from stoa.operator_calls.outcome import OperatorCallRefused, Outcome
 from stoa.rule_violation import RuleViolation
-from stoa.services import curriculum_migration_service, curriculum_ops_service
+from stoa.services import curriculum_migration_service, curriculum_ops_service, lesson_release
+from stoa.services.curriculum_errors import CurriculumErrorCode
 
 
 logger = logging.getLogger(__name__)
@@ -75,6 +76,8 @@ REMAINING_STEPS: dict[str, tuple[str, ...]] = {
     "in_review": ("approve", "publish"),
     "approved": ("publish",),
 }
+#: A version whose release was cut off: live by its pointer, its rows not all written.
+UNFINISHED = "publish_unfinished"
 SKIPPED_STATES = {
     "published": "already published",
     "changes_requested": "a reviewer asked for changes",
@@ -88,12 +91,6 @@ def _title(lesson: object) -> str | None:
         title = lesson.get("title")
         return str(title) if title else None
     return None
-
-
-def _published_version_id(public_id: str) -> str | None:
-    pointer = curriculum_ops_repo.get_pointer(public_id) or {}
-    value = pointer.get("published_version_id")
-    return value if isinstance(value, str) else None
 
 
 def _evidence(text: str) -> str:
@@ -111,23 +108,16 @@ def _id_list(values: Iterable[str], limit: int = 12) -> str:
 
 def get_lesson_state(arguments: GetLessonStateArguments) -> Outcome:
     public_id = arguments.publicLessonId.strip()
-    pointer = curriculum_ops_repo.get_pointer(public_id) or {}
+    current = lesson_release.current(public_id)
     versions = curriculum_ops_repo.list_versions(public_id)
-    if not pointer and not versions:
+    if not current.pointer and not versions:
         raise OperatorCallRefused(
             "lesson_not_found",
             f"No curriculum lesson {public_id}.",
             target_type="curriculum_lesson",
             target_id=public_id,
         )
-    live = pointer.get("published_version_id")
-    live = live if isinstance(live, str) else None
-    previous = None
-    manifest_id = pointer.get("manifest_id")
-    if live and isinstance(manifest_id, str):
-        manifest = curriculum_ops_repo.get_manifest(public_id, manifest_id) or {}
-        value = manifest.get("previous_published_version_id")
-        previous = value if isinstance(value, str) else None
+    live = current.version_id
     rows = sorted(versions, key=lambda item: str(item.get("created_at") or ""), reverse=True)
     events: list[dict[str, Any]] = []
     if arguments.auditLimit:
@@ -150,14 +140,16 @@ def get_lesson_state(arguments: GetLessonStateArguments) -> Outcome:
         {
             "publicLessonId": public_id,
             "publishedVersionId": live,
-            "previousPublishedVersionId": previous,
-            "draftVersionId": pointer.get("draft_version_id"),
-            "pointerUpdatedAt": pointer.get("updated_at"),
-            "pointerUpdatedBy": pointer.get("updated_by"),
+            "previousPublishedVersionId": current.replaced_version_id(),
+            "withdrawnVersionId": current.withdrawn_version_id,
+            "releaseFinished": current.finished,
+            "draftVersionId": current.pointer.get("draft_version_id"),
+            "pointerUpdatedAt": current.pointer.get("updated_at"),
+            "pointerUpdatedBy": current.pointer.get("updated_by"),
             "versions": [
                 {
                     "versionId": version.get("version_id"),
-                    "state": curriculum_ops_service._effective_state(version, live),  # noqa: SLF001
+                    "state": lesson_release.shown_state(version, live),
                     "reviewState": version.get("review_state"),
                     "title": _title(version.get("lesson")),
                     "exerciseCount": len(version.get("exercises") or []),
@@ -460,6 +452,25 @@ def _candidates(
     return chosen
 
 
+def _skip_reason(candidate: _Candidate, state: Any, live: str | None) -> str | None:
+    """Why a version that is not live stays where it is, None when it can move."""
+    if state not in REMAINING_STEPS:
+        return SKIPPED_STATES.get(str(state), f"state {state}")
+    if live != candidate.expected_published_version_id:
+        return (
+            f"the live version is now {live or 'none'}, not "
+            f"{candidate.expected_published_version_id or 'none'} as when the "
+            "migration was applied; a person has to decide"
+        )
+    validation = curriculum_ops_service.validation_preview(
+        candidate.public_id, candidate.version_id, OPERATOR_USER
+    )
+    if not validation.get("publishReady"):
+        fields = sorted({str(issue.get("field")) for issue in validation.get("issues") or []})
+        return "validation issues: " + ", ".join(fields)
+    return None
+
+
 def _plan(candidates: Iterable[_Candidate]) -> list[_PlanRow]:
     """What each version still needs, or why it stays where it is. Reads only."""
     rows: list[_PlanRow] = []
@@ -469,37 +480,23 @@ def _plan(candidates: Iterable[_Candidate]) -> list[_PlanRow]:
         if not version:
             rows.append(_PlanRow(candidate, None, skip_reason="version not found"))
             continue
-        live = _published_version_id(candidate.public_id)
-        state = curriculum_ops_service._effective_state(version, live)  # noqa: SLF001
+        current = lesson_release.current(candidate.public_id)
+        live = current.version_id
         title = _title(version.get("lesson"))
-        if state not in REMAINING_STEPS:
-            reason = SKIPPED_STATES.get(str(state), f"state {state}")
-            rows.append(_PlanRow(candidate, state, title, skip_reason=reason))
-            continue
-        if live != candidate.expected_published_version_id:
-            rows.append(
-                _PlanRow(
-                    candidate,
-                    state,
-                    title,
-                    skip_reason=(
-                        f"the live version is now {live or 'none'}, not "
-                        f"{candidate.expected_published_version_id or 'none'} as when the "
-                        "migration was applied; a person has to decide"
-                    ),
-                )
-            )
-            continue
-        validation = curriculum_ops_service.validation_preview(
-            candidate.public_id, candidate.version_id, OPERATOR_USER
-        )
-        if not validation.get("publishReady"):
-            fields = sorted({str(issue.get("field")) for issue in validation.get("issues") or []})
-            rows.append(
-                _PlanRow(
-                    candidate, state, title, skip_reason="validation issues: " + ", ".join(fields)
-                )
-            )
+        if live == candidate.version_id and not current.finished:
+            # Live, but cut off before its rows were written: publishing again finishes it.
+            state, steps, skip_reason = UNFINISHED, ("publish",), None
+            if lesson_release.finish_refusal(version) is not None:
+                skip_reason = "another lesson has taken an exercise id; a person has to decide"
+        else:
+            state = lesson_release.shown_state(version, live)
+            if current.withdrawn_version_id == candidate.version_id:
+                # Its withdrawal may have been cut off before it was archived.
+                state = "archived"
+            steps = REMAINING_STEPS.get(str(state), ())
+            skip_reason = _skip_reason(candidate, state, live)
+        if skip_reason is not None:
+            rows.append(_PlanRow(candidate, state, title, skip_reason=skip_reason))
             continue
         if moving >= catalog.MAX_PUBLISH_LESSONS:
             rows.append(
@@ -515,7 +512,7 @@ def _plan(candidates: Iterable[_Candidate]) -> list[_PlanRow]:
             )
             continue
         moving += 1
-        rows.append(_PlanRow(candidate, state, title, steps=REMAINING_STEPS[str(state)]))
+        rows.append(_PlanRow(candidate, state, title, steps=steps))
     return rows
 
 
@@ -699,33 +696,38 @@ def publish_curriculum_drafts(arguments: PublishCurriculumDraftsArguments) -> Ou
 def rollback_lesson(arguments: RollbackLessonArguments) -> Outcome:
     public_id = arguments.publicLessonId.strip()
     reason = arguments.reason.strip()
-    pointer = curriculum_ops_repo.get_pointer(public_id) or {}
-    live = pointer.get("published_version_id")
-    if not isinstance(live, str):
+    current = lesson_release.current(public_id)
+    live = current.version_id
+    # What the lesson goes back to when no version is named: the one the live
+    # version replaced, or for a lesson taken offline the one that was live then.
+    before = current.withdrawn_version_id if live is None else current.replaced_version_id()
+    if live is None and before is None:
         raise OperatorCallRefused(
             "not_published",
-            f"{public_id} has no live version to roll back.",
+            f"{public_id} has never been live; there is nothing to go back to.",
             target_type="curriculum_lesson",
             target_id=public_id,
         )
-    target = arguments.versionId
+    # The default is for the dry run only: read again at the real call, it may be
+    # another version than the one the person was shown.
+    if arguments.versionId is None and not arguments.dryRun:
+        raise OperatorCallRefused(
+            "version_required",
+            "Pass the dry run's rollbackToVersionId as versionId.",
+            target_type="curriculum_lesson",
+            target_id=public_id,
+        )
+    target = arguments.versionId or before
     if target is None:
-        manifest_id = pointer.get("manifest_id")
-        manifest = (
-            curriculum_ops_repo.get_manifest(public_id, manifest_id)
-            if isinstance(manifest_id, str)
-            else None
-        ) or {}
-        previous = manifest.get("previous_published_version_id")
-        target = previous if isinstance(previous, str) else None
-        if target is None:
-            raise OperatorCallRefused(
-                "no_previous_version",
-                f"{public_id} had no live version before {live}; name versionId.",
-                target_type="curriculum_lesson",
-                target_id=public_id,
-            )
-    if target == live:
+        raise OperatorCallRefused(
+            "no_previous_version",
+            f"Nothing was live just before {live} went live; name versionId "
+            "(get_lesson_state lists the versions).",
+            target_type="curriculum_lesson",
+            target_id=public_id,
+        )
+    finishes = target == live and not current.finished
+    if target == live and not finishes:
         raise OperatorCallRefused(
             "already_live",
             f"{target} is already the live version of {public_id}.",
@@ -740,27 +742,45 @@ def rollback_lesson(arguments: RollbackLessonArguments) -> Outcome:
             target_type="curriculum_lesson",
             target_id=public_id,
         )
-    evidence = _evidence(f"{public_id} {live} -> {target}; reason: {reason}")
+    evidence = _evidence(f"{public_id} {live or 'offline'} -> {target}; reason: {reason}")
     answer: dict[str, Any] = {
         "publicLessonId": public_id,
         "liveVersionId": live,
+        "liveReleaseFinished": current.finished,
         "rollbackToVersionId": target,
-        "rollbackToState": curriculum_ops_service._effective_state(version, live),  # noqa: SLF001
+        "rollbackToState": lesson_release.shown_state(version, live),
         "rollbackToTitle": _title(version.get("lesson")),
         "rollbackToCreatedAt": version.get("created_at"),
+        "finishesCutOffRelease": finishes,
     }
+    if live is None:
+        # Its names in the other languages may have been on the row that was removed.
+        answer["missingTitleLocales"] = curriculum_ops_service.lesson_missing_locales(
+            version.get("lesson") or {}
+        )
     if arguments.dryRun:
-        allowed = version.get("state") in curriculum_ops_service.ROLLBACK_STATES
+        code = (
+            lesson_release.finish_refusal(version)
+            if finishes
+            else lesson_release.rollback_refusal(version)
+        )
         answer["wouldBeRefused"] = (
             None
-            if allowed
+            if code is None
             else {
-                "code": "rollback_target_not_publishable",
-                "message": f"{target} is {version.get('state')}; it was never approved.",
+                "code": code.value,
+                "message": (
+                    f"{target} is {version.get('state')}; it was never approved."
+                    if code is CurriculumErrorCode.ROLLBACK_TARGET_NOT_PUBLISHABLE
+                    else f"Another lesson now has an exercise id {target} uses."
+                ),
             }
         )
         return Outcome(answer, "curriculum_lesson", public_id, evidence)
-    if arguments.expectedPublishedVersionId is None:
+    # Nothing live is expected by leaving the version out. A repeat that finishes a
+    # release names what was live before it, which is no longer.
+    expected = arguments.expectedPublishedVersionId
+    if not finishes and live is not None and expected is None:
         raise OperatorCallRefused(
             "expected_version_required",
             "Pass the live version the dry run showed as expectedPublishedVersionId.",
@@ -768,10 +788,10 @@ def rollback_lesson(arguments: RollbackLessonArguments) -> Outcome:
             target_id=public_id,
             evidence=evidence,
         )
-    if arguments.expectedPublishedVersionId != live:
+    if not finishes and expected != live:
         raise OperatorCallRefused(
             "stale_pointer",
-            f"The live version of {public_id} is now {live}, not the one the dry run "
+            f"The live version of {public_id} is now {live or 'none'}, not the one the dry run "
             "showed; nothing was changed. Run the dry run again.",
             target_type="curriculum_lesson",
             target_id=public_id,
@@ -781,7 +801,7 @@ def rollback_lesson(arguments: RollbackLessonArguments) -> Outcome:
         public_id,
         target,
         OPERATOR_USER,
-        expected_published_version_id=live,
+        expected_published_version_id=expected,
         reason=f"{reason} (agent)",
     )
     pointer_after = outcome.get("pointer") or {}
@@ -806,7 +826,7 @@ def archive_lesson_version(arguments: ArchiveLessonVersionArguments) -> Outcome:
             target_type="curriculum_lesson",
             target_id=public_id,
         )
-    live = _published_version_id(public_id)
+    live = lesson_release.current(public_id).version_id
     if version_id == live:
         raise OperatorCallRefused(
             "live_version",
@@ -826,7 +846,7 @@ def archive_lesson_version(arguments: ArchiveLessonVersionArguments) -> Outcome:
     answer: dict[str, Any] = {
         "publicLessonId": public_id,
         "versionId": version_id,
-        "state": curriculum_ops_service._effective_state(version, live),  # noqa: SLF001
+        "state": lesson_release.shown_state(version, live),
         "title": _title(version.get("lesson")),
         "migrationId": version.get("migration_id"),
         "createdAt": version.get("created_at"),
@@ -857,24 +877,36 @@ def archive_lesson_version(arguments: ArchiveLessonVersionArguments) -> Outcome:
 def withdraw_lesson(arguments: WithdrawLessonArguments) -> Outcome:
     public_id = arguments.publicLessonId.strip()
     reason = arguments.reason.strip()
-    live = _published_version_id(public_id)
-    if live is None:
+    current = lesson_release.current(public_id)
+    live = current.version_id
+    # Offline by its pointer, but cut off before its rows were removed, or the same
+    # call sent again: the withdrawal answers for the version it took offline.
+    withdrawn = current.withdrawn_version_id
+    finishes = withdrawn is not None and not current.finished
+    repeats = withdrawn is not None and withdrawn in (
+        arguments.withdrawnVersionId,
+        arguments.expectedPublishedVersionId,
+    )
+    if live is None and not finishes and (arguments.dryRun or not repeats):
         raise OperatorCallRefused(
             "not_published",
             f"{public_id} has no live version; there is nothing to take offline.",
             target_type="curriculum_lesson",
             target_id=public_id,
         )
-    version = curriculum_ops_repo.get_version(public_id, live) or {}
+    leaving = live or str(withdrawn)
+    version = curriculum_ops_repo.get_version(public_id, leaving) or {}
     exercise_ids = [
         str(exercise.get("exercise_id"))
         for exercise in version.get("exercises") or []
         if isinstance(exercise, Mapping) and exercise.get("exercise_id")
     ]
-    evidence = _evidence(f"{public_id} {live} -> offline; reason: {reason}")
+    evidence = _evidence(f"{public_id} {leaving} -> offline; reason: {reason}")
     answer: dict[str, Any] = {
         "publicLessonId": public_id,
         "liveVersionId": live,
+        "withdrawnVersionId": withdrawn,
+        "finishesCutOffWithdrawal": finishes,
         "title": _title(version.get("lesson")),
         "migrationId": version.get("migration_id"),
         "createdAt": version.get("created_at"),
@@ -882,7 +914,7 @@ def withdraw_lesson(arguments: WithdrawLessonArguments) -> Outcome:
         "exerciseIds": exercise_ids,
     }
     if arguments.dryRun:
-        blocking = curriculum_ops_repo.list_active_assignment_refs(public_id)
+        blocking = [] if finishes else curriculum_ops_repo.list_active_assignment_refs(public_id)
         answer["wouldBeRefused"] = (
             {
                 "code": "active_assignments_block_archive",
@@ -892,18 +924,25 @@ def withdraw_lesson(arguments: WithdrawLessonArguments) -> Outcome:
             else None
         )
         return Outcome(answer, "curriculum_lesson", public_id, evidence)
-    if arguments.expectedPublishedVersionId is None:
+    if (arguments.expectedPublishedVersionId or arguments.withdrawnVersionId) is None:
         raise OperatorCallRefused(
             "expected_version_required",
-            "Pass the live version the dry run showed as expectedPublishedVersionId.",
+            "Pass the live version the dry run showed as expectedPublishedVersionId, or its "
+            "withdrawnVersionId to finish a withdrawal that was cut off.",
             target_type="curriculum_lesson",
             target_id=public_id,
             evidence=evidence,
         )
-    if arguments.expectedPublishedVersionId != live:
+    # Finishing a withdrawal is not leave to start one: the lesson may be back.
+    moved = (
+        withdrawn != arguments.withdrawnVersionId
+        if arguments.withdrawnVersionId is not None
+        else leaving != arguments.expectedPublishedVersionId
+    )
+    if moved:
         raise OperatorCallRefused(
             "stale_pointer",
-            f"The live version of {public_id} is now {live}, not the one the dry run "
+            f"The live version of {public_id} is now {live or 'none'}, not the one the dry run "
             "showed; nothing was changed. Run the dry run again.",
             target_type="curriculum_lesson",
             target_id=public_id,
@@ -912,7 +951,7 @@ def withdraw_lesson(arguments: WithdrawLessonArguments) -> Outcome:
     outcome = curriculum_ops_service.withdraw(
         public_id,
         OPERATOR_USER,
-        expected_published_version_id=live,
+        expected_published_version_id=leaving,
         reason=f"{reason} (agent)",
     )
     answer["status"] = outcome["status"]

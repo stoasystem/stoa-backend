@@ -134,14 +134,17 @@ All data files live outside the repository, e.g. in `.scratch/knowledge-base/`.
     run takes the code, plans again and refuses if the list changed. `onlyLessonIds` and
     `excludeLessonIds` publish part of the import. The first refusal stops the run and
     says where; run the dry run again and pass its new code to go on - published sets are
-    skipped, and a set left in review or approved continues from there. One call moves at
-    most 60 lessons and pauses after about 18 seconds.
+    skipped, and a set left in review or approved continues from there. A set whose
+    publication was cut off halfway is listed as `publish_unfinished` and finished by the
+    next run (stoa-backend#786). One call moves at most 60 lessons and pauses after about
+    18 seconds.
 
     An agent does steps 11 and 12 through the stoa-admin MCP server
     (`scripts/stoa_admin_mcp.py`) on the operator's SSO session, with no admin token:
     `dry_run_curriculum_migration` → `apply_curriculum_migration` →
     `publish_curriculum_drafts` (dry run, then the real run), reading back with
-    `get_migration` and `get_lesson_state`, `rollback_lesson` to undo one lesson, and
+    `get_migration` and `get_lesson_state`, `rollback_lesson` to undo one lesson
+    or bring back one taken offline, and
     `archive_lesson_version` to retire a draft a superseded import left behind (#727),
     and `withdraw_lesson` to take a live set offline that should not exist any more,
     such as a `--zap` set whose tasks all live in `zap1-*` lessons (#742).
