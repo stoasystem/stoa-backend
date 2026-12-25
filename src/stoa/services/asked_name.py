@@ -217,6 +217,9 @@ _FORCES = tuple(
          "n fn"),
         (r"reibung|widerstand|bremsend", "r fr fw fd ff fres"),
         (r"resultierend|rückstell", "r fr fres"),
+        (r"bremsend|bremskraft", "fb fbr fbrems fbrake fbraking ffrein ffreinage ffreno ffrenante"),
+        (r"rückstell|federkraft",
+         "fel felast ff ffeder fs fspring fressort frappel fmolla frest frestoring frück"),
         (r"zugkraft|\w*seil(?:s|es)?\b|schnur", "t fs ft fz fseil fzug"),
         (r"lorentz|leiter|draht", "fl"),
         (r"auftrieb", "fa fb"),
@@ -233,7 +236,8 @@ _WORD_INDEX = tuple(
         (r"mindest|minimal|kleinste", "min"),
         (r"gesamt|hauptleitung", "ges tot total"),
         (r"durchschnitt|mittlere", "m moy med avg mittel"),
-        (r"elektrisch", "el elek"),
+        (r"elektrisch|\barbeit\b[^?]*\bverrichtet der strom\b", "el elek"),
+        (r"effektivwert", "eff rms"),
     )
 )
 # A length: any letter goes that is none of these, which name a speed, a time, an angle.
@@ -568,6 +572,10 @@ def _read(prompt: str) -> _Named:
         never |= {f"{name}0" for name in (*quantity.names, *("l" if quantity.length else ())) if len(name) == 1}
         if "frequenz" in quantity.names and "Beobachter" in text:
             also |= {"fb", "fe", "fo"}  # the observer's, `Empfänger`, `observer`
+    if re.search(r"\bmedian\b", question, re.IGNORECASE) and "uartil" not in question:
+        never |= {"q1", "q3"}
+    if "ffektivwert" in question:
+        never |= {"i0", "u0"}  # the greatest value
     orders = tuple(
         tuple(dict.fromkeys(_canonical(match) for match in re.findall(_FORMULA, sentence)))
         for sentence in sentences
@@ -1204,7 +1212,7 @@ def adds_bars(answer: str, prompt: str) -> bool:
         name in named.asked
         and f"|{name}|" not in named.asked
         and name not in segments
-        and re.search(r"betrag|länge|vektor|\\vec|elemente|[∪∩]", prompt, re.IGNORECASE) is None
+        and re.search(r"betrag|länge|vektor|kraft\b|\\vec|elemente|[∪∩]", prompt, re.IGNORECASE) is None
     )
 
 
@@ -1235,6 +1243,10 @@ def readings(
         letters <= names or named.quantity is not None and letters <= named.quantity.names or letters <= _ANGLE_LETTERS and may_be_degrees(prompt)
     ):
         yield spelled  # `alpha=110°`
+    if "w" not in named.letters and "W" not in written and re.match(r"w=", answer) and "ω" in (
+        named.asked or (named.quantity.names if named.quantity is not None else ())
+    ):
+        yield f"ω{answer[1:]}"  # as a keyboard writes it; `W` is a work
     yield from _chain(answer, prompt, names, named, written)
     yield from _worked_out(answer, prompt)
     for value in (

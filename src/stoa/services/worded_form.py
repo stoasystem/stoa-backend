@@ -294,21 +294,22 @@ def _joined(answer: str, _prompts: list[str]) -> Iterator[str]:
 
 # --- which column ----------------------------------------------------------------------------
 
-_ASKS_PLACE = re.compile(r"\b(?:in|auf) welcher (spalte|zeile)\b|\bwelches (glied) der folge\b", re.IGNORECASE)
+_ASKS_PLACE = re.compile(r"\b(?:in|auf) welcher (spalte|zeile)\b|\bwelches (glied) der folge\b|\bin welchem (abschnitt)\b", re.IGNORECASE)
 _PLACES = {
     "spalte": "spalte|column|colonne|colonna",
     "zeile": "zeile|row|ligne|riga",
     "glied": "glied|term|terme|termine",
+    "abschnitt": "abschnitt|absatz|teil|section|part|paragraph|partie|paragraphe|parte|sezione|paragrafo",
 }
 _ORDINALS: dict[str, int] = {
     word: number
     for number, words in enumerate(
         (
-            "erste first première prima",
-            "zweite second deuxième seconda",
-            "dritte third troisième terza",
-            "vierte fourth quatrième quarta",
-            "fünfte fifth cinquième quinta",
+            "erste first première prima primo premier",
+            "zweite second deuxième seconda secondo seconde",
+            "dritte third troisième terza terzo",
+            "vierte fourth quatrième quarta quarto",
+            "fünfte fifth cinquième quinta quinto",
             "sechste sixth sixième sesta",
             "siebte seventh septième settima",
             "achte eighth huitième ottava",
@@ -320,18 +321,23 @@ _ORDINALS: dict[str, int] = {
     for word in words.split()
 }
 _PLACE_LEAD = re.compile(
-    r"^(?:in der |in the |in |dans la |à la |nella |alla |die |der |das |the |la |le |il )"
+    r"^(?:in der |im |nel |dans le |au |in the |in |dans la |à la |nella |alla |die |der |das |the |la |le |il )"
 )
 _ORDINAL_DIGITS = re.compile(r"(\d+)(?:[.°]| ?(?:te[rns]?|th|st|nd|rd|e|è|ème|ère))?")
 _ORDINAL_BEFORE_NOUN = re.compile(r"(\d+) ?(?:a|ª|ma|o)")
 
 
 def _place(answer: str, prompts: list[str]) -> Iterator[str]:
-    asked = {(m.group(1) or m.group(2)).lower() for prompt in prompts for m in _ASKS_PLACE.finditer(prompt)}
+    asked = {next(filter(None, m.groups())).lower() for prompt in prompts for m in _ASKS_PLACE.finditer(prompt)}
     if len(asked) != 1:
         return
-    nouns = _PLACES[asked.pop()]
+    place = asked.pop()
+    nouns = _PLACES[place]
     said = _PLACE_LEAD.sub("", answer)
+    if place == "abschnitt":
+        said = re.sub(r"\[(\d+)\]", r"\1", said)  # as the text numbers them
+        if re.fullmatch(r"\d+", said):
+            yield said
     after = re.fullmatch(rf"(?:{nouns}) (\d+)", said)
     if after is not None:
         yield after.group(1)
@@ -506,6 +512,9 @@ def _calculated(answer: str, _prompts: list[str]) -> Iterator[str]:
     value = value_of(match.group(1))
     if value is not None and not match.group(2).endswith("/0") and value == number(match.group(2)):
         yield match.group(2) + match.group(3)
+
+
+calculated = _calculated
 
 
 _RULES = (
