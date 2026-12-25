@@ -63,6 +63,7 @@ class _DeletionTable:
             "version": 1,
         }
         self.command: dict[str, Any] | None = None
+        self.replay: dict[str, Any] | None = None
         self.effects = {
             "row_handlers": 0,
             "cleanup_calls": 0,
@@ -82,17 +83,9 @@ class _DeletionTable:
             return {"Item": deepcopy(self.fence)}
         if Key["SK"].startswith("DELETE_COMMAND#") and self.command:
             return {"Item": deepcopy(self.command)}
+        if Key["PK"].startswith("DELETE_REPLAY#") and self.replay and Key["PK"] == self.replay["PK"]:
+            return {"Item": deepcopy(self.replay)}
         return {}
-
-    def scan(self, **kwargs: Any) -> dict[str, Any]:
-        values = kwargs["ExpressionAttributeValues"]
-        if (
-            self.command
-            and self.command.get("issuer_hash") == values[":issuer"]
-            and self.command.get("subject_hash") == values[":subject"]
-        ):
-            return {"Items": [deepcopy(self.command)]}
-        return {"Items": []}
 
     def transact_write_items(self, *, TransactItems: list[dict[str, Any]]) -> None:  # noqa: N803
         """The acceptance commit: the fence moves and the command is written, together."""
@@ -107,6 +100,8 @@ class _DeletionTable:
             elif str(item["SK"]).startswith("DELETE_COMMAND#"):
                 self.command = deepcopy(item)
                 self.effects["command_writes"] += 1
+            elif item["entity_type"] == "account_deletion_replay":
+                self.replay = deepcopy(item)
 
     def complete(self, command_id: str) -> None:
         assert self.command and self.command["command_id"] == command_id

@@ -20,6 +20,7 @@ from fakes.dynamodb import FakeTable
 
 from stoa.db import table as db_table
 from stoa.db.repositories import (
+    adaptive_learning_repo,
     curriculum_ops_repo,
     moderation_repo,
     notification_repo,
@@ -118,20 +119,24 @@ def test_a_moderation_case_is_found_wherever_its_row_falls(table) -> None:
 def test_an_active_assignment_is_found_wherever_its_row_falls(table) -> None:
     # This one answers "is anything still using this lesson?". Missing a row
     # here does not shorten a list; it turns a no into a yes.
-    table.seed(
-        {
-            "PK": "ASSIGNMENT#a-1",
+    # It is read from the lesson's own list now (#805), every page of it.
+    for index in range(PAGE + 1):
+        row = {
+            "PK": f"ASSIGNMENT#a-{index}",
             "SK": "META",
             "entity_type": "learning_assignment",
             "lesson_id": "l-1",
             "status": "assigned",
+            "created_at": f"2026-12-24T10:{index:02d}:00Z",
         }
-    )
+        table.seed({**row, **adaptive_learning_repo.listing_fields(row)})
     _bury(table)
 
     refs = curriculum_ops_repo.list_active_assignment_refs("l-1")
 
-    assert [item["PK"] for item in refs] == ["ASSIGNMENT#a-1"]
+    assert [item["PK"] for item in refs] == [
+        f"ASSIGNMENT#a-{index}" for index in reversed(range(PAGE + 1))
+    ]
 
 
 def _listed(row: dict) -> dict:

@@ -403,6 +403,16 @@ _ENTRIES: tuple[DataType, ...] = (
         ),
     ),
     DataType(
+        "account_deletion_replay",
+        _repo("account_deletion_repo"),
+        (),
+        _not(
+            "deletion bookkeeping, gone after a day: names the account under an attribute "
+            "of its own so that no matcher takes it (`_deletion_replay_item`)",
+            "deletion_user_id",
+        ),
+    ),
+    DataType(
         "account_email_claim",
         _repo("account_email_claim_repo"),
         (),

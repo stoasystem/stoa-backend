@@ -2,11 +2,12 @@
 
 from __future__ import annotations
 
+from collections.abc import Collection
 from typing import Any, Mapping, Protocol, runtime_checkable
 
 from boto3.dynamodb.conditions import Attr, Key
 
-from stoa.db import data_catalog, owner_registry
+from stoa.db import data_catalog, listing_index, owner_registry
 from stoa.db import table as db_table
 from stoa.db.dynamodb import stored_int
 from stoa.db.repositories import account_deletion_repo
@@ -16,6 +17,8 @@ from stoa.db.repositories import account_deletion_repo
 # reaches rows stored before.
 MEMORY_ENTITY = "learning_memory_snapshot"
 ASSIGNMENT_ENTITY = "learning_assignment"
+# A student may still do these. A lesson with one cannot be archived or withdrawn.
+ACTIVE_STATUSES = frozenset({"recommended", "assigned", "started"})
 ADAPTIVE_WRITER_REGISTRY = frozenset(
     {
         "put_assignment",
@@ -137,6 +140,57 @@ def _generation(item: Mapping[str, Any], table: Any) -> tuple[str, int]:
     return owner, 1
 
 
+def _lesson_listing(lesson_id: str) -> str:
+    return f"active_assignment#{lesson_id}"
+
+
+def listing_fields(item: Mapping[str, Any]) -> dict[str, str]:
+    """The GSI-Listing keys of an assignment that still uses its lesson; none for any other.
+
+    Each lesson has a list of its own, so "is anything still using this lesson?"
+    reads that lesson's assignments and nothing else (#805).
+    """
+    lesson_id, created_at = item.get("lesson_id"), item.get("created_at")
+    if item.get("status") not in ACTIVE_STATUSES or not lesson_id or not created_at:
+        return {}
+    return {"listing": _lesson_listing(str(lesson_id)), "listed_at": str(created_at)}
+
+
+def _with_listing(
+    existing: Mapping[str, Any], updates: Mapping[str, Any]
+) -> tuple[dict[str, Any], tuple[str, ...]]:
+    """`updates` with the index keys the row then calls for, and the keys to remove."""
+    if "status" not in updates:
+        return dict(updates), ()
+    fields = listing_fields({**existing, **updates})
+    if fields:
+        return {**updates, **fields}, ()
+    return dict(updates), ("listing", "listed_at")
+
+
+def _update_expression(updates: Mapping[str, Any], removed: Collection[str]) -> str:
+    expression = "SET " + ", ".join(f"#{key}=:{key}" for key in updates)
+    if removed:
+        expression += " REMOVE " + ", ".join(f"#{key}" for key in removed)
+    return expression
+
+
+def list_active_for_lesson(lesson_id: str, *, limit: int | None = 100) -> list[dict[str, Any]]:
+    """The assignments that still use a lesson, newest first, at most `limit` of them.
+
+    The index follows a write a moment later, so an assignment made in that
+    moment can be missed, as it could by the scan this replaced (#805).
+    """
+    return db_table.rows(
+        "query",
+        want=limit or None,
+        key=listing_index.INDEX_KEY,
+        IndexName=listing_index.INDEX,
+        KeyConditionExpression=Key("listing").eq(_lesson_listing(lesson_id)),
+        ScanIndexForward=False,
+    )
+
+
 def build_adaptive_write_transaction(
     *,
     item: Mapping[str, Any],
@@ -150,6 +204,8 @@ def build_adaptive_write_transaction(
         "owner_id": owner_id,
         "account_fence_generation": generation,
     }
+    if mode == "put":
+        stored.update(listing_fields(stored))
     operations: list[dict[str, Any]] = []
     if mode == "put":
         if stored.get("source_type") == "ai_draft" and stored.get("source_id"):
@@ -187,7 +243,8 @@ def build_adaptive_write_transaction(
         return operations
     if mode != "update" or not updates:
         raise ValueError("adaptive write mode is invalid")
-    names = {f"#{key}": key for key in updates}
+    updates, removed = _with_listing(stored, updates)
+    names = {f"#{key}": key for key in (*updates, *removed)}
     values = {f":{key}": value for key, value in updates.items()}
     values[":owner"] = owner_id
     values[":generation"] = generation
@@ -195,8 +252,7 @@ def build_adaptive_write_transaction(
         {
             "Update": {
                 "Key": {"PK": stored["PK"], "SK": stored["SK"]},
-                "UpdateExpression": "SET "
-                + ", ".join(f"#{key}=:{key}" for key in updates),
+                "UpdateExpression": _update_expression(updates, removed),
                 "ConditionExpression": (
                     "attribute_exists(PK) AND attribute_exists(SK) AND "
                     "owner_id=:owner AND account_fence_generation=:generation"
@@ -285,12 +341,12 @@ def update_assignment(
     if not existing:
         return None
     owner, generation = _generation(existing, table)
-    update_expr = "SET " + ", ".join(f"#{key} = :{key}" for key in updates)
+    written, removed = _with_listing(existing, updates)
     kwargs: dict[str, Any] = {
         "Key": {"PK": f"ASSIGNMENT#{assignment_id}", "SK": "META"},
-        "UpdateExpression": update_expr,
-        "ExpressionAttributeNames": {f"#{key}": key for key in updates},
-        "ExpressionAttributeValues": {f":{key}": value for key, value in updates.items()},
+        "UpdateExpression": _update_expression(written, removed),
+        "ExpressionAttributeNames": {f"#{key}": key for key in (*written, *removed)},
+        "ExpressionAttributeValues": {f":{key}": value for key, value in written.items()},
         "ReturnValues": "ALL_NEW",
     }
     condition = Attr("PK").exists() & Attr("student_id").eq(owner)

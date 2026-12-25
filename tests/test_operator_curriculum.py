@@ -24,7 +24,7 @@ from test_operator_calls import (
     _sts_xml,
 )
 
-from stoa.db.repositories import curriculum_ops_repo, practice_repo
+from stoa.db.repositories import adaptive_learning_repo, curriculum_ops_repo, practice_repo
 from stoa.operator_calls import caller_identity, catalog, curriculum, entry
 from stoa.services import curriculum_analytics_service, curriculum_ops_service
 
@@ -694,16 +694,22 @@ def test_the_live_version_and_unknown_versions_are_not_archived(table) -> None:
     assert curriculum_ops_repo.get_version(LIVE, live)["state"] == "published"
 
 
-def test_active_assignments_are_named_by_the_dry_run_and_refuse_the_archive(table) -> None:
-    _console_publish(LIVE)
-    draft = _old_draft(LIVE)
-    table.rows[("ASSIGNMENT#a1", "META")] = {
+def _assign_live_lesson(table) -> None:
+    row = {
         "PK": "ASSIGNMENT#a1",
         "SK": "META",
         "entity_type": "learning_assignment",
         "lesson_id": LIVE,
         "status": "assigned",
+        "created_at": "2026-12-24T10:00:00Z",
     }
+    table.rows[("ASSIGNMENT#a1", "META")] = {**row, **adaptive_learning_repo.listing_fields(row)}
+
+
+def test_active_assignments_are_named_by_the_dry_run_and_refuse_the_archive(table) -> None:
+    _console_publish(LIVE)
+    draft = _old_draft(LIVE)
+    _assign_live_lesson(table)
 
     plan = _ok(_archive(LIVE, draft, dry=True))
     assert plan["wouldBeRefused"]["code"] == "active_assignments_block_archive"
@@ -783,13 +789,7 @@ def test_a_withdrawn_lessons_exercise_ids_can_be_used_again(table) -> None:
 
 def test_active_assignments_refuse_taking_a_lesson_offline(table) -> None:
     live = _console_publish(LIVE)
-    table.rows[("ASSIGNMENT#a1", "META")] = {
-        "PK": "ASSIGNMENT#a1",
-        "SK": "META",
-        "entity_type": "learning_assignment",
-        "lesson_id": LIVE,
-        "status": "assigned",
-    }
+    _assign_live_lesson(table)
 
     plan = _ok(_withdraw(LIVE, dry=True))
     assert plan["wouldBeRefused"]["code"] == "active_assignments_block_archive"
