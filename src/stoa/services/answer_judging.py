@@ -304,6 +304,20 @@ _NUMBER_WORDS: dict[str, int] = {
 }
 
 
+_ENGLISH_NUMBERS = frozenset(
+    "zero one two three four five six seven eight nine ten eleven twelve thirteen fourteen fifteen"
+    " sixteen seventeen eighteen nineteen twenty".split()
+)
+
+
+def _in_another_language(submitted: str, prompt: str) -> bool:
+    """`drei`, `trois km` where the prompt asks for an English number word."""
+    return "englisches zahlwort" in prompt.lower() and any(
+        word in _NUMBER_WORDS and word not in _ENGLISH_NUMBERS
+        for word in re.findall(r"[^\W\d_]+", normalize_answer(submitted))
+    )
+
+
 def _number_word(answer: str) -> str | None:
     """The digits of a normalized answer that is one number word, else `None`."""
     number = _NUMBER_WORDS.get(answer.replace(" ", "").replace("-", ""))
@@ -671,6 +685,8 @@ def judge_challenge(
         return False  # `200 Nm` for 200 nm
     if typed and asked_name.adds_bars(normalize_answer(submitted), asked):
         return False  # `|x|=5` for `$x$`
+    if typed and _in_another_language(submitted, asked):
+        return False  # `drei` for `three`
     if typed and _is_no_point(submitted, str(key)):
         return False  # `1 4/9` for the point `(13/9)`
     if typed and solution_form.is_another(submitted, str(key), asked):

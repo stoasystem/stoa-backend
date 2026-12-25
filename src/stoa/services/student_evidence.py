@@ -39,6 +39,7 @@ from types import MappingProxyType
 from typing import Any, Protocol
 from zoneinfo import ZoneInfo
 
+from stoa.db import table as db_table
 from stoa.db.repositories import practice_repo, review_repo
 from stoa.services import (
     curriculum_cache,
@@ -225,35 +226,31 @@ class Source(Protocol):
 
 
 class _Repositories:
-    """The table, through the repositories; every page of every partition.
-
-    Read on a worker thread (`StudentEvidence.read_all`), each through that
-    thread's own table.
-    """
+    """The table, through the repositories; every page of every partition."""
 
     def progress(self, student_id: str) -> list[dict[str, Any]]:
-        return curriculum_cache.with_table(practice_repo.get_progress, student_id)
+        return practice_repo.get_progress(student_id)
 
     def attempts(self, student_id: str) -> list[dict[str, Any]]:
-        return curriculum_cache.with_table(practice_repo.list_attempts, student_id)
+        return practice_repo.list_attempts(student_id)
 
     def activity(self, student_id: str) -> list[dict[str, Any]]:
-        return curriculum_cache.with_table(practice_repo.list_activity, student_id)
+        return practice_repo.list_activity(student_id)
 
     def star_quiz_outcomes(self, student_id: str) -> list[dict[str, Any]]:
-        return curriculum_cache.with_table(practice_repo.list_star_quiz_outcomes, student_id)
+        return practice_repo.list_star_quiz_outcomes(student_id)
 
     def review_cards(self, student_id: str) -> list[dict[str, Any]]:
-        return curriculum_cache.with_table(review_repo.list_cards, student_id)
+        return review_repo.list_cards(student_id)
 
     def attempt_rollups(self, student_id: str) -> list[dict[str, Any]]:
-        return curriculum_cache.with_table(practice_repo.list_attempt_rollups, student_id)
+        return practice_repo.list_attempt_rollups(student_id)
 
     def attempt_facts(self, student_id: str) -> list[dict[str, Any]]:
-        return curriculum_cache.with_table(practice_repo.list_attempt_facts, student_id)
+        return practice_repo.list_attempt_facts(student_id)
 
     def review_due(self, student_id: str) -> list[dict[str, Any]]:
-        return curriculum_cache.with_table(review_repo.list_card_dues, student_id)
+        return review_repo.list_card_dues(student_id)
 
     def mark_attempt_rollups_complete(self, student_id: str) -> None:
         practice_repo.mark_attempt_rollups_complete(student_id)
@@ -601,7 +598,7 @@ class StudentEvidence:
         asked for, exactly as a partition read on first use.
         """
         wanted = [partition for partition in partitions if partition not in self._partitions]
-        outcomes = curriculum_cache.run_all(
+        outcomes = db_table.side_by_side(
             [self.content.built, *((lambda p=partition: self._read(p)) for partition in wanted)]
         )
         for partition, outcome in zip(wanted, outcomes[1:], strict=True):
