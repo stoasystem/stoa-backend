@@ -90,7 +90,7 @@ def test_a_zone_holds_only_stars_of_its_own_subject() -> None:
 def test_every_zone_has_a_unique_id_and_a_name_in_each_language() -> None:
     ids = [zone["id"] for zone in zones.zones()]
 
-    assert len(ids) == len(set(ids)) == 70
+    assert len(ids) == len(set(ids)) == 71
     for zone in zones.zones():
         assert {locale: bool(zone["names"].get(locale)) for locale in zones.LOCALES} == {
             locale: True for locale in zones.LOCALES
