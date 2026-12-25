@@ -350,6 +350,21 @@ def test_the_exercise_wording_comes_from_the_store_not_the_request(monkeypatch):
     assert resolved["lessonTitle"] == "Gleichnamige Brüche"
     assert resolved["unitTitle"] == "Brüche addieren"
     assert resolved["topicTitle"] == "Brüche"
+    # Only an exercise about a reading text has one (#807).
+    assert "challengePassage" not in resolved
+
+
+def test_a_reading_text_reaches_the_assistant_whole(monkeypatch):
+    text = "[1] Die Uhr geht nach.\n\n" + "Ein Satz. " * 300 + "\n\n[7] Jetzt geht sie richtig."
+    _stub_curriculum(
+        monkeypatch,
+        challenge={**_challenge(), "passage": {"title": "Sieben Minuten", "text": text}},
+    )
+    resolved = practice_context_service.resolve(
+        STUDENT, challenge_id="challenge-1", lesson_id="lesson-1", unit_id="unit-1"
+    )
+    assert set(resolved) == PRACTICE_CONTEXT_KEYS | {"challengePassage"}
+    assert resolved["challengePassage"] == {"title": "Sieben Minuten", "text": text}
 
 
 @pytest.mark.parametrize(

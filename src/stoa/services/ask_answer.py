@@ -615,12 +615,14 @@ def build_practice_context_block(context: Mapping[str, Any]) -> str:
     """The exercise the question was asked beside, as fenced data."""
     escaped = _escaped_tree(dict(context))
     payload = json.dumps(escaped, ensure_ascii=False, sort_keys=True)
-    if len(payload) > _MAX_PRACTICE_CONTEXT_CHARS:
+    # The reading text of an exercise that has one comes on top of the bound:
+    # its own length is held where it is written (`exercise_passage`).
+    passage = json.dumps(escaped.get("challengePassage", ""), ensure_ascii=False)
+    limit = _MAX_PRACTICE_CONTEXT_CHARS + len(passage)
+    if len(payload) > limit:
         # Dropped whole rather than cut: half a JSON document is not data.
         escaped.pop("recentMistakes", None)
-        payload = json.dumps(escaped, ensure_ascii=False, sort_keys=True)[
-            :_MAX_PRACTICE_CONTEXT_CHARS
-        ]
+        payload = json.dumps(escaped, ensure_ascii=False, sort_keys=True)[:limit]
     return _fenced("practice_context", payload, _PRACTICE_CONTEXT_PREAMBLE)
 
 
