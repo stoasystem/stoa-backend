@@ -182,6 +182,7 @@ jobs:
               ;;
           esac
           release_label="$(printf '%s %s' "${GITHUB_SHA:0:8}" "$subject" | tr -d '\r' | cut -c1-250)"
+          declare -A versions=()
           for function_name in stoa-api stoa-weekly-report stoa-dispatch-reconciler stoa-account-deletion stoa-conversation-generation; do
             if ! alias_lookup="$(
               aws lambda get-alias \
@@ -197,7 +198,7 @@ jobs:
               echo "::error::Could not read the production alias for $function_name" >&2
               exit 1
             fi
-            version="$(
+            versions[$function_name]="$(
               aws lambda publish-version \
                 --function-name "$function_name" \
                 --description "$release_label" \
@@ -205,10 +206,33 @@ jobs:
                 --query Version \
                 --output text
             )"
+          done
+          # A version published with SnapStart is Pending until its snapshot is
+          # taken, and calls to it fail until then (#828). Every version is
+          # ready before the first alias moves, so one that cannot start leaves
+          # all five aliases where they were.
+          for function_name in "${!versions[@]}"; do
+            version="${versions[$function_name]}"
+            if ! timeout 900 aws lambda wait published-version-active \
+              --function-name "$function_name" \
+              --qualifier "$version" \
+              --region eu-central-2; then
+              # Only the state: the configuration holds the environment's keys.
+              aws lambda get-function-configuration \
+                --function-name "$function_name" \
+                --qualifier "$version" \
+                --region eu-central-2 \
+                --query '[State, StateReasonCode, StateReason]' \
+                --output text >&2 || true
+              echo "::error::$function_name version $version did not become ready; no alias was moved. Re-running may return the same version: push a fix instead." >&2
+              exit 1
+            fi
+          done
+          for function_name in "${!versions[@]}"; do
             aws lambda update-alias \
               --function-name "$function_name" \
               --name production \
-              --function-version "$version" \
+              --function-version "${versions[$function_name]}" \
               --region eu-central-2 \
               --query AliasArn \
               --output text
@@ -240,6 +264,16 @@ jobs:
           set -uo pipefail
           if ! uv run --frozen python scripts/check_curriculum_seed.py; then
             echo "::warning title=Curriculum seed::The seed check did not run, so the table was not compared with the code."
+          fi
+
+      # Each stoa-api version with a SnapStart snapshot is billed until it is
+      # deleted (#828). The release is already live, so a failure here only warns.
+      - name: Delete old stoa-api snapshots
+        continue-on-error: true
+        run: |
+          set -uo pipefail
+          if ! python scripts/prune_snapshot_versions.py; then
+            echo "::warning title=Old snapshots::Old stoa-api versions were not deleted; each one is still billed."
           fi
 
       - name: Publish release record to run summary
