@@ -96,6 +96,17 @@ _EQUATION = re.compile(r"([^=<>≤≥]+)(=|≤|≥|<|>)([^=<>≤≥]+)")
 _SOLVED = re.compile(rf"(?:([a-z])=)?({_NUMBER}(?:/[1-9]\d*)?)")
 
 
+def _holds(equation: re.Match[str], letter: str, value: str) -> bool:
+    """Whether an equation or an inequality is true for a value of its letter."""
+    left, right = (_worth(side.strip(), letter, value) for side in equation.group(1, 3))
+    if left is None or right is None:
+        return False
+    sign = equation.group(2)
+    if abs(left - right) < 1e-9:
+        return sign in "=≤≥"
+    return sign in ("<≤" if left < right else ">≥")
+
+
 def _solves(answer: str, prompts: list[str]) -> Iterator[str]:
     """`3x=21;x=7`: the way to the solution of an equation, where every step before it holds for
     this value."""
@@ -113,12 +124,9 @@ def _solves(answer: str, prompts: list[str]) -> Iterator[str]:
         equation = _EQUATION.fullmatch(step)
         if equation is None or letter not in step or _SOLVED.fullmatch(step):
             return  # `x=3;x=7` has two solutions
-        left, right = (_worth(side.strip(), letter, solved.group(2)) for side in equation.group(1, 3))
-        if left is None or right is None:
-            return
-        same = abs(left - right) < 1e-9
-        sign = equation.group(2)
-        if not (same if sign == "=" else same and sign in "≤≥" or (left < right) is (sign in "<≤") and not same):
+        value = solved.group(2)
+        # `x=x` holds for every number, and is no step.
+        if not _holds(equation, letter, value) or all(_holds(equation, letter, f"{value}{by}") for by in ("+1", "-1")):
             return
     yield f"{letter}={solved.group(2)}"
 
