@@ -18,6 +18,7 @@ import re
 
 from stoa.services import formula_form, worded_form, written_form
 
+_LONGEST = 160
 _NUMBER = r"-?\d+(?:\.\d+)?"
 
 
@@ -200,6 +201,8 @@ def _coordinate(answer: str, prompt: str) -> Iterator[str]:
 
 def readings(answer: str, prompt: str) -> Iterator[str]:
     """What a normalized answer says without the name it gives the value; `prompt` is the German one."""
+    if len(answer) > _LONGEST:
+        return  # and no number too great for a `float`
     flux = _CHANGE_OF_FLUX.fullmatch(answer)
     if flux is not None and re.search(r"flussänderung\b", _question(prompt)):
         yield flux.group(1)
