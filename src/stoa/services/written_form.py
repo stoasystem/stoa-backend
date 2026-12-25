@@ -343,6 +343,14 @@ _TWO_TIMES = re.compile(
 )
 
 
+# `7:52 am`; a time after noon has another number in every key.
+_BEFORE_NOON = re.compile(r"(0?[1-9]|1[01])([:.])(\d{1,2}) ?a\.?m\.?")
+_IN_THE_YEAR = re.compile(
+    r"(?:(?:im|das) jahre?|jahr|(?:in )?the year|year|en l'an|l'an|(?:dans )?l'année|année|en"
+    r"|nell'anno|l'anno|anno|nel) (\d{3,4})"
+)
+
+
 _LONG = {"d": "tage", "h": "stunden", "min": "minuten", "s": "sekunden"}
 
 
@@ -353,6 +361,12 @@ def _times(answer: str, prompts: list[str]) -> Iterator[str]:
         yield f"{hour}{point or ':'}{minute}"
         if point != ".":  # `8.20` is `8.2` by now, no longer to be told from `8:02`
             yield f"{hour}.{int(minute):02}"
+    morning = _BEFORE_NOON.fullmatch(answer)
+    if morning is not None and _asks(prompts, rf"{_ASKS_CLOCK}|\bwie spät ist es\b") and "24-stunden" not in _low(prompts[0]):
+        yield "".join(morning.groups())
+    year = _IN_THE_YEAR.fullmatch(answer)
+    if year is not None and _asks(prompts[:1], r"\bin welchem jahr\b"):
+        yield year.group(1)
     two = _TWO_TIMES.fullmatch(answer)
     if two is not None:
         first, second = _unit(two.group(2)), _unit(two.group(4))
@@ -1051,6 +1065,28 @@ def _described(answer: str, prompts: list[str]) -> Iterator[str]:
         yield f"{number} {words[0]}"
 
 
+# `Wie viele Quadrate ... sind unbemalt?`: the question itself says which ones.
+_ASKS_WHICH_ARE = (
+    (re.compile(r"\bwie viele\b[^?]* sind ([^\W\d_]+)\?"), "{0}(?:e|en) NOUN"),
+    (re.compile(r"\bhow many\b[^?]* are ([^\W\d_][\w-]+)\?"), "{0} NOUN"),
+    (re.compile(r"\bcombien d[^?]* sont ([^\W\d_]+) ?\?"), "NOUN {0}"),
+    (re.compile(r"\bcombien d[^?]* ne sont pas ([^\W\d_]+) ?\?"), "NOUN non {0}"),
+    (re.compile(r"\bquant[ie]\b[^?]* (?<!\bnon )sono ([^\W\d_]+)\?"), "NOUN {0}"),
+    (re.compile(r"\bquant[ie]\b[^?]* non sono ([^\W\d_]+)\?"), "NOUN non {0}"),
+)
+
+
+def _as_the_question_says(answer: str, prompts: list[str]) -> Iterator[str]:
+    """`48 unbemalte quadrate` as `48 quadrate`; whether they are the counted ones is asked later."""
+    for prompt in prompts:
+        for asks, said in _ASKS_WHICH_ARE:
+            which = asks.search(_question(prompt))
+            if which is not None and which.group(1) not in _NOT_DESCRIBING | {"there", "das", "es"} and (
+                so_many := re.fullmatch(rf"(\d+) {said.format(re.escape(which.group(1))).replace('NOUN', r'([^\W\d_]+)')}", answer)
+            ):
+                yield " ".join(so_many.groups())
+
+
 def _all_described(prompt: str, noun: str, said: list[str], *, after: bool) -> bool:
     """Whether a prompt counts a noun and gives a number of it with `said` (`7 rote Blumen`),
     and never has the noun with another word or none, but in its question and for a single
@@ -1090,7 +1126,7 @@ def _radians(answer: str, _prompts: list[str]) -> Iterator[str]:
 
 _RULES = (
     _radians,
-    _logarithm, _two_steps, _described, _signs, _mixed, _solution_set, _roots, _calculated, _with_rate, _rest, _about, _times,
+    _logarithm, _two_steps, _described, _as_the_question_says, _signs, _mixed, _solution_set, _roots, _calculated, _with_rate, _rest, _about, _times,
     _question_words, _direction, _where, _at_value, _each_period, _box, _whose, _asked_thing, _asked_angle, _chance, _so_many, _event_asked, _where_it_rests, _how_far, _lists, _money, _price_of_one, _part_of_a_unit, _letter_first, _so_many_times, _dimension, _times_letter,
     _other_words,
 )
@@ -1299,9 +1335,13 @@ _ABOUT_THE_GAP = re.compile(r"\((?:_{2,}|…|\.{3})\)")
 _CLAUSE_END = re.compile(r"[?!:;«»„“”\"]|\.(?=\W|$)")
 
 
+def _same(said: list[str], given: list[str]) -> bool:
+    return [word.lower() for word in said] == [word.lower() for word in given]
+
+
 def in_the_gap(submitted: str, prompt: str) -> list[str]:
     """`malte` of `malte ich` for `Gestern ___ ich.`: what stands in the gap, without the very
-    words of the sentence next to it."""
+    words of the sentence next to it. A phone writes the first of them with a capital."""
     gaps = _GAP.split(_ABOUT_THE_GAP.sub("", prompt))  # `in die Lücke (…)`
     if len(gaps) != 2:
         return []
@@ -1313,8 +1353,8 @@ def in_the_gap(submitted: str, prompt: str) -> list[str]:
         for right in range(min(len(after), len(words) - 1 - left) + 1):
             if (
                 left + right
-                and words[:left] == before[len(before) - left :]
-                and words[len(words) - right :] == after[:right]
+                and _same(words[:left], before[len(before) - left :])
+                and _same(words[len(words) - right :], after[:right])
             ):
                 found.append(" ".join(words[left : len(words) - right]))
     return found

@@ -64,11 +64,12 @@ def _result(calculation: str, prompts: list[str]) -> list[str]:
         given, result, unit = division.groups()
         right = not given.endswith("/0") and worded_form.number(given) == worded_form.number(result)
         return [result + unit] if right else []
-    return list(written_form.calculated(calculation, prompts))
+    # `8% von 120=9.6`: a percentage is part of a calculation only there.
+    return list((worded_form if "%·" in calculation else written_form).calculated(calculation, prompts))
 
 
 def _steps(answer: str, prompts: list[str]) -> Iterator[str]:
-    said = _TIMES_X.sub("·", answer.replace("÷", ":"))
+    said = worded_form.part_of(_TIMES_X.sub("·", answer.replace("÷", ":")))  # `8% von 120=9.6;…`
     # `180°-120°=60°;90°-60°=30°`: every number of an angle has its sign.
     degrees = "°" in said and not re.search(r"sin|cos|tan|'", said)
     if degrees:
@@ -303,21 +304,27 @@ def _worth(term: str, letter: str, value: str) -> float | None:
     return formula_form.angle_value(text)
 
 
-_GREATEST = re.compile(r"\b(?:grösste|kleinste)[nr]? wert\b|\b(?:maximum|minimum)\b")
+_GREATEST = re.compile(r"\b(?:grösste|kleinste)[nr]? (?:funktions)?wert\b|\b(?:maximum|minimum|maximalwert|minimalwert)\b")
 _FUNCTION = re.compile(r"\$\s*(?:y|f\s*\(x\))\s*=([^$=]+)\$")
 
 
 def _greatest(answer: str, prompts: list[str]) -> Iterator[str]:
-    said = re.fullmatch(rf"[fy]\(([^()=]+)\)=({_NUMBER}(?:/\d+)?)", answer)
+    said = re.fullmatch(rf"[fy]\(([^()=]+)\)=((?:[^=]+=)*({_NUMBER}(?:/\d+)?))", answer)
     functions = _FUNCTION.findall(prompts[0])
     if said is None or len(functions) != 1 or not _GREATEST.search(_question(prompts[0])):
         return
     place = re.sub(r"(?<![a-z])pi(?![a-z])", "π", said.group(1))
-    if not re.fullmatch(r"[-\d.π/· ]+", place) or said.group(2).endswith("/0"):
+    if not re.fullmatch(r"[-\d.π/· ]+", place) or said.group(3).endswith("/0"):
         return
     value = _worth(_plain(functions[0]), "x", place)
-    if value is not None and abs(value - float(worded_form.number(said.group(2)))) < 1e-9:
-        yield said.group(2)
+    if value is None or abs(value - float(worded_form.number(said.group(3)))) > 1e-9:
+        return
+    if "lokale" in _question(prompts[0]):
+        # `f(2)=2` is as great as the local maximum `f(-1)=2`, and none itself.
+        around = [_worth(_plain(functions[0]), "x", f"({place}){step}") for step in ("+0.001", "-0.001")]
+        if any(near is None for near in around) or len({near > value for near in around if near is not None}) > 1:
+            return
+    yield said.group(2)  # `1-3=-2` of `f(1)=1-3=-2`, still to be right itself
 
 
 _SIMPLER = re.compile(
@@ -445,11 +452,13 @@ def is_worth_another(answer: str, key: str, prompt: str) -> bool:
 def _comes_to(answer: str, key: str) -> Iterator[str]:
     """`4·sin(45°)=2√2`: every side is worth what the author's exact value is."""
     *before, last = answer.split("=")
-    if not before or not re.search("[√π]", key) or (wanted := _exact_worth(key)) is None:
+    if not before or not re.search("[√π]", key) and "π" not in answer or (wanted := _exact_worth(key)) is None:
         return
-    worths = [_exact_worth(side) for side in (*before, last)]
-    if all(worth is not None and abs(worth - wanted) < 1e-9 for worth in worths):
-        yield last.strip()
+    for below in (r"/\1π", r"/(\1π)"):  # `2π/4π` is meant as `2π/(4π)`
+        worths = [_exact_worth(re.sub(r"/(\d+) ?π", below, side)) for side in (*before, last)]
+        if all(worth is not None and abs(worth - wanted) < 1e-9 for worth in worths):
+            yield last.strip()
+            return
 
 
 def _exactly(answer: str, prompts: list[str], key: str) -> Iterator[str]:
@@ -528,9 +537,24 @@ def is_on_the_other_axis(answer: str, by_author: frozenset[tuple[str, ...]], pro
 _HOURS_LONG = re.compile(r"\s*\d+(?:[.,:]\d+)?\s*(?:Stunden?|Std\.?|hours?|hrs?\.?)\s*", re.IGNORECASE)
 
 
+_NAMES_A_FORCE = re.compile(r"\s*\|?\s*F(?:_?\w{1,6})?\s*\|?\s*=")
+_NO_FORCE = re.compile(
+    r"\b(?:\w*feldstärke|\w*flussdichte|\w*flussänderung|\w*impulse?s|kraftstoss|\w*geschwindigkeit|\w*wellenlänge)\b"
+)
+
+
+def _names_a_force(submitted: str, prompt: str) -> bool:
+    """Whether `F=0.05 T` is given for a flux density, a momentum, a speed or a wavelength."""
+    question = _question(prompt)
+    asked = _NO_FORCE.search(question)
+    return _NAMES_A_FORCE.match(submitted) is not None and asked is not None and "$f" not in question and (
+        asked.group(0) == "kraftstoss" or re.search(r"\w*kr[aä]ft(?:e|en)?\b", question[: asked.start()]) is None
+    )
+
+
 def is_another(submitted: str, key: str, prompt: str) -> bool:
     """Whether an answer has the right numbers but says another thing with them."""
-    if _of_another_one(submitted, prompt):
+    if _of_another_one(submitted, prompt) or _names_a_force(submitted, prompt):
         return True
     if _HOURS_LONG.fullmatch(submitted) and re.search(r"\bwie ?viel uhr ist\b", _question(prompt)):
         return True  # `13 Stunden` is no time of day
@@ -576,6 +600,22 @@ def _of_the_whole(answer: str, prompts: list[str]) -> Iterator[str]:
         rf"|\bfrazione di tutt[ie] (?:i|gli|le) {said.group(2)}\b"
     ):
         yield said.group(1)
+
+
+_OF_ALL = (
+    r"(?:aller|der|des|of all the|of all|of the|de l'ensemble des|de tou(?:te)?s les|des|du|de la"
+    r"|di tutt[ei] (?:le|i|gli)|delle|della|dei|degli|del)"
+)
+_PERCENT = r"(?:%| ?(?:prozent|percent|per cent|pour ?cent|per ?cento))"
+
+
+def _share_of_all(answer: str, prompts: list[str]) -> Iterator[str]:
+    """`30% der spenden` for `Wie viel Prozent aller Spenden`: the same whole."""
+    said = re.fullmatch(rf"(\d+(?:\.\d+)?){_PERCENT} {_OF_ALL} ([^\W\d_]+)", answer)
+    if said is not None and written_form.asks(
+        prompts, rf"\b(?:prozent|percent(?:age)?|pour ?cent|pourcentage|percentuale) {_OF_ALL} {said.group(2)}\b"
+    ):
+        yield f"{said.group(1)}%"
 
 
 def _weight(answer: str, prompts: list[str]) -> Iterator[str]:
@@ -807,7 +847,7 @@ _RULES = (
     _missing_part, _angled, _of_the_roots, _two_terms, _simplified,
     _function, _scalar_product, _percent_as_decimal, _same_name, _material, _sample,
     _steps, _condition, _side, _sizes, _change_of, _divisor, _by_their_places, _named_list, _for_each,
-    _greatest, _made_simpler, _rounded, _decimal_first, _of_the_whole, _weight,
+    _greatest, _made_simpler, _rounded, _decimal_first, _of_the_whole, _share_of_all, _weight,
     _at_a_time, _combined, _truth,
 )
 
