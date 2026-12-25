@@ -41,6 +41,8 @@ words. This module reads what a pupil writes around or instead of the plain valu
   (`bei y=2`), by the question's own place and axis;
 - **the event** of the question: `P(rot, blau)`, `P(RB)`, `P(defekt)`, `P(K1|R)`, not the other
   way round;
+- **a chance** of more or less than a number (`P(X>7)`) or of a colour by its letter (`P(R)`), and
+  **the word that says which ones** without its noun: `12 rote`, not `12 blaue`;
 - **a weight** as `W` for English and `P` for French and Italian readers;
 - **a fraction** for a decimal key, where the prompt does not ask for the decimal.
 
@@ -344,6 +346,13 @@ _TWO_TIMES = re.compile(
 
 
 # `7:52 am`; a time after noon has another number in every key.
+_ENGLISH_TIME = re.compile(
+    r"(?P<daily>every evening,? )?(?:at )?(?P<time>.+?)(?P<later>(?: (?:every evening|in the evening|p\.?m\.?))*)"
+)
+# `1h30`, `1 h 30 min` where minutes are asked for: it counts where the author lists the time so.
+_HOURS_AND_MINUTES = re.compile(
+    r"(\d{1,2}) ?(?:h|std\.?|stunden?|hours?|heures?|or[ae]) ?(\d{1,2})(?: ?min\.?)?"
+)
 _BEFORE_NOON = re.compile(r"(0?[1-9]|1[01])([:.])(\d{1,2}) ?a\.?m\.?")
 _IN_THE_YEAR = re.compile(
     r"(?:(?:im|das) jahre?|jahr|(?:in )?the year|year|en l'an|l'an|(?:dans )?l'année|année|en"
@@ -362,8 +371,17 @@ def _times(answer: str, prompts: list[str]) -> Iterator[str]:
         if point != ".":  # `8.20` is `8.2` by now, no longer to be told from `8:02`
             yield f"{hour}.{int(minute):02}"
     morning = _BEFORE_NOON.fullmatch(answer)
-    if morning is not None and _asks(prompts, rf"{_ASKS_CLOCK}|\bwie spät ist es\b") and "24-stunden" not in _low(prompts[0]):
+    if morning is not None and _asks(prompts, rf"{_ASKS_CLOCK}|\bwie spät ist es\b") and "24-stunden" not in _low(prompts[0]) and (
+        not _asks(prompts[:1], r"\babends?\b|\bnachmittags?\b")
+    ):
         yield "".join(morning.groups())
+    if "mit englischen wörtern" in _low(prompts[0]) and _asks(prompts[:1], rf"(?:{_ASKS_CLOCK}).*\bjeden abend\b"):
+        evening = _ENGLISH_TIME.fullmatch(answer)
+        if evening is not None:
+            yield evening.group("time")
+    long = _HOURS_AND_MINUTES.fullmatch(answer)
+    if long is not None and int(long.group(2)) < 60 and _asks(prompts[:1], r"\bwie viele minuten\b"):
+        yield f"{long.group(1)} h {int(long.group(2))} min"
     year = _IN_THE_YEAR.fullmatch(answer)
     if year is not None and _asks(prompts[:1], r"\bin welchem jahr\b"):
         yield year.group(1)
@@ -553,7 +571,7 @@ _BOX = re.compile(r"□|\\square|\\Box")
 _ASKED_THING = (
     r"\b(?:ist|sind|beträgt|berechne|bestimme|is|are|calculate|find|determine|est|sont|calcule"
     r"|trouve|détermine|è|sono|calcola|trova|determina)(?: dann)? "
-    r"(?:lunga |la longueur de |the length of |die länge |la lunghezza del(?:la )?)?"
+    r"(?:lung[ao] |la longueur d(?:e |u )|the length of |die länge |la lunghezza del(?:la )?)?"
     r"(?:(?:der|die|das|den|the|le|la|il|lo|seinen?|ihren?|its|son|sa|il suo|la sua) |l')?{}(?![\w-])"
 )
 
@@ -613,6 +631,12 @@ def _asked_thing(answer: str, prompts: list[str]) -> Iterator[str]:
         return
     for prompt in prompts:
         orders = set()
+        # What is given is not asked for: `Umfang=9; Breite=6` where only one of them is in the question.
+        asking = " ".join(
+            {_question(prompt), *(part for part in _SENTENCE.split(_low(prompt)) if "?" in part or part.startswith("("))}
+        )
+        if len({re.search(rf"\b{re.escape(name)}\b", asking) is None for name, _value in named}) > 1:
+            continue
         for sentence in {_question(prompt), *_SENTENCE.split(_low(prompt))}:
             found = [[m.start() for m in re.finditer(rf"\b{re.escape(name)}\b", sentence)]
                      for name, _value in named]
@@ -715,10 +739,73 @@ def _chance(answer: str, prompts: list[str]) -> Iterator[str]:
         rf"|(?<![\w-]){event}s?wahrscheinlichkeit\b"
         # `eine rote Kugel`, `a red ball`, `une boule rouge`, `una pallina rossa`.
         rf"|\beine[nr]? {event}(?:e[nrs]?|n)? [^\W\d_]|\ban? {event} [^\W\d_]|\bun[ea]? \w+ {adjective}[oae]?(?![\w-])"
+        # `eine rote zu ziehen?`, `de tirer une rouge ?`, `di estrarre una rossa?`
+        rf"|\beine {event}e? zu ziehen\b|\bun[ea] {adjective}[oae]? ?(?=\?)"
         + (rf"|\b(?:eine[nr]?|an?|une?|una?) {event}(?![\w-])" if " " in said else "")
     )
     if "wahrscheinlichkeit" in _low(prompts[0]) and any(map(asked.search, questions)):
         yield match.group(2)
+
+
+_COMPARED = (
+    (">", r"grösser als|greater than|larger than|bigger than|more than|supérieure? à|plus grande? que|maggiore di"),
+    ("<", r"kleiner als|less than|smaller than|inférieure? à|plus petite? que|minore di"),
+    ("≥", r"mindestens|at least|au moins|almeno"),
+    ("≤", r"höchstens|at most|au plus|al massimo"),
+)
+_SAYS_HOW_GREAT = re.compile(
+    rf"p\((x|(?:augen)?zahl|number|nombre|numero)? ?(>=?|<=?|≥|≤|{'|'.join(words for _sign, words in _COMPARED)}) ?(\d+)\)=(.+)"
+)
+_ASKS_HOW_GREAT = re.compile(
+    r"\bwahrscheinlichkeit, dass die (?:augen)?zahl (grösser als|kleiner als|mindestens|höchstens) (\d+) ist\b"
+)
+
+_ASKS_ONE_AT_LEAST = re.compile(r"\bwahrscheinlichkeit\b[^?]*\bmindestens ein(?:e|en|mal)?\b")
+
+
+def _whole_numbers(sign: str, number: int) -> tuple[str, int]:
+    """`>7` and `≥8` are the same whole numbers."""
+    sign = {">=": "≥", "<=": "≤"}.get(sign) or next(
+        (short for short, words in _COMPARED if re.fullmatch(words, sign)), sign
+    )
+    return {">": ("≥", number + 1), "<": ("≤", number - 1)}.get(sign, (sign, number))
+
+
+def _so_great(answer: str, prompts: list[str]) -> Iterator[str]:
+    """`P(X>7)=3/10`, `P(greater than 7)=3/10` to the chance that a number is greater than 7."""
+    said, question = _SAYS_HOW_GREAT.fullmatch(answer), _question(prompts[0])
+    if said is None:
+        return
+    if (asked := _ASKS_HOW_GREAT.search(question)) is not None:
+        wanted = _whole_numbers(asked.group(1), int(asked.group(2)))
+    elif _ASKS_ONE_AT_LEAST.search(question) is not None and said.group(1) in {None, "x"}:
+        wanted = ("≥", 1)  # `P(X≥1)`
+    else:
+        return
+    if _whole_numbers(said.group(2), int(said.group(3))) == wanted:
+        yield said.group(4)
+
+
+# How each language may begin a colour.
+_COLOUR_LETTERS = {"rot": "r", "weiss": "wb", "blau": "b", "gelb": "gyj", "grün": "gv", "schwarz": "sbn"}
+
+
+def _colour_letter(answer: str, prompts: list[str]) -> Iterator[str]:
+    """`P(R)` to the chance of red, where no other colour of the prompt begins so."""
+    said = re.fullmatch(r"p\(([a-z])\)=(.+)", answer)
+    if said is None or re.search(rf"\b{said.group(1).upper()}\b", prompts[0]):
+        return
+    question = _question(prompts[0])
+    colours = "|".join(_COLOUR_LETTERS)
+    asked = re.search(
+        rf"\bwahrscheinlichkeit(?: für ({colours}) ?\?|, eine ({colours})e (?:kugel )?zu ziehen\b)", question
+    )
+    if asked is None:
+        return
+    colour = asked.group(1) or asked.group(2)
+    others = set(re.findall(rf"\b({colours})(?:e[nrsm]?)?\b", _low(prompts[0]))) - {colour}
+    if said.group(1) in _COLOUR_LETTERS[colour] and not any(said.group(1) in _COLOUR_LETTERS[one] for one in others):
+        yield said.group(2)
 
 
 # `zuerst Rot und dann Blau`, `red first, then blue`, `d'abord une rouge, puis une bleue`.
@@ -729,7 +816,7 @@ _ONE_THEN_ANOTHER = re.compile(
 _PAIR_OF_EVENTS = re.compile(r"p\(([^\W\d_]+)(?: ?[,;→-] ?|,? (?:und )?(?:dann|then|puis|poi) )([^\W\d_]+)\)=(.+)")
 _PAIR_OF_LETTERS = re.compile(r"p\(([^\W\d_])([^\W\d_])\)=(.+)")
 # `dass ein zufällig gewähltes Produkt defekt ist?`
-_IS_SO = re.compile(r"\bdass [^,.?]*?(\w+) ist ?(?=[?(.]|$)|\bthat [^,.?]*\bis (?:really )?(\w+) ?(?=[?(.]|$)"
+_IS_SO = re.compile(r"\bdass [^,.?]*?([^\W\d]\w*) ist ?(?=[?(.]|$)|\bthat [^,.?]*\bis (?:really )?(\w+) ?(?=[?(.]|$)"
                     r"|\bqu[^,.?]*\bsoit (?:vraiment )?(\w+) ?(?=[?(.]|$)|\bche [^,.?]*\bsia (?:davvero )?(\w+) ?(?=[?(.]|$)")
 # `dass die Kugel aus Kiste 1 stammt?`, `dass es von $A$ stammt?`
 _FROM_WHERE = re.compile(r"(?:\b(?:aus|von|from|de la|de|dalla|da) )((?:[^\W\d_]+ \d|[a-z]))(?: stammt)? ?(?=[?(.]|$)")
@@ -1065,6 +1152,31 @@ def _described(answer: str, prompts: list[str]) -> Iterator[str]:
         yield f"{number} {words[0]}"
 
 
+# The first word that says which ones are counted; French and Italian have it after the noun.
+_COUNTS_WHICH = (
+    re.compile(r"\b[Ww]ie viele ([a-zäöü]+e) [A-ZÄÖÜ]"),
+    re.compile(r"\b[Hh]ow many (?:more )?(red|white|blue|yellow|green|black|different) [a-z]"),
+    re.compile(
+        r"\b[Cc]ombien\b[^?]*?\bd(?:e |')[^\W\d_]+ ((?:roug|jaun)es|blanc(?:he)?s|bleue?s|verte?s|noire?s|différente?s)\b"
+    ),
+    re.compile(
+        r"\b[Qq]uant[ie] (?:sono )?(?:i |gli |le )?[^\W\d_]+ (ross[ie]|bianch[ie]|blu|giall[ie]|verdi|ner[ie]|divers[ie])\b"
+    ),
+)
+
+
+def _without_the_noun(answer: str, prompts: list[str]) -> Iterator[str]:
+    """`12 rote` to `Wie viele rote Murmeln gibt es?`, not `12 blaue`."""
+    said = re.fullmatch(r"(\d+) (?:more )?([^\W\d_]+)", answer)
+    if said is not None and any(
+        which.group(1).replace("ß", "ss") == said.group(2)
+        for prompt in prompts
+        for asks in _COUNTS_WHICH
+        if (which := asks.search(sentence_asked(prompt))) is not None
+    ):
+        yield said.group(1)
+
+
 # `Wie viele Quadrate ... sind unbemalt?`: the question itself says which ones.
 _ASKS_WHICH_ARE = (
     (re.compile(r"\bwie viele\b[^?]* sind ([^\W\d_]+)\?"), "{0}(?:e|en) NOUN"),
@@ -1127,7 +1239,7 @@ def _radians(answer: str, _prompts: list[str]) -> Iterator[str]:
 _RULES = (
     _radians,
     _logarithm, _two_steps, _described, _as_the_question_says, _signs, _mixed, _solution_set, _roots, _calculated, _with_rate, _rest, _about, _times,
-    _question_words, _direction, _where, _at_value, _each_period, _box, _whose, _asked_thing, _asked_angle, _chance, _so_many, _event_asked, _where_it_rests, _how_far, _lists, _money, _price_of_one, _part_of_a_unit, _letter_first, _so_many_times, _dimension, _times_letter,
+    _question_words, _without_the_noun, _so_great, _colour_letter, _direction, _where, _at_value, _each_period, _box, _whose, _asked_thing, _asked_angle, _chance, _so_many, _event_asked, _where_it_rests, _how_far, _lists, _money, _price_of_one, _part_of_a_unit, _letter_first, _so_many_times, _dimension, _times_letter,
     _other_words,
 )
 

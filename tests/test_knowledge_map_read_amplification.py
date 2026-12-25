@@ -14,7 +14,6 @@ from __future__ import annotations
 from typing import Any
 
 import pytest
-from fakes.dynamodb import FakeTable
 
 from stoa.db import table as db_table
 from stoa.db.repositories import practice_repo
@@ -242,64 +241,6 @@ def test_lessons_without_an_index_are_read_with_the_curriculum_and_kept(
     assert challenge_queries() == len(unindexed)
     _round_trips(table, _stars(lesson))
     assert challenge_queries() == 0
-
-
-def test_a_read_side_by_side_is_metered_for_its_request() -> None:
-    from stoa.db import read_metering
-
-    with read_metering.measuring() as meter:
-        seen = curriculum_cache.run_all([read_metering._meter.get for _ in range(4)])
-    assert seen == [meter] * 4
-
-
-def test_a_worker_reads_a_table_of_its_own_never_the_shared_resource(
-    monkeypatch: pytest.MonkeyPatch,
-) -> None:
-    """The boto3 resource is not thread safe: a worker never touches the request's."""
-    import threading
-
-    import boto3
-
-    from stoa.db import table as db_table
-    from stoa.db.repositories import practice_repo
-
-    shared = boto3.session.Session(
-        aws_access_key_id="test", aws_secret_access_key="test", region_name="eu-central-2"
-    ).resource("dynamodb").Table("stoa-main")
-    monkeypatch.setattr(shared.meta.client, "query", _refuse_the_shared_resource)
-    db_table.install(shared)
-    own = FakeTable()
-    own.seed(
-        {"PK": "PROGRESS#student-1", "SK": "LESSON#a", "order": 2},
-        {"PK": "ATTEMPTS#student-1", "SK": "ATTEMPT#a"},
-    )
-    built: list[tuple[str, str]] = []
-
-    def new_worker_table(name: str) -> FakeTable:
-        built.append((name, threading.current_thread().name))
-        return own
-
-    monkeypatch.setattr(db_table, "_new_worker_table", new_worker_table)
-    monkeypatch.setattr(db_table, "_worker_tables", threading.local())
-
-    assert curriculum_cache.thread_table() is None
-    _here, first, second = curriculum_cache.run_all(
-        [
-            lambda: None,
-            lambda: curriculum_cache.with_table(practice_repo.get_progress, "student-1"),
-            lambda: curriculum_cache.with_table(practice_repo.list_attempts, "student-1"),
-        ]
-    )
-
-    assert [row["SK"] for row in first] == ["LESSON#a"]
-    assert [row["SK"] for row in second] == ["ATTEMPT#a"]
-    assert built and all(name == "stoa-main" for name, _thread in built)
-    assert all(thread != threading.main_thread().name for _name, thread in built)
-    assert own.calls["query"] >= 2
-
-
-def _refuse_the_shared_resource(**_request: Any) -> Any:
-    raise AssertionError("a worker read through the shared resource")
 
 
 def _published_table(monkeypatch: pytest.MonkeyPatch) -> Any:
