@@ -323,6 +323,7 @@ _ASKS_NOUN = re.compile(
 _ASKS_COORDINATE = re.compile(r"\$([A-Za-z])\$-(Koordinate|Wert|Achsenabschnitt)\w*")
 _INTERCEPT = frozenset("b q c n t".split())
 _JOINED = re.compile(r"\s*(?:und|,|sowie)\s*\$|\s*[-+·:/]")
+_LABELS = re.compile(r"\b[A-Z](?:, [A-Z])+ und [A-Z]\b")
 _VARIABLE = re.compile(r"(?<![^\W\d_])([^\W\d_](?:\d+)?)(?![^\W\d_]|\d)")
 _GIVES = re.compile(r"(?<![^\W\d_)])([^\W\d_]\d*)=-?\d+(?:\.\d+)?(?:(?<=10)\^-?\d+|/\d+)?(?![\w^(+*/·√-])")
 _SENTENCE = re.compile(r"(?<=[.?!:])\s+(?=[A-ZÄÖÜ($«])")
@@ -574,6 +575,11 @@ def _read(prompt: str) -> _Named:
             also |= {"fb", "fe", "fo"}  # the observer's, `Empfänger`, `observer`
     if re.search(r"\bmedian\b", question, re.IGNORECASE) and "uartil" not in question:
         never |= {"q1", "q3"}
+    if (labels := _LABELS.search(text)) is not None and quantity is not None:
+        # `die Glasscheiben A, B, C, D und E`: none of them is the whole window.
+        never |= {
+            name.lower() for name in re.findall(r"[A-Z]", labels.group(0)) if not re.search(rf"\b{name}\b", question)
+        }
     if "ffektivwert" in question:
         never |= {"i0", "u0"}  # the greatest value
     orders = tuple(
