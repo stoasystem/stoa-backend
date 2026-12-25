@@ -25,6 +25,7 @@ from stoa.db import table as db_table
 
 READS = 5
 ROUNDS = 4
+REQUESTS = 4
 
 
 class _Raw:
@@ -70,7 +71,11 @@ def sessions(monkeypatch: pytest.MonkeyPatch) -> list[boto3.Session]:
 
 
 def _together(read: Callable[[int], Any]) -> list[Any]:
-    """`READS` reads that are all under way before any of them goes on."""
+    """`READS` reads that are all under way before any of them goes on.
+
+    One at a time: several at once could each hold some of the reading threads
+    while waiting for the rest.
+    """
     started = threading.Barrier(READS, timeout=10)
 
     def one(index: int) -> Any:
@@ -195,9 +200,17 @@ def test_requests_that_read_first_at_the_same_moment_share_the_threads(
         pools.append(ThreadPoolExecutor(*args, **kwargs))
         return pools[-1]
 
+    # The requests wait for each other, their reads for nothing: together they are
+    # more than the reading threads.
+    arrived = threading.Barrier(REQUESTS, timeout=10)
+
+    def request() -> list[Any]:
+        arrived.wait()
+        return db_table.side_by_side([lambda index=index: index for index in range(READS)])
+
     monkeypatch.setattr(db_table, "ThreadPoolExecutor", slow_to_build)
-    with ThreadPoolExecutor(max_workers=4) as requests:
-        reads = [requests.submit(_together, lambda index: index) for _ in range(4)]
-        assert [read.result() for read in reads] == [list(range(READS))] * 4
+    with ThreadPoolExecutor(max_workers=REQUESTS) as requests:
+        reads = [requests.submit(request) for _ in range(REQUESTS)]
+        assert [read.result() for read in reads] == [list(range(READS))] * REQUESTS
 
     assert len(pools) == 1
