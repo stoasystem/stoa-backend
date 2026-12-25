@@ -75,7 +75,7 @@ def test_ai_prompt_context_differs_for_language_subject(monkeypatch):
     assert answer.provider.usage.output_tokens == 12
 
 
-def test_learning_profile_aggregates_subject_activity_and_topic_seeds(monkeypatch):
+def test_learning_profile_aggregates_subject_activity_and_topic_seeds(monkeypatch, fake_table):
     questions_for_student = [
         {
             "PK": "QUESTION#q1",
@@ -110,11 +110,7 @@ def test_learning_profile_aggregates_subject_activity_and_topic_seeds(monkeypatc
             "created_at": "2026-06-08T09:00:00+00:00",
         },
     ]
-    monkeypatch.setattr(
-        students.question_repo,
-        "list_by_student",
-        lambda student_id, limit=500, **_kwargs: {"Items": questions_for_student},
-    )
+    fake_table.seed(*questions_for_student)
     fake_evidence.install(
         monkeypatch,
         fake_evidence.evidence(
@@ -152,7 +148,7 @@ def test_learning_profile_aggregates_subject_activity_and_topic_seeds(monkeypatc
     assert body["weakTopics"][0]["count"] == 2
 
 
-def test_parent_child_learning_profile_requires_owned_child(monkeypatch):
+def test_parent_child_learning_profile_requires_owned_child(monkeypatch, fake_table):
     monkeypatch.setattr(
         parents.user_repo,
         "get_user",
@@ -162,23 +158,17 @@ def test_parent_child_learning_profile_requires_owned_child(monkeypatch):
             "account_status": "active",
         },
     )
-    monkeypatch.setattr(
-        parents.question_repo,
-        "list_by_student",
-        lambda student_id, limit=500, **_kwargs: {
-            "Items": [
-                {
-                    "PK": "QUESTION#q1",
-                    "SK": "META",
-                    "question_id": "q1",
-                    "student_id": student_id,
-                    "subject": "math",
-                    "status": "ai_answered",
-                    "knowledge_points": ["fractions"],
-                    "created_at": "2026-06-08T08:00:00+00:00",
-                }
-            ]
-        },
+    fake_table.seed(
+        {
+            "PK": "QUESTION#q1",
+            "SK": "META",
+            "question_id": "q1",
+            "student_id": "child-1",
+            "subject": "math",
+            "status": "ai_answered",
+            "knowledge_points": ["fractions"],
+            "created_at": "2026-06-08T08:00:00+00:00",
+        }
     )
     fake_evidence.install(monkeypatch)
 

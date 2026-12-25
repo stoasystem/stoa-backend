@@ -21,6 +21,7 @@ from fastapi.testclient import TestClient
 
 from actor_helpers import install_actor_overrides
 from fakes import student_evidence as fake_evidence
+from fakes.dynamodb import FakeTable
 from stoa.db.repositories import user_repo
 from stoa.main import RequestLocaleMiddleware
 from stoa.routers import parents
@@ -209,19 +210,18 @@ def test_a_name_the_curriculum_does_not_know_is_kept_as_written() -> None:
 
 
 @pytest.fixture
-def parent_client(monkeypatch: pytest.MonkeyPatch):
+def parent_client(monkeypatch: pytest.MonkeyPatch, fake_table: FakeTable):
     monkeypatch.setattr(
         user_repo,
         "get_user",
         lambda user_id, **_k: {"user_id": user_id, "role": "student", "account_status": "active"},
     )
-    monkeypatch.setattr(
-        parents.question_repo,
-        "list_questions_by_student",
-        lambda _student_id, limit=500, **_k: {"Items": [dict(row, PK="Q", SK="META") for row in QUESTIONS]},
+    fake_table.seed(
+        *(
+            {**row, "PK": f"QUESTION#{row['question_id']}", "SK": "META", "student_id": CHILD}
+            for row in QUESTIONS
+        )
     )
-    monkeypatch.setattr(parents.question_repo, "is_question_record", lambda _row: True)
-    monkeypatch.setattr(parents.asked_knowledge_repo, "list_for_student", lambda *_a, **_k: [])
     asked_locales: list[str] = []
 
     def client(locale: str) -> TestClient:

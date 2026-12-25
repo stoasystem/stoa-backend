@@ -22,7 +22,7 @@ carries the student as owner: deleting the account scrubs it with them.
 
 from __future__ import annotations
 
-from collections.abc import Sequence
+from collections.abc import Iterable, Sequence
 from itertools import islice
 from typing import Any
 
@@ -113,6 +113,12 @@ def _is_record(row: object) -> bool:
         and row.get("status") != "deleted"
         and isinstance(row.get("knowledge_points"), list)
     )
+
+
+def among(rows: Iterable[object]) -> list[dict[str, Any]]:
+    """The records among `rows`, in their order, at most `READ_LIMIT`."""
+    records = (dict(row) for row in rows if isinstance(row, dict) and _is_record(row))
+    return list(islice(records, READ_LIMIT))
 
 
 def list_for_student(
