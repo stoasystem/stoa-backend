@@ -3,6 +3,8 @@
 from __future__ import annotations
 
 import re
+import time
+from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 from urllib.parse import urlsplit
 
@@ -19,7 +21,6 @@ SRC = Path(__file__).resolve().parents[1] / "src" / "stoa"
 # themselves. Everything else names a kind of `stoa.aws.client`.
 ALLOWED_DIRECT_BOTO3 = frozenset({
     "aws.py",
-    "db/table.py",
     "services/subscription_service.py",
     "security/aws_operator_identity.py",
 })
@@ -75,6 +76,22 @@ def test_the_gate_turns_red_when_a_file_builds_its_own_client() -> None:
         "deps.py", "jobs/aliased.py", "jobs/botocore_direct.py", "jobs/new_job.py",
         "services/notifications/_email.py",
     ]
+
+
+def test_a_session_builds_one_thing_at_a_time() -> None:
+    building: list[int] = []
+    most: list[int] = []
+
+    def build(_session: object) -> None:
+        building.append(1)
+        most.append(len(building))
+        time.sleep(0.01)
+        building.pop()
+
+    with ThreadPoolExecutor(max_workers=4) as pool:
+        list(pool.map(lambda _: aws.from_session(build), range(8)))
+
+    assert most == [1] * 8
 
 
 def test_every_allowed_file_exists() -> None:

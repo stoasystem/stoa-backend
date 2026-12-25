@@ -107,7 +107,6 @@ def stats() -> Any:
 def _no_stats_table_left_behind():
     yield
     analytics_store.install(None)
-    analytics_store._real_table.cache_clear()
 
 
 def _settings(**overrides: Any) -> None:

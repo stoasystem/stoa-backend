@@ -122,13 +122,13 @@ def get_card(student_id: str, challenge_id: str, *, table: Any | None = None) ->
     return dict(item) if isinstance(item, Mapping) else None
 
 
-def list_cards(student_id: str, *, table: Any | None = None) -> list[dict[str, Any]]:
+def list_cards(student_id: str) -> list[dict[str, Any]]:
     """Every card of this student, from every page.
 
     Which of them are due, and where each one counts, is the student
     evidence's rule (`student_evidence.StudentEvidence.due_cards`).
     """
-    target = table or db_table.table()
+    target = db_table.table()
     return _query_all_challenge_pages(
         target,
         KeyConditionExpression=(
@@ -141,9 +141,9 @@ def list_cards(student_id: str, *, table: Any | None = None) -> list[dict[str, A
 DUE_FIELDS = ("PK", "SK", "lesson_id", "due_at")
 
 
-def list_card_dues(student_id: str, *, table: Any | None = None) -> list[dict[str, Any]]:
+def list_card_dues(student_id: str) -> list[dict[str, Any]]:
     """Every card of this student as `list_cards` reads it, with only `DUE_FIELDS`."""
-    target = table or db_table.table()
+    target = db_table.table()
     names = {f"#f{index}": name for index, name in enumerate(DUE_FIELDS)}
     return _query_all_challenge_pages(
         target,

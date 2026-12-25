@@ -23,6 +23,9 @@ there is one of each:
   moving forward is reported instead of looping. `page_token(scope, position)` and
   `read_page_token(token, scope)` are the one opaque form a position leaves the
   service in; a token only continues the listing it was made for.
+- `side_by_side(calls)`: several reads at once, each on a thread of its own. Inside
+  one, `table()` and everything here use that thread's own table, so a read is
+  written the same whether or not it runs beside others.
 - Two outcomes besides success. `WriteRefused`: the table read the write and
   turned it down, and - for a transaction - says why for each operation. `TableUnavailable`: the table
   could not be asked, or did not answer in a shape that says anything. A repository
@@ -37,6 +40,7 @@ from __future__ import annotations
 
 import base64
 import binascii
+import contextvars
 import json
 import logging
 import random
@@ -44,6 +48,7 @@ import re
 import threading
 import time
 from collections.abc import Callable, Iterable, Iterator, Mapping, Sequence
+from concurrent.futures import ThreadPoolExecutor
 from dataclasses import dataclass
 from decimal import Decimal, InvalidOperation
 from enum import StrEnum
@@ -51,11 +56,10 @@ from functools import lru_cache
 from itertools import islice
 from typing import Any, Literal, cast
 
-import boto3
 from boto3.dynamodb.types import TypeSerializer
 from botocore.exceptions import BotoCoreError, ClientError
 
-from stoa import config
+from stoa import aws, config
 from stoa.db import owner_registry, read_metering
 
 logger = logging.getLogger(__name__)
@@ -71,47 +75,46 @@ _VALUE_FIELDS = ("Item", "Key", "ExpressionAttributeValues")
 _installed: object | None = None
 
 
-@lru_cache
-def _resource() -> Any:
-    resource = boto3.resource("dynamodb", region_name=config.settings().aws_region)
+def _new_resource() -> Any:
+    region = config.settings().aws_region
+    resource = aws.from_session(lambda session: session.resource("dynamodb", region_name=region))
     _metered(resource.meta.client)
     return resource
 
 
 @lru_cache
-def _real_table() -> object:
-    return _resource().Table(config.settings().dynamodb_table_name)
+def _shared_resource() -> Any:
+    return _new_resource()
 
 
-_worker_tables = threading.local()
+@lru_cache
+def _shared_table(name: str) -> object:
+    return _named(_shared_resource(), name)
 
 
-def _new_worker_table(name: str) -> object:
-    resource = boto3.session.Session().resource(
-        "dynamodb", region_name=config.settings().aws_region
-    )
-    _metered(resource.meta.client)
-    return resource.Table(name)
+def _named(resource: Any, name: str) -> object:
+    # Making a table goes through the session the resource was built from.
+    return aws.from_session(lambda _session: resource.Table(name))
 
 
-def worker_table() -> object | None:
-    """A table of the calling thread's own, for reads fanned out over threads.
+def _resource() -> Any:
+    """The calling thread's resource: a reading thread's own, else the shared one."""
+    own = _own()
+    if own is None:
+        return _shared_resource()
+    if own.resource is None:
+        own.resource = _new_resource()
+    return own.resource
 
-    A boto3 resource is not thread safe, so each worker thread gets a session
-    and a table of its own, metered as the shared one is. `None` while a double
-    is installed: a double is shared as it is.
-    """
-    installed = _installed
-    if installed is not None and not _is_boto_table(installed):
-        return None
-    name = str(getattr(installed, "name", "")) if installed is not None else (
-        config.settings().dynamodb_table_name
-    )
-    tables: dict[str, object] = getattr(_worker_tables, "by_name", None) or {}
-    if name not in tables:
-        tables[name] = _new_worker_table(name)
-        _worker_tables.by_name = tables
-    return tables[name]
+
+def real_table(name: str) -> object:
+    """The real table `name`, on the calling thread's resource."""
+    own = _own()
+    if own is None:
+        return _shared_table(name)
+    if name not in own.tables:
+        own.tables[name] = _named(_resource(), name)
+    return own.tables[name]
 
 
 def _metered(boto_client: Any) -> Any:
@@ -122,8 +125,21 @@ def _metered(boto_client: Any) -> Any:
 
 
 def table() -> object:
-    """The table: the one `install` was given, or else the real one."""
-    return _installed if _installed is not None else _real_table()
+    """The table: the one `install` was given, or else the real one.
+
+    Inside `side_by_side`, the thread's own: a boto3 table is not thread safe. A
+    double is shared as it is.
+    """
+    installed = _installed
+    if installed is None:
+        return real_table(config.settings().dynamodb_table_name)
+    if _own() is not None and _is_boto_table(installed):
+        return real_table(str(getattr(installed, "name")))
+    return installed
+
+
+# For the functions below whose own `table` parameter hides `table()`.
+_current_table = table
 
 
 def install(double: object | None) -> None:
@@ -148,7 +164,10 @@ def client() -> Any:
     once used the resource's client learned this separately; this is the only
     place it now has to be known.
     """
-    return _metered(boto3.client("dynamodb", region_name=config.settings().aws_region))
+    region = config.settings().aws_region
+    return _metered(
+        aws.from_session(lambda session: session.client("dynamodb", region_name=region))
+    )
 
 
 def transactional(target: object) -> bool:
@@ -162,6 +181,68 @@ def transactional(target: object) -> bool:
         getattr(getattr(target, "meta", None), "client", None)
         and getattr(target, "name", None)
     )
+
+
+# -- reading side by side ---------------------------------------------------------------
+
+READING_THREADS = 10
+
+
+class _Own(threading.local):
+    """What a reading thread keeps for itself. Outside `side_by_side`, nothing."""
+
+    reading = False
+    resource: Any = None
+    tables: dict[str, object]
+
+
+_thread = _Own()
+
+
+def _own() -> _Own | None:
+    return _thread if _thread.reading else None
+
+
+def _start_reading() -> None:
+    _thread.reading = True
+    _thread.tables = {}
+
+
+_pool_lock = threading.Lock()
+
+
+@lru_cache
+def _built_pool() -> ThreadPoolExecutor:
+    return ThreadPoolExecutor(
+        max_workers=READING_THREADS, thread_name_prefix="table-read", initializer=_start_reading
+    )
+
+
+def _pool() -> ThreadPoolExecutor:
+    # `lru_cache` alone lets two first calls at once each build one.
+    with _pool_lock:
+        return _built_pool()
+
+
+def side_by_side(calls: Sequence[Callable[[], Any]]) -> list[Any]:
+    """Each call's result, or the exception it raised, in order; run at the same time.
+
+    The first runs on the calling thread, so it may itself read side by side; one
+    that does so from a reading thread runs its calls one after another. The
+    request's context, its read meter included, follows each call.
+    """
+    if len(calls) < 2 or _own() is not None:
+        return [_outcome(call) for call in calls]
+    pool = _pool()
+    futures = [pool.submit(contextvars.copy_context().run, _outcome, call) for call in calls[1:]]
+    return [_outcome(calls[0]), *(future.result() for future in futures)]
+
+
+def _outcome(call: Callable[[], Any]) -> Any:
+    try:
+        return call()
+    except Exception as error:  # noqa: BLE001 - handed back to the caller
+        return error
 
 
 # -- outcomes ---------------------------------------------------------------------------
@@ -300,10 +381,7 @@ def transact(operations: Iterable[Operation], *, table: object | None = None) ->
     untouched.
     """
     given = list(operations)
-    if table is not None:
-        target = table
-    else:
-        target = _installed if _installed is not None else _real_table()
+    target = table if table is not None else _current_table()
     execute = getattr(target, "transact_write_items", None)
     name = getattr(target, "name", None)
     if not callable(execute):
@@ -438,7 +516,7 @@ def delete(*, table: object | None = None, **request: object) -> dict[str, Any]:
 
 
 def _entry(table: object | None, method: str) -> Callable[..., object]:
-    target = table if table is not None else _installed if _installed is not None else _real_table()
+    target = table if table is not None else _current_table()
     call = getattr(target, method, None)
     if not callable(call):
         raise TableUnavailable(f"no_{method}_entry")
@@ -786,7 +864,7 @@ def pages(
         current = page_key(start, key=key)
     else:
         current = None
-    target = table if table is not None else _installed if _installed is not None else _real_table()
+    target = table if table is not None else _current_table()
     call = getattr(target, read, None)
     if not callable(call):
         raise TableUnavailable(f"no_{read}_entry")
