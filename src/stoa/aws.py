@@ -15,14 +15,15 @@ timeouts of, say, the moderation Rekognition are written down once, here.
   region or endpoint is only known at the call (the WebSocket management API at the
   connection's endpoint).
 - `session()`: the shared boto3 `Session` every client is built from.
+- `from_session(build)`: something else built from it, under the same lock.
 - `install({kind: double})`: the one place a test puts a double. While anything was
   installed, `client` returns the double for its kind and raises `NotInstalled` for any
   other kind - a test never reaches a real client by accident. `requests()` lists what
   was asked for, so a test can check the region, endpoint and `Config` a call site
   used. `install(None)` goes back to real clients.
 
-DynamoDB is not here: the table gateway (`stoa.db.table`) builds its own. Nor are the
-operator sessions of `security/aws_operator_identity.py` and the frozen
+DynamoDB is not a kind here: the table gateway (`stoa.db.table`) builds its own table and
+client, through `from_session`. Nor are the operator sessions of `security/aws_operator_identity.py` and the frozen
 `subscription_service.py`; `tests/test_aws_client_entry.py` holds the list of the
 files allowed to call boto3 directly.
 """
@@ -214,6 +215,17 @@ def session() -> boto3.Session:
         return _session
 
 
+def from_session[Built](build: Callable[[boto3.Session], Built]) -> Built:
+    """What `build` makes of the shared session, one build at a time.
+
+    A boto3 session is not safe to build clients or resources from on two threads
+    at once. `build` must not ask this module for anything: the lock is held.
+    """
+    shared = session()
+    with _lock:
+        return build(shared)
+
+
 def client(
     kind: Kind,
     *,
@@ -259,9 +271,8 @@ def _merged(base: Config | None, extra: Config | None) -> Config | None:
 def _build(
     spec: Spec, region: str, endpoint_url: str | None, config: Config | None
 ) -> Any:
-    shared = session()
     if spec.build is not None:
-        return spec.build(shared, region, config)
+        return spec.build(session(), region, config)
     service = spec.service
     kwargs: dict[str, Any] = {"region_name": region}
     if endpoint_url is not None:
@@ -270,9 +281,7 @@ def _build(
         # A copy: botocore rewrites a config's `retries` in place while it builds a
         # client, and the configs in `KINDS` are shared by every caller.
         kwargs["config"] = copy.deepcopy(config)
-    # A boto3 session is not safe to build clients from on two threads at once.
-    with _lock:
-        return shared.client(service, **kwargs)
+    return from_session(lambda shared: shared.client(service, **kwargs))
 
 
 def install(doubles: Mapping[Kind, Any] | None) -> None:

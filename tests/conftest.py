@@ -114,8 +114,10 @@ def _fresh_gateway_clients():
     # still be in place when this fixture is torn down.
     clears = (
         db_table.client.cache_clear,
-        db_table._real_table.cache_clear,
-        db_table._resource.cache_clear,
+        db_table._shared_table.cache_clear,
+        db_table._shared_resource.cache_clear,
+        # New threads too: a reading thread keeps the resource it built.
+        db_table._pool.cache_clear,
     )
     for clear in clears:
         clear()

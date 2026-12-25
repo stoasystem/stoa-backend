@@ -27,22 +27,15 @@ a stamp there is nothing to key a stored copy by, and the partition is paged
 as before.
 
 The rows are shared: what is handed out is built from them, never them.
-
-`run_all` reads partitions side by side. The boto3 resource is not thread
-safe, so a worker thread reads the real table through a session of its own
-(`db_table.worker_table`); the read meter of the request follows each
-call into its worker through a copy of the request's context.
 """
 
 from __future__ import annotations
 
-import contextvars
 import logging
 import threading
 import time
 import uuid
-from collections.abc import Callable, Mapping, Sequence
-from concurrent.futures import ThreadPoolExecutor
+from collections.abc import Callable, Mapping
 from dataclasses import dataclass, field
 from datetime import UTC, datetime
 from typing import Any
@@ -62,63 +55,6 @@ _clock: Callable[[], float] = time.monotonic
 _wall: Callable[[], float] = time.time
 
 logger = logging.getLogger(__name__)
-
-
-# -- reading side by side ----------------------------------------------------------------
-
-POOL_SIZE = 10
-_pool: ThreadPoolExecutor | None = None
-_pool_lock = threading.Lock()
-_local = threading.local()
-
-
-def _mark_worker() -> None:
-    _local.worker = True
-
-
-def _executor() -> ThreadPoolExecutor:
-    global _pool
-    with _pool_lock:
-        if _pool is None:
-            _pool = ThreadPoolExecutor(
-                max_workers=POOL_SIZE, thread_name_prefix="curriculum-read", initializer=_mark_worker
-            )
-        return _pool
-
-
-def thread_table() -> Any | None:
-    """The table a worker thread reads, when it must not share the request's.
-
-    None outside a worker, and for a test double, which is shared as it is.
-    """
-    if not getattr(_local, "worker", False):
-        return None
-    return db_table.worker_table()
-
-
-def with_table(read: Callable[..., Any], *args: Any) -> Any:
-    """`read(*args)`, on this worker's own table when it has one."""
-    own = thread_table()
-    return read(*args) if own is None else read(*args, table=own)
-
-
-def run_all(calls: Sequence[Callable[[], Any]]) -> list[Any]:
-    """Each call's result, or the exception it raised, in order; side by side.
-
-    The first runs on this thread, so it may itself read side by side.
-    """
-    if len(calls) < 2 or getattr(_local, "worker", False):
-        return [_outcome(call) for call in calls]
-    pool = _executor()
-    futures = [pool.submit(contextvars.copy_context().run, _outcome, call) for call in calls[1:]]
-    return [_outcome(calls[0]), *(future.result() for future in futures)]
-
-
-def _outcome(call: Callable[[], Any]) -> Any:
-    try:
-        return call()
-    except Exception as error:  # noqa: BLE001 - handed back to the caller
-        return error
 
 
 # -- the snapshot ------------------------------------------------------------------------
@@ -287,12 +223,12 @@ def touch_catalog_stamp(table: object | None = None) -> None:
 def read() -> Snapshot:
     """The four kinds of row side by side, then the unindexed lessons' challenges."""
     subjects, topics, units, lessons = _raised(
-        run_all(
+        db_table.side_by_side(
             [
-                lambda: with_table(practice_repo.get_subjects),
-                lambda: with_table(practice_repo.get_topics),
-                lambda: with_table(practice_repo.get_all_units),
-                lambda: with_table(practice_repo.get_lessons),
+                practice_repo.get_subjects,
+                practice_repo.get_topics,
+                practice_repo.get_all_units,
+                practice_repo.get_lessons,
             ]
         )
     )
@@ -303,9 +239,9 @@ def read() -> Snapshot:
         and lesson.get("lesson_id")
         and practice_projection_service.content_state(lesson) == "active"
     ]
-    found = run_all(
+    found = db_table.side_by_side(
         [
-            (lambda lesson_id=lesson_id: with_table(practice_repo.get_challenges, lesson_id))
+            (lambda lesson_id=lesson_id: practice_repo.get_challenges(lesson_id))
             for lesson_id in unindexed
         ]
     )
