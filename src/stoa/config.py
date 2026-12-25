@@ -163,6 +163,9 @@ class Settings(BaseSettings):
     # AWS
     aws_region: str = "eu-central-2"
     aws_account_id: str = ""
+    # Set by Lambda, not by us: "snap-start" while a SnapStart snapshot is being
+    # made (#828). `stoa.startup` reads it.
+    aws_lambda_initialization_type: str = ""
 
     # DynamoDB
     dynamodb_table_name: str = "stoa-main"

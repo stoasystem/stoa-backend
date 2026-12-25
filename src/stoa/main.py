@@ -5,7 +5,7 @@ from fastapi.middleware.gzip import GZipMiddleware
 from fastapi.responses import JSONResponse
 from mangum import Mangum
 
-from stoa import config
+from stoa import config, startup
 from stoa.db.read_metering import ReadMeteringMiddleware
 from stoa.observability.request_metrics import RequestMetricsMiddleware
 from stoa.operator_calls.catalog import OPERATOR_CALL_KEY
@@ -200,6 +200,8 @@ install_authorization_openapi(app)
 
 # AWS Lambda handler via Mangum
 http_handler = Mangum(app, lifespan="off")
+
+startup.prepare(config.settings())
 
 
 def handler(event, context):

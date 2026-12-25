@@ -190,6 +190,91 @@ def test_every_run_step_is_valid_bash() -> None:
             )
 
 
+# Stands in for `aws`: logs each call, answers as Lambda would, and fails the wait
+# for the function named in $STUCK.
+_FAKE_AWS = """#!/usr/bin/env bash
+echo "$2 $3 $*" >> calls.log
+function_name=""; previous=""
+for argument in "$@"; do
+  if [ "$previous" = "--function-name" ]; then function_name="$argument"; fi
+  previous="$argument"
+done
+case "$2" in
+  publish-version) echo 7 ;;
+  wait) [ "$function_name" != "${STUCK:-}" ] ;;
+  get-function-configuration) echo "Failed FunctionError it-did-not-start" ;;
+esac
+"""
+
+
+def _release(tmp_path: Path, stuck: str = "") -> tuple[subprocess.CompletedProcess[str], list[str]]:
+    """Run the alias step itself, and return the Lambda calls it made in order."""
+    _, workflow = _workflow()
+    [step] = [
+        step
+        for step in _steps(workflow["jobs"]["deploy"])
+        if step.get("name") == "Point production aliases at the new versions"
+    ]
+    fake = tmp_path / "bin" / "aws"
+    fake.parent.mkdir()
+    fake.write_text(_FAKE_AWS, encoding="utf-8", newline="\n")
+    fake.chmod(0o755)
+    script = (
+        'export PATH="$PWD/bin:$PATH" GITHUB_SHA=0123456789abcdef HEAD_MESSAGE="A change"\n'
+        f'export STUCK="{stuck}"\n' + step["run"]
+    )
+    result = subprocess.run(
+        ["bash"], input=script.encode(), cwd=tmp_path, capture_output=True, timeout=60
+    )
+    calls = (tmp_path / "calls.log").read_text(encoding="utf-8").splitlines()
+    return (
+        subprocess.CompletedProcess(
+            result.args, result.returncode, result.stdout.decode(), result.stderr.decode()
+        ),
+        calls,
+    )
+
+
+def test_no_alias_moves_before_every_new_version_is_ready(tmp_path: Path) -> None:
+    """A version published with SnapStart cannot be called while it is Pending (#828)."""
+    result, calls = _release(tmp_path)
+    assert result.returncode == 0, result.stderr
+    kinds = [call.split()[0] for call in calls]
+    assert [kind for kind in kinds if kind != "get-alias"] == (
+        ["publish-version"] * 5 + ["wait"] * 5 + ["update-alias"] * 5
+    )
+    for call in calls:
+        if call.startswith("wait"):
+            assert call.startswith("wait published-version-active ")
+            assert "--qualifier 7" in call
+        if call.startswith("update-alias"):
+            assert "--function-version 7" in call
+
+
+def test_a_version_that_never_gets_ready_leaves_every_alias_where_it_was(tmp_path: Path) -> None:
+    result, calls = _release(tmp_path, stuck="stoa-api")
+    assert result.returncode == 1
+    assert not [call for call in calls if call.startswith("update-alias")]
+    assert "stoa-api version 7 did not become ready" in result.stderr
+    assert "it-did-not-start" in result.stderr
+    [described] = [call for call in calls if call.startswith("get-function-configuration")]
+    # The whole configuration would print the environment, and its keys.
+    assert "--query [State, StateReasonCode, StateReason]" in described
+
+
+def test_old_snapshots_are_deleted_only_after_the_release_and_only_warn() -> None:
+    _, workflow = _workflow()
+    steps = _steps(workflow["jobs"]["deploy"])
+    names = [step.get("name") for step in steps]
+    prune = names.index("Delete old stoa-api snapshots")
+    assert prune > names.index("Verify live production release")
+    # No `if:`: a release that failed its check deletes nothing.
+    assert "if" not in steps[prune]
+    assert steps[prune]["continue-on-error"] is True
+    assert "scripts/prune_snapshot_versions.py" in steps[prune]["run"]
+    assert "::warning" in steps[prune]["run"]
+
+
 def test_the_live_release_is_verified_after_the_aliases_move() -> None:
     _, workflow = _workflow()
     steps = _steps(workflow["jobs"]["deploy"])
