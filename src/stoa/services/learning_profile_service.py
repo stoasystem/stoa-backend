@@ -14,6 +14,7 @@ from stoa.services import (
     message_catalog,
     student_activity,
     student_evidence,
+    student_history,
     weak_topics,
 )
 
@@ -294,6 +295,7 @@ def build_learning_profile(
     asked: list[dict[str, Any]] | None = None,
     locale: str = "de",
     weak: list[weak_topics.WeakTopic] | None = None,
+    history: student_history.StudentHistory | None = None,
 ) -> dict[str, Any]:
     """The student's activity per subject and their weak topics.
 
@@ -309,7 +311,8 @@ def build_learning_profile(
     named (`asked_knowledge_repo`, #143). The weak topics are
     `weak_topics.for_student`'s first ten, named in `locale`; nothing here
     counts them (#673). A caller that already has them from the same evidence
-    passes them as `weak`. A subject's `label` is the message catalog's
+    passes them as `weak`, and one that has read the student's history already
+    passes it as `history`, for the totals. A subject's `label` is the message catalog's
     `subject.<id>` in `locale` (#662).
 
     The questions of sessions opened for no subject that named no star of
@@ -323,7 +326,7 @@ def build_learning_profile(
         activity[subject_id] = _empty_subject_activity(subject_id, locale)
 
     period = student_activity.last_days(weak_topics.WINDOW.days, evidence.now)
-    counted = student_activity.counts(student_id, period, evidence=evidence)
+    counted = student_activity.counts(student_id, period, evidence=evidence, history=history)
     for subject_id, numbers in counted.by_subject.items():
         item = activity.setdefault(subject_id, _empty_subject_activity(subject_id, locale))
         item["questionCount"] = numbers.new_questions

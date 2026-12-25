@@ -55,6 +55,7 @@ from stoa.services import (
     learning_session,
     message_catalog,
     student_evidence,
+    student_history,
 )
 
 
@@ -122,11 +123,19 @@ class Activity:
 
 
 def counts(
-    student_id: str, period: Period, *, evidence: student_evidence.StudentEvidence
+    student_id: str,
+    period: Period,
+    *,
+    evidence: student_evidence.StudentEvidence,
+    history: student_history.StudentHistory | None = None,
 ) -> Counts:
-    """The student's numbers for `period`, every row of it read."""
-    sessions = learning_session.between(student_id, period.start, period.end)
-    requests = _holding_requests(student_id)
+    """The student's numbers for `period`, every row of it read.
+
+    `history` is the student's, when the page has read it already.
+    """
+    history = history or student_history.for_student(student_id)
+    sessions = history.sessions_between(period.start, period.end)
+    requests = _holding_case(history.help_requests())
     asked = [request for request in requests.values() if period.holds(help_requests.asked_at(request))]
     attributed = _Attribution(sessions.answers, evidence)
 
@@ -170,18 +179,21 @@ def recent(
     limit: int,
     evidence: student_evidence.StudentEvidence,
     locale: str,
+    history: student_history.StudentHistory | None = None,
 ) -> list[Activity]:
     """The student's `limit` most recent entries, newest first, every source mixed.
 
     A session is one entry, at the moment it was started; the `limit` newest
-    sessions are all that can be among them, so no more are read.
+    sessions are all that can be among them, so no more are read. `history` as
+    in `counts`.
     """
-    sessions = learning_session.list_for_student(student_id, limit=limit).items
+    history = history or student_history.for_student(student_id)
+    sessions = history.newest_sessions(limit)
     entries = _entries(
         sessions,
         evidence.completions,
         evidence.mistakes,
-        requests=_holding_requests(student_id),
+        requests=_holding_case(history.help_requests()),
         evidence=evidence,
         locale=locale,
     )
@@ -206,7 +218,7 @@ def activities(
         sessions.records,
         evidence.completions_between(period.start, period.end),
         evidence.mistakes_between(period.start, period.end),
-        requests=_holding_requests(student_id),
+        requests=_holding_case(help_requests.for_student(student_id)),
         evidence=evidence,
         locale=locale,
         asked=_Attribution(sessions.answers, evidence).first_by_session(),
@@ -275,11 +287,11 @@ class _Attribution:
         return first
 
 
-def _holding_requests(student_id: str) -> dict[str, dict[str, Any]]:
-    """The student's help requests that hold a case, by session id."""
+def _holding_case(requests: Mapping[str, dict[str, Any]]) -> dict[str, dict[str, Any]]:
+    """The help requests that hold a case, by session id."""
     return {
         conversation_id: request
-        for conversation_id, request in help_requests.for_student(student_id).items()
+        for conversation_id, request in requests.items()
         if help_requests.holds_case(request)
     }
 
