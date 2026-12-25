@@ -1461,7 +1461,7 @@
  },
  "learning_profile": {
   "de": {
-   "digest": "f3e8de6a2456263102f3e14877888a9b3825fc95323e600939d0d3d8c5bf0435",
+   "digest": "0223125c74b1412c5071ff66e965692adeddd3e6ebd14ddcba7e00de3d0d184a",
    "names": [
     ".subjectActivity[0].label=Mathematik",
     ".subjectActivity[0].subject=math",
@@ -1483,14 +1483,14 @@
     ".weakTopics[2].subject=math",
     ".weakTopics[3].label=Brüche kürzen, addieren und subtrahieren",
     ".weakTopics[3].subject=math",
-    ".weakTopics[4].label=Prozent- und Verhältnisrechnung",
+    ".weakTopics[4].label=Verhältnisse und Proportionalität",
     ".weakTopics[4].subject=math",
     ".weakTopics[5].label=Energie",
     ".weakTopics[5].subject=physics"
    ]
   },
   "en": {
-   "digest": "828a49420b76ff8f83b518752ab42d91537dfe9719d93f532fdcad1f972631ae",
+   "digest": "b93795cbbb2b9bfa55d4cd45b1c82673dac12eb26f571bbe1b8b9e04bc9e97ff",
    "names": [
     ".subjectActivity[0].label=Mathematics",
     ".subjectActivity[0].subject=math",
@@ -1512,14 +1512,14 @@
     ".weakTopics[2].subject=math",
     ".weakTopics[3].label=Simplifying, adding and subtracting fractions",
     ".weakTopics[3].subject=math",
-    ".weakTopics[4].label=Percentages and ratios",
+    ".weakTopics[4].label=Ratios and proportionality",
     ".weakTopics[4].subject=math",
     ".weakTopics[5].label=Energie",
     ".weakTopics[5].subject=physics"
    ]
   },
   "fr": {
-   "digest": "c3d66d0523cd0c9f82517447b97a1aa4886f65edc88a720bb2ae9d71d3074252",
+   "digest": "381b0ce5747fa822912a1f4540bbd2742ef9d81a524cc5cc0adac4c720f29211",
    "names": [
     ".subjectActivity[0].label=Mathématiques",
     ".subjectActivity[0].subject=math",
@@ -1541,14 +1541,14 @@
     ".weakTopics[2].subject=math",
     ".weakTopics[3].label=Simplifier, additionner et soustraire des fractions",
     ".weakTopics[3].subject=math",
-    ".weakTopics[4].label=Pourcentages et proportions",
+    ".weakTopics[4].label=Rapports et proportionnalité",
     ".weakTopics[4].subject=math",
     ".weakTopics[5].label=Energie",
     ".weakTopics[5].subject=physics"
    ]
   },
   "it": {
-   "digest": "fff6abd7ee79d555b6f0cc4897b824f5839a92a2cfdba308f245e115f647f438",
+   "digest": "8a9d6c15c7ffe4293ae91d42178562818d31a8f5a8129891b55bdfb191a5b38c",
    "names": [
     ".subjectActivity[0].label=Matematica",
     ".subjectActivity[0].subject=math",
@@ -1570,7 +1570,7 @@
     ".weakTopics[2].subject=math",
     ".weakTopics[3].label=Semplificare, addizionare e sottrarre frazioni",
     ".weakTopics[3].subject=math",
-    ".weakTopics[4].label=Percentuali e proporzioni",
+    ".weakTopics[4].label=Rapporti e proporzionalità",
     ".weakTopics[4].subject=math",
     ".weakTopics[5].label=Energie",
     ".weakTopics[5].subject=physics"
@@ -1629,7 +1629,7 @@
  },
  "parent_history": {
   "de": {
-   "digest": "fe3fc86314f1d074f16d6f00ef9d10663203d6313701f58fd242ef93872f9c04",
+   "digest": "446ae45a8dd3f0e02644f8b28f1cec95af3f100b2d6e5e18edbb4d5afd5d5ee9",
    "names": [
     ".items[0].subject=math",
     ".items[0].summary=Brüche lesen und kürzen",
@@ -1659,7 +1659,7 @@
     ".items[8].summary=Volumen und Oberfläche 9",
     ".items[8].title=Übungslektion abgeschlossen",
     ".items[9].subject=math",
-    ".items[9].summary=Prozent- und Verhältnisrechnung",
+    ".items[9].summary=Verhältnisse und Proportionalität",
     ".items[9].title=Fehler notiert",
     ".items[10].subject=math",
     ".items[10].summary=Fläche und Umfang 8",
@@ -1691,7 +1691,7 @@
    ]
   },
   "en": {
-   "digest": "4f63008272c93c46abfe0253fed7ed4ea8dd989e0ebf4f62d624ededbc00fda6",
+   "digest": "3e008e160a36197f9a7c081f0ef7861e88d36d5984d3e0be70397be9ff424daa",
    "names": [
     ".items[0].subject=math",
     ".items[0].summary=Reading and reducing fractions",
@@ -1721,7 +1721,7 @@
     ".items[8].summary=Volumen und Oberfläche 9",
     ".items[8].title=Practice lesson completed",
     ".items[9].subject=math",
-    ".items[9].summary=Percentages and ratios",
+    ".items[9].summary=Ratios and proportionality",
     ".items[9].title=Practice mistake logged",
     ".items[10].subject=math",
     ".items[10].summary=Fläche und Umfang 8",
@@ -1753,7 +1753,7 @@
    ]
   },
   "fr": {
-   "digest": "0a2ac1265c4a6e8888ef795bb2d96642c9ab2015f4e9ffab0b106c5e1397d78f",
+   "digest": "d23039a1ff32886d480c3e4dde9fcf14b83c807b5eaf07591ec6ddcdd2b15501",
    "names": [
     ".items[0].subject=math",
     ".items[0].summary=Lire et simplifier les fractions",
@@ -1783,7 +1783,7 @@
     ".items[8].summary=Volumen und Oberfläche 9",
     ".items[8].title=Leçon d'exercices terminée",
     ".items[9].subject=math",
-    ".items[9].summary=Pourcentages et proportions",
+    ".items[9].summary=Rapports et proportionnalité",
     ".items[9].title=Erreur notée",
     ".items[10].subject=math",
     ".items[10].summary=Fläche und Umfang 8",
@@ -1815,7 +1815,7 @@
    ]
   },
   "it": {
-   "digest": "1a56ae1b22e6a633bbf257c9483d62378c2b911fd8c1481a03d1ace5412a7ea8",
+   "digest": "a4141fe99af0933aadce62cff364c7c051a3c9e145a197864ccfbd54bffb218d",
    "names": [
     ".items[0].subject=math",
     ".items[0].summary=Leggere e semplificare le frazioni",
@@ -1845,7 +1845,7 @@
     ".items[8].summary=Volumen und Oberfläche 9",
     ".items[8].title=Lezione di esercizi completata",
     ".items[9].subject=math",
-    ".items[9].summary=Percentuali e proporzioni",
+    ".items[9].summary=Rapporti e proporzionalità",
     ".items[9].title=Errore annotato",
     ".items[10].subject=math",
     ".items[10].summary=Fläche und Umfang 8",
@@ -1879,7 +1879,7 @@
  },
  "parent_learning_profile": {
   "de": {
-   "digest": "f3e8de6a2456263102f3e14877888a9b3825fc95323e600939d0d3d8c5bf0435",
+   "digest": "0223125c74b1412c5071ff66e965692adeddd3e6ebd14ddcba7e00de3d0d184a",
    "names": [
     ".subjectActivity[0].label=Mathematik",
     ".subjectActivity[0].subject=math",
@@ -1901,14 +1901,14 @@
     ".weakTopics[2].subject=math",
     ".weakTopics[3].label=Brüche kürzen, addieren und subtrahieren",
     ".weakTopics[3].subject=math",
-    ".weakTopics[4].label=Prozent- und Verhältnisrechnung",
+    ".weakTopics[4].label=Verhältnisse und Proportionalität",
     ".weakTopics[4].subject=math",
     ".weakTopics[5].label=Energie",
     ".weakTopics[5].subject=physics"
    ]
   },
   "en": {
-   "digest": "828a49420b76ff8f83b518752ab42d91537dfe9719d93f532fdcad1f972631ae",
+   "digest": "b93795cbbb2b9bfa55d4cd45b1c82673dac12eb26f571bbe1b8b9e04bc9e97ff",
    "names": [
     ".subjectActivity[0].label=Mathematics",
     ".subjectActivity[0].subject=math",
@@ -1930,14 +1930,14 @@
     ".weakTopics[2].subject=math",
     ".weakTopics[3].label=Simplifying, adding and subtracting fractions",
     ".weakTopics[3].subject=math",
-    ".weakTopics[4].label=Percentages and ratios",
+    ".weakTopics[4].label=Ratios and proportionality",
     ".weakTopics[4].subject=math",
     ".weakTopics[5].label=Energie",
     ".weakTopics[5].subject=physics"
    ]
   },
   "fr": {
-   "digest": "c3d66d0523cd0c9f82517447b97a1aa4886f65edc88a720bb2ae9d71d3074252",
+   "digest": "381b0ce5747fa822912a1f4540bbd2742ef9d81a524cc5cc0adac4c720f29211",
    "names": [
     ".subjectActivity[0].label=Mathématiques",
     ".subjectActivity[0].subject=math",
@@ -1959,14 +1959,14 @@
     ".weakTopics[2].subject=math",
     ".weakTopics[3].label=Simplifier, additionner et soustraire des fractions",
     ".weakTopics[3].subject=math",
-    ".weakTopics[4].label=Pourcentages et proportions",
+    ".weakTopics[4].label=Rapports et proportionnalité",
     ".weakTopics[4].subject=math",
     ".weakTopics[5].label=Energie",
     ".weakTopics[5].subject=physics"
    ]
   },
   "it": {
-   "digest": "fff6abd7ee79d555b6f0cc4897b824f5839a92a2cfdba308f245e115f647f438",
+   "digest": "8a9d6c15c7ffe4293ae91d42178562818d31a8f5a8129891b55bdfb191a5b38c",
    "names": [
     ".subjectActivity[0].label=Matematica",
     ".subjectActivity[0].subject=math",
@@ -1988,7 +1988,7 @@
     ".weakTopics[2].subject=math",
     ".weakTopics[3].label=Semplificare, addizionare e sottrarre frazioni",
     ".weakTopics[3].subject=math",
-    ".weakTopics[4].label=Percentuali e proporzioni",
+    ".weakTopics[4].label=Rapporti e proporzionalità",
     ".weakTopics[4].subject=math",
     ".weakTopics[5].label=Energie",
     ".weakTopics[5].subject=physics"
@@ -1997,7 +1997,7 @@
  },
  "parent_summary": {
   "de": {
-   "digest": "278291cb138e1d16b7f6f5a0f01bad559bc18efb3bf1f81f28765e205754c79f",
+   "digest": "7d56b969aaedc14c35d2d107b006c1438f67afa76d82bf43d546ee5f92770d6e",
    "names": [
     ".recentActivity[0].subject=math",
     ".recentActivity[0].summary=Brüche lesen und kürzen",
@@ -2018,7 +2018,7 @@
    ]
   },
   "en": {
-   "digest": "3c5e45a22dd86386571aaf097de2f5c0b5b9d378f73e7f69ba442c4c2f411c87",
+   "digest": "9e1ecbbcf1c7bd35cbccb23df1e80a2dc6233a4f919ee5228492919ed81c5c9e",
    "names": [
     ".recentActivity[0].subject=math",
     ".recentActivity[0].summary=Reading and reducing fractions",
@@ -2039,7 +2039,7 @@
    ]
   },
   "fr": {
-   "digest": "8864fb45af611b3df082b31e916c27111c51169a57083d1f9b7732bbe91eaa5c",
+   "digest": "0e426305ee175e924b0e91a4b0f53962bd4fc209914a8109a9c094da75bf9f36",
    "names": [
     ".recentActivity[0].subject=math",
     ".recentActivity[0].summary=Lire et simplifier les fractions",
@@ -2060,7 +2060,7 @@
    ]
   },
   "it": {
-   "digest": "46ecef3d20fdc88a6e47ff2e366692ff7f8ff38b2e49ba9ff6383827aa10b991",
+   "digest": "f1b04000b52fa95c4170a669b8d1dd37df43761063b734692cf98d65ae176fe9",
    "names": [
     ".recentActivity[0].subject=math",
     ".recentActivity[0].summary=Leggere e semplificare le frazioni",

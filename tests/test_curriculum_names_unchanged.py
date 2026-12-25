@@ -31,6 +31,9 @@ Both digests, the catalog's and the star map's, were recorded again when the las
 zone loops went (2026-12-24: six stars changed zone, two lost a prerequisite).
 The catalog was recorded again when the unit on Pythagoras got its British English
 title (#773): one English name changed, and the English digest with it.
+The two learning profiles and the two parent pages were recorded again when a
+retired star's id began to name the star it was merged into (#753): one old
+answer under `prozentrechnung-u2` is named by that star, no longer by its topic.
 
 To record it again (on main, before a change to names):
 `STOA_RECORD_CURRICULUM_NAMES=1 pytest tests/test_curriculum_names_unchanged.py`.
