@@ -11,7 +11,7 @@
 - **for each**: `7 Kinder pro Gruppe`, `11.50 Fr. pro Kind`, where the question asks for one;
 - **the value of a function** at its greatest or smallest one (`f(0)=0`), and **a term made
   simpler** before its value (`x-1=4` for `$x=5$`), both worked out;
-- **the letters of a school book**: `a_z`, `a_n`, `a_c` for a centripetal acceleration, `i` for
+- **the letters of a school book**: `F_x` for a horizontal component, `a_z`, `a_n`, `a_c` for a centripetal acceleration, `i` for
   the distance of two fringes, `s(3)=120` for `$s=40t$` after 3 hours, `a+b=(1;1)`;
 - **an exact value** written another way: `√(2-√3)/2` for `(√6-√2)/4`;
 - **what is rounded** before the result (`3.84≈3.8`), a decimal before its fraction
@@ -20,7 +20,8 @@
   `10% jedes Mal`, `8%=0.08`, `2+3=5` for the other part of 5; and one name for both values (`AC=14;AC=6`).
 
 What a reading leaves is judged like any other answer. `is_another` finds what is not the answer
-though its number is: `3.050` for three significant figures, `a=(1;1)` where `$a+b$` is asked.
+though its number is: `3.050` for three significant figures, `a=(1;1)` where `$a+b$` is asked,
+`A=30%` for class B, `13 Stunden` for a time of day; `is_on_the_other_axis` finds `x=2` for `y=2`.
 """
 
 from __future__ import annotations
@@ -53,7 +54,7 @@ _WORKS = re.compile(r"[\d)] ?[+\-·:/] ?[\d(]|[\d)%] ?[^\W\d_]* ?[+\-·:/] ?[\d(
 
 # `25 x 4`: between two numbers an x is the times sign.
 _TIMES_X = re.compile(r"(?<=[\d)]) ?x ?(?=[\d(])")
-_DIVISION = re.compile(r"(\d+(?:\.\d+)?/\d+(?:\.\d+)?)=(\d+(?:\.\d+)?)((?: [^\W\d_]+[23]?)?)")
+_DIVISION = re.compile(r"(\d+(?:\.\d+)?/\d+(?:\.\d+)?)=(\d+(?:\.\d+)?|\d+/[1-9]\d*)((?: [^\W\d_]+[23]?)?)")
 
 
 def _result(calculation: str, prompts: list[str]) -> list[str]:
@@ -351,6 +352,12 @@ def _book_letter(answer: str, prompts: list[str], written: frozenset[str]) -> It
     induced = re.fullmatch(r"u_?i=(.+)", answer)
     if induced is not None and re.search(r"\binduzierte spannung\b", question):
         yield f"u={induced.group(1)}"
+    force = re.fullmatch(r"f_?(.{1,2})=(.+)", answer)
+    component = re.search(r"\b(waagrechte|horizontale|senkrechte|vertikale) komponente\b", question)
+    if force is not None and component is not None and "komponente in n?" in question and (
+        force.group(1) in ("xh" if component.group(1) in {"waagrechte", "horizontale"} else "yv")
+    ):
+        yield f"f={force.group(2)}"  # `F_x`
     if answer.startswith("i=") and "I" not in written and _FRINGES.search(question):
         yield answer[2:]
 
@@ -494,8 +501,39 @@ def _of_another_place(submitted: str, prompt: str) -> bool:
     return letter != "S" and len(asked) == 1 and place not in asked
 
 
+_ONE_OF_SOME = re.compile(r"\b(?:Klasse|Säule|Sektor|Balken|Kategorie|Gruppe) \$?([A-Z])\$?(?![\w+])(?! ?\+)")
+_PLACES_AND_VALUES = re.compile(r"\bgraph|\bgeraden?\b|funktion|\$[^$]*[xy]", re.IGNORECASE)
+
+
+def _of_another_one(submitted: str, prompt: str) -> bool:
+    """Whether `A=30%` names another class, bar or sector than the `B` asked for."""
+    said = re.match(r"\s*([A-Za-z])\s*=", submitted)
+    asked = _ONE_OF_SOME.findall(written_form.sentence_asked(prompt))
+    if said is None or not asked or said.group(1).upper() == asked[-1]:
+        return False
+    # A small letter may be a name of the pupil's own: `f=3` for a factor.
+    others = set(re.findall(r"(?<![^\W\d_])[A-Z](?![^\W\d_])", prompt)) | {
+        letter for letter in "ABCDEFGH" if letter < asked[-1]
+    }
+    return said.group(1).upper() in others or said.group(1) in "ABCDE"
+
+
+def is_on_the_other_axis(answer: str, by_author: frozenset[tuple[str, ...]], prompt: str) -> bool:
+    """Whether `x=2` is given for the author's `y=2`, or `x=2x+1` for `y=2x+1`."""
+    if re.fullmatch(r"x=[^;y]*", answer) is None:
+        return False
+    return ("y",) in by_author and ("x",) not in by_author and _PLACES_AND_VALUES.search(prompt) is not None
+
+
+_HOURS_LONG = re.compile(r"\s*\d+(?:[.,:]\d+)?\s*(?:Stunden?|Std\.?|hours?|hrs?\.?)\s*", re.IGNORECASE)
+
+
 def is_another(submitted: str, key: str, prompt: str) -> bool:
     """Whether an answer has the right numbers but says another thing with them."""
+    if _of_another_one(submitted, prompt):
+        return True
+    if _HOURS_LONG.fullmatch(submitted) and re.search(r"\bwie ?viel uhr ist\b", _question(prompt)):
+        return True  # `13 Stunden` is no time of day
     if _of_another_place(submitted, prompt):
         return True
     turned = re.match(r"\s*[Pp]\s*=([^=;]+);\s*[Ss]\s*=", submitted)
@@ -530,9 +568,12 @@ def _decimal_first(answer: str, _prompts: list[str]) -> Iterator[str]:
 
 
 def _of_the_whole(answer: str, prompts: list[str]) -> Iterator[str]:
-    said = re.fullmatch(r"(.+?) (?:des|der|of the|du|de la|del|della) ([^\W\d_]+)", answer)
-    if said is not None and written_form.asks(
+    said = re.fullmatch(r"(.+?) (?:des|der|of the|du|de la|del|della|dei|degli|delle) ([^\W\d_]+)", answer)
+    if said is not None and said.group(2) != "the" and written_form.asks(
         prompts, rf"\b(?:ganzen|whole|full|intero) {said.group(2)}\b|\b{said.group(2)} (?:entier|intero)\b"
+        # `Welcher Anteil aller Guetzli`
+        rf"|\b(?:anteil|bruchteil) aller {said.group(2)}\b|\b(?:fraction|part) (?:of all the|of all|de tou(?:te)?s les) {said.group(2)}\b"
+        rf"|\bfrazione di tutt[ie] (?:i|gli|le) {said.group(2)}\b"
     ):
         yield said.group(1)
 

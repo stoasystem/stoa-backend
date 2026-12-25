@@ -675,6 +675,8 @@ def judge_challenge(
         return False  # `3.050` for three significant figures, `a=(1;1)` for `$a+b$`
     if typed and solution_form.is_worth_another(normalize_answer(submitted), normalize_answer(key), asked):
         return False  # `1+1=2√2`
+    if typed and solution_form.is_on_the_other_axis(normalize_answer(submitted), by_author, asked):
+        return False  # `x=2` for `y=2`
     if typed and formula_form.names_its_place(normalize_answer(submitted), asked):
         return False  # `n=2n+1` for the `n`th term
 
@@ -713,6 +715,8 @@ def judge_challenge(
         and any(re.search(r"perimetro|\bi suoi \d lati\b", prompt, re.IGNORECASE) for prompt in prompts)  # no `circonferenza`
     ):
         several.append(f"p={half.group(1)}")  # `2p = 26`, the perimeter
+    if weight := written_form.as_weight(submitted, asked, locale):
+        several.append(weight)
     if locale in {"en", "it"} and "scheitelpunkt" in asked.lower() and not re.search(r"\b[SV]\b", asked):
         several += [f"S{vertex.group(1)}" for vertex in [re.fullmatch(r"\s*V(\s*=?\s*\(.*)", submitted)] if vertex]
     if "|" in submitted and "ntervall" not in asked and any(
