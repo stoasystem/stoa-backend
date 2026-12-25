@@ -149,33 +149,9 @@ RETIRED_CHALLENGES = frozenset(
 )
 RETIRED_LESSONS = frozenset({"geometrie-l2", "geometrie-l4"})
 
-#: The nineteen first stars of mathematics, each merged into the knowledge base's
-#: star with the same content (#753). Their lessons hang under that star now and
-#: their rows are written archived, with no prerequisite. Where a star's lessons
-#: went to two stars, this is the one that took most of them; the lessons
-#: themselves say where each went (here, and scripts/merge_placeholder_stars.py
-#: for the ones the curriculum workflow published).
-MERGED_STARS: dict[str, str] = {
-    "brueche-u1": "brueche-brueche-kuerzen-addieren-und-subtrahieren",
-    "brueche-u2": "brueche-brueche-multiplizieren-und-dividieren",
-    "daten-u1": "daten-mittelwert-median-und-modalwert",
-    "daten-u2": "daten-zaehlprinzipien-und-variationen",
-    "geometrie-u1": "geometrie-umfang-und-flaeche-ebener-figuren",
-    "geometrie-u2": "geometrie-volumen-und-oberflaeche-von-koerpern",
-    "geometrie-u3": "geometrie-lage-richtung-und-koordinaten",
-    "geometrie-u4": "geometrie-koerper-ansichten-und-netze",
-    "gleichungen-u1": "gleichungen-lineare-gleichungen-loesen",
-    "gleichungen-u2": "gleichungen-sachaufgaben-mit-gleichungen",
-    "groessen-u1": "groessen-gewicht-hohlmasse-und-geld",
-    "groessen-u2": "groessen-gewicht-hohlmasse-und-geld",
-    "groessen-u3": "groessen-zeit-uhrzeit-und-zeitdauer",
-    "prozentrechnung-u1": "prozentrechnung-prozente-und-prozentrechnung",
-    "prozentrechnung-u2": "prozentrechnung-verhaeltnisse-und-proportionalitaet",
-    "zahlen-u1": "zahlen-rechnen-mit-dezimalzahlen",
-    "zahlen-u2": "zahlen-stellenwerte-und-zahlensysteme",
-    "zahlen-u3": "zahlen-teilbarkeit-primzahlen-ggt-kgv",
-    "zahlen-u4": "zahlen-muster-und-knobelaufgaben",
-}
+#: The nineteen first stars, each merged into a knowledge base star (#753); their
+#: rows are written archived, with no prerequisite. Readers use the same table.
+MERGED_STARS = knowledge_base_catalog.MERGED_STARS
 
 
 # Writings a pupil may type that the judge does not read as the key on its own:
