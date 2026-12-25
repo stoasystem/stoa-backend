@@ -2,7 +2,7 @@
 
 The zone table is the only place that says which stars go together, so it has to
 cover every star the seed writes exactly once; the order between zones is worked
-out from the stars' prerequisites, and it is meant to have no loop.
+out from the stars' prerequisites, and it has no loop.
 """
 
 from __future__ import annotations
@@ -34,19 +34,6 @@ def _seeded_edges() -> list[dict[str, str]]:
         for before in unit.get("prerequisite_unit_ids") or ()
     ]
 
-
-#: The loops the seed's prerequisites make between zones today. The goal is none.
-#: Mathematics was re-cut on #753 (one idea per zone, at most three school years)
-#: and has none; English and physics were only cut finer (2026-12-22). This pins the loops, so
-#: a new one fails here and so does one that is gone.
-LOOPS_AWAITING_DECISION = [
-    [
-        "english-food", "english-verbs", "english-word-classes", "english-daily-school", "english-home",
-        "english-me-health", "english-nature-science", "english-sentences",
-    ],
-    ["physics-forces", "physics-motion-energy"],
-    ["physics-work-energy", "physics-heat"],
-]
 
 #: How many school years a zone may span (#753: one idea per zone).
 MOST_YEARS_IN_A_ZONE = 3
@@ -128,8 +115,9 @@ def test_a_zone_lists_a_star_after_the_ones_it_builds_on() -> None:
     assert wrong == []
 
 
-def test_the_zone_order_has_no_loops_but_the_ones_awaiting_a_decision() -> None:
-    assert zones.cycles(zones.dependencies(_seeded_edges())) == LOOPS_AWAITING_DECISION
+def test_the_zone_order_has_no_loops() -> None:
+    """The last ones, in English and physics, went on 2026-12-24: six stars moved, two prerequisites out."""
+    assert zones.cycles(zones.dependencies(_seeded_edges())) == []
 
 
 def test_a_zone_comes_before_another_when_one_of_its_stars_is_a_prerequisite() -> None:
