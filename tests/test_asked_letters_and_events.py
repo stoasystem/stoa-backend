@@ -411,6 +411,104 @@ EXERCISES = {'kb-p-h018-q1': {'prompt': 'Eine Zugkraft von 100 N wirkt unter 37�
                                   'it': {'prompt': 'Due auto distano 300 km e partono contemporaneamente '
                                                    "l'una verso l'altra a 60 km/h e 40 km/h. Dopo quante ore "
                                                    'distano ancora 50 km (prima di incrociarsi)? (in ore)'}}},
+ 'kb-p-h107-q4': {'prompt': 'Ein Auto fährt mit konstant 20 m/s auf eine Felswand zu. 3 s nach dem Hupen '
+                            'hört der Fahrer das Echo. Die Schallgeschwindigkeit ist 340 m/s. Wie viele '
+                            'Meter war das Auto beim Hupen von der Felswand entfernt? (nur Zahl)',
+                  'correct_answer': '540',
+                  'accepted_answers': ['540 m'],
+                  'subject_id': 'physics',
+                  'translations': {'en': {'prompt': 'A car drives at a constant 20 m/s towards a cliff. The '
+                                                    'driver hears the echo 3 s after sounding the horn. The '
+                                                    'speed of sound is 340 m/s. How many metres from the '
+                                                    'cliff was the car when it sounded the horn? (number '
+                                                    'only)'},
+                                   'fr': {'prompt': 'Une voiture roule à 20 m/s constants vers une falaise. '
+                                                    "Le conducteur entend l'écho 3 s après avoir klaxonné. "
+                                                    'La vitesse du son est de 340 m/s. À combien de mètres '
+                                                    'de la falaise se trouvait la voiture au moment du coup '
+                                                    'de klaxon\xa0? (nombre seulement)'},
+                                   'it': {'prompt': "Un'auto viaggia a 20 m/s costanti verso una parete di "
+                                                    "roccia. Il conducente sente l'eco 3 s dopo aver suonato "
+                                                    'il clacson. La velocità del suono è 340 m/s. A quanti '
+                                                    "metri dalla parete si trovava l'auto quando ha suonato? "
+                                                    '(solo il numero)'}}},
+ 'kb-p-h121-q4': {'prompt': 'Ein positiv geladenes Teilchen mit der spezifischen Ladung $\\frac{q}{m} = '
+                            '5\\times 10^{7}$ C/kg tritt im Punkt $P$ der Grenze eines homogenen Magnetfelds '
+                            'mit $2\\times 10^{6}$ m/s ins Feld ein; seine Geschwindigkeit bildet mit der '
+                            'Grenze einen Winkel von 30° (das Feld steht senkrecht auf der Bewegungsebene, '
+                            'auf einer Seite der Grenze liegt ein genügend grosses Feldgebiet), $B = 0.1$ T. '
+                            'Wie viele m ist der Austrittspunkt von $P$ entfernt? (nur Zahl)',
+                  'correct_answer': '0.4',
+                  'accepted_answers': ['0.4 m'],
+                  'subject_id': 'physics',
+                  'translations': {'en': {'prompt': 'A positively charged particle with charge-to-mass ratio '
+                                                    '$\\frac{q}{m} = 5\\times 10^{7}$ C/kg enters a uniform '
+                                                    'magnetic field at point $P$ on its boundary with a '
+                                                    'speed of $2\\times 10^{6}$ m/s; its velocity makes an '
+                                                    'angle of 30° with the boundary (the field is '
+                                                    'perpendicular to the plane of motion, and on one side '
+                                                    'of the boundary there is a sufficiently large field '
+                                                    'region), $B = 0.1$ T. How many m from $P$ is the point '
+                                                    'where it leaves the field? (number only)'},
+                                   'fr': {'prompt': 'Une particule chargée positivement, de charge massique '
+                                                    '$\\frac{q}{m} = 5\\times 10^{7}$ C/kg, entre dans un '
+                                                    'champ magnétique uniforme au point $P$ de sa frontière '
+                                                    'à $2\\times 10^{6}$ m/s\xa0; sa vitesse fait un angle '
+                                                    'de 30° avec la frontière (le champ est perpendiculaire '
+                                                    "au plan du mouvement, et d'un côté de la frontière "
+                                                    "s'étend une région de champ suffisamment grande), $B = "
+                                                    '0.1$ T. À combien de m de $P$ se trouve le point où '
+                                                    'elle sort du champ\xa0? (nombre seulement)'},
+                                   'it': {'prompt': 'Una particella carica positivamente con rapporto '
+                                                    'carica-massa $\\frac{q}{m} = 5\\times 10^{7}$ C/kg '
+                                                    'entra in un campo magnetico uniforme nel punto $P$ del '
+                                                    'suo bordo a $2\\times 10^{6}$ m/s; la sua velocità '
+                                                    'forma un angolo di 30° con il bordo (il campo è '
+                                                    'perpendicolare al piano del moto e da un lato del bordo '
+                                                    "c'è una regione di campo abbastanza grande), $B = 0.1$ "
+                                                    'T. A quanti m da $P$ si trova il punto in cui esce dal '
+                                                    'campo? (solo il numero)'}}},
+ 'kb-m-h195-q2': {'prompt': 'Ein Punkt des Querschnitts einer Antenne $y^{2}=16x$ (Einheit: Meter) hat die '
+                            '$x$-Koordinate 5. Wie viele Meter ist er vom Brennpunkt entfernt?',
+                  'correct_answer': '9',
+                  'accepted_answers': ['9 m', '9 Meter'],
+                  'subject_id': 'mathematics',
+                  'translations': {'en': {'prompt': 'A point on the cross-section of an antenna $y^{2}=16x$ '
+                                                    '(unit: metres) has $x$-coordinate 5. How many metres is '
+                                                    'it from the focus?'},
+                                   'fr': {'prompt': "Un point de la section d'une antenne $y^{2}=16x$ "
+                                                    '(unité\xa0: mètre) a pour abscisse 5. À combien de '
+                                                    'mètres du foyer se trouve-t-il\xa0?'},
+                                   'it': {'prompt': "Un punto della sezione di un'antenna $y^{2}=16x$ "
+                                                    '(unità: metro) ha ascissa 5. A quanti metri si trova '
+                                                    'dal fuoco?'}}},
+ 'kb-m-p235-q1': {'prompt': 'Vom Start gehst du 30 m nach Osten, dann weitere 45 m nach Osten. Wie viele '
+                            'Meter bist du jetzt vom Start entfernt?',
+                  'correct_answer': '75',
+                  'accepted_answers': ['75 m', '75 Meter'],
+                  'subject_id': 'mathematics',
+                  'translations': {'en': {'prompt': 'From the start you walk 30 m east, then another 45 m '
+                                                    'east. How many metres are you from the start now?'},
+                                   'fr': {'prompt': "Depuis le départ, tu marches 30 m vers l'est, puis "
+                                                    "encore 45 m vers l'est. À combien de mètres du départ "
+                                                    'es-tu maintenant\xa0?'},
+                                   'it': {'prompt': 'Dalla partenza cammini 30 m verso est, poi altri 45 m '
+                                                    'verso est. A quanti metri dalla partenza sei ora?'}}},
+ 'kb-m-h124-q1': {'prompt': 'Die Grundgesamtheit umfasst 20 Personen. Mit einer einfachen Zufallsstichprobe '
+                            'wird 1 Person gezogen. Wie gross ist die Wahrscheinlichkeit, dass eine '
+                            'bestimmte Person gezogen wird?',
+                  'correct_answer': '1/20',
+                  'accepted_answers': ['0.05', '5%', '5 %'],
+                  'subject_id': 'mathematics',
+                  'translations': {'en': {'prompt': 'The population has 20 people. One person is drawn by '
+                                                    'simple random sampling. What is the probability that a '
+                                                    'given person is drawn?'},
+                                   'fr': {'prompt': 'La population compte 20 personnes. On tire 1 personne '
+                                                    'par échantillonnage aléatoire simple. Quelle est la '
+                                                    "probabilité qu'une personne donnée soit tirée\xa0?"},
+                                   'it': {'prompt': 'La popolazione conta 20 persone. Si estrae 1 persona '
+                                                    'con un campionamento casuale semplice. Qual è la '
+                                                    'probabilità che una certa persona venga estratta?'}}},
  'kb-m-210-q5': {'prompt': 'Eine Taxifahrt kostet 6 Fr. Grundgebühr und zusätzlich 3 Fr. pro Kilometer. Wie '
                            'viele Franken kostet eine Fahrt von 12 km?',
                  'correct_answer': '42',
@@ -600,6 +698,20 @@ RIGHT = [
     ("kb-m-h038-q3", "240 km von A entfernt", "de en fr it"),
     ("kb-m-h038-q3", "240 km from A", "de en fr it"),
     ("kb-m-047-q4", "2.5 h", "de en fr it"),
+    ("kb-p-h107-q4", "540 m entfernt", "de en fr it"),
+    ("kb-p-h107-q4", "540 m von der Felswand entfernt", "de en fr it"),
+    ("kb-p-h107-q4", "540 m from the cliff", "de en fr it"),
+    ("kb-p-h107-q4", "540 m de la falaise", "de en fr it"),
+    ("kb-p-h121-q4", "0.4 m von P entfernt", "de en fr it"),
+    ("kb-p-h121-q4", "0.4 m from P", "de en fr it"),
+    ("kb-m-h195-q2", "9 m vom Brennpunkt entfernt", "de en fr it"),
+    ("kb-m-h195-q2", "9 m from the focus", "de en fr it"),
+    ("kb-m-h195-q2", "9 m dal fuoco", "de en fr it"),
+    ("kb-m-h195-q2", "9 m du foyer", "de en fr it"),
+    ("kb-m-p235-q1", "75 m vom Start", "de en fr it"),
+    ("kb-m-p235-q1", "75 m from the start", "de en fr it"),
+    ("kb-m-p235-q1", "75 m du départ", "de en fr it"),
+    ("kb-m-h124-q1", "1/20", "de en fr it"),
     ("kb-m-210-q5", "x=42", "de en fr it"),
     ("kb-m-210-q5", "y=42", "de en fr it"),
     ("kb-m-233-q4", "y=4", "de en fr it"),
@@ -697,6 +809,7 @@ WRONG = [
     ("kb-m-h247-q4", "P(positiv|krank)=1/2", "de en fr it"),
     ("kb-m-h247-q4", "P(gesund|positiv)=1/2", "de en fr it"),
     ("kb-m-h247-q4", "P(krank|negativ)=1/2", "de en fr it"),
+    ("kb-m-h247-q4", "P(malade|testée)=1/2", "de en fr it"),
     ("kb-m-311-q4", "P(ungerade)=1/3", "de en fr it"),
     ("kb-m-285-q3", "P(gelb)=6/11", "de en fr it"),
     ("kb-m-p165-q3", "1/4 der Kinder", "de en fr it"),
@@ -704,6 +817,15 @@ WRONG = [
     ("kb-m-h038-q3", "240 km von B entfernt", "de en fr it"),
     ("kb-m-047-q4", "2.5 km entfernt", "de en fr it"),
     ("kb-m-047-q4", "2.5 h entfernt", "de en fr it"),
+    ("kb-p-h107-q4", "540 m de klaxon", "de en fr it"),
+    ("kb-p-h107-q4", "540 m von der", "de en fr it"),
+    ("kb-p-h107-q4", "540 m vom Auto entfernt", "de en fr it"),
+    ("kb-p-h121-q4", "0.4 m dal campo", "de en fr it"),
+    ("kb-p-h121-q4", "0.4 m du champ", "de en fr it"),
+    ("kb-m-h195-q2", "9 m vom Scheitel entfernt", "de en fr it"),
+    ("kb-m-p235-q1", "75 m du jetzt", "de en fr it"),
+    ("kb-m-p235-q1", "75 m de mètres", "de en fr it"),
+    ("kb-m-h124-q1", "P(drawn|sampling)=1/20", "de en fr it"),
     ("kb-m-233-q4", "x=4", "de en fr it"),
 ]
 

@@ -569,7 +569,7 @@ def _decimal_first(answer: str, _prompts: list[str]) -> Iterator[str]:
 
 def _of_the_whole(answer: str, prompts: list[str]) -> Iterator[str]:
     said = re.fullmatch(r"(.+?) (?:des|der|of the|du|de la|del|della|dei|degli|delle) ([^\W\d_]+)", answer)
-    if said is not None and written_form.asks(
+    if said is not None and said.group(2) != "the" and written_form.asks(
         prompts, rf"\b(?:ganzen|whole|full|intero) {said.group(2)}\b|\b{said.group(2)} (?:entier|intero)\b"
         # `Welcher Anteil aller Guetzli`
         rf"|\b(?:anteil|bruchteil) aller {said.group(2)}\b|\b(?:fraction|part) (?:of all the|of all|de tou(?:te)?s les) {said.group(2)}\b"

@@ -488,12 +488,17 @@ def _how_far(answer: str, prompts: list[str]) -> Iterator[str]:
         return
     if start and start != " away":
         place = _AWAY_FROM.fullmatch(start)
-        # `du` is French here, not in `bist du jetzt`.
-        asking = () if place is None else prompts[:1] if place.group(1).startswith("vo") else prompts[1:]
-        if place is None or asked_form.unit_written(place.group(1).split()[-1]) in _LENGTHS or not any(
-            re.search(rf"\b{re.escape(place.group(1))}(?![\w-])", _question(prompt).replace("$", ""))
-            for prompt in asking
-        ):
+        if place is None:
+            return
+        # `vom Dorfplatz entfernt?`, `from the square now?`, `à combien de mètres de la place`.
+        there = re.escape(place.group(1))
+        asked = (
+            rf"\b{there} entfernt\b|\b(?:k?m|\w*m[eè]tres?|\w*meters?|\w*metri|distance|trova) {there}(?![\w'-])"
+            rf"|\bdista\b[^?]* {there} ?[?(]"
+        )
+        if place.group(1).startswith("from "):
+            asked += rf"|\b{there}(?: now)? ?[?(]"
+        if not any(re.search(asked, _question(prompt).replace("$", "")) for prompt in prompts):
             return
     yield length
 
@@ -761,12 +766,15 @@ def _event_asked(answer: str, prompts: list[str]) -> Iterator[str]:
         yield value
         return
     given = set()
+    before = _low(prompts[0]).partition(questions[0][:30])[0]
+    if not _HAS_HAPPENED.search(before[-60:]):
+        return
     for prompt in prompts:
         sentences = [part for part in _SENTENCE.split(_low(prompt)) if part]
         at = next((index for index, part in enumerate(sentences) if "?" in part), 0)
         if at and _HAS_HAPPENED.search(sentences[at - 1]):
             words = re.findall(r"[^\W\d_]+", sentences[at - 1].removesuffix(" getestet."))
-            given |= {words[-1], *([words[-2]] if words[-1] == "positive" else [])}
+            given.add(words[-1])
     if any(_same_word(condition, word) or condition == word[0] for word in given) or (
         condition == "+" and any(word.startswith("positi") for word in given)
     ):
