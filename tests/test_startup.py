@@ -28,8 +28,9 @@ sys.modules["snapshot_restore_py"] = library
 
 fetched = []
 class Credentials(http.server.BaseHTTPRequestHandler):
+    protocol_version = "HTTP/1.1"  # keeps the connection open for the next request
     def do_GET(self):
-        fetched.append(self.path)
+        fetched.append(self.client_address[1])
         body = json.dumps({
             "AccessKeyId": "testing", "SecretAccessKey": "testing", "Token": "testing",
             "Expiration": "2100-01-01T00:00:00Z",
@@ -40,7 +41,7 @@ class Credentials(http.server.BaseHTTPRequestHandler):
         self.wfile.write(body)
     def log_message(self, *args):
         pass
-server = http.server.HTTPServer(("127.0.0.1", 0), Credentials)
+server = http.server.ThreadingHTTPServer(("127.0.0.1", 0), Credentials)
 threading.Thread(target=server.serve_forever, daemon=True).start()
 if os.environ.pop("PROBE_CREDENTIALS") == "container":
     os.environ["AWS_CONTAINER_CREDENTIALS_FULL_URI"] = (
@@ -59,12 +60,19 @@ botocore.session.Session.create_client = (
     )[1]
 )(botocore.session.Session.create_client)
 
+import httpx
+opened = []
+httpx.AsyncClient.__init__ = (
+    lambda real: lambda self, *args, **kwargs: (opened.append(1), real(self, *args, **kwargs))[1]
+)(httpx.AsyncClient.__init__)
+
 import stoa.main
 from stoa import aws, deps, startup
 from stoa.db import table
 from stoa.services import curriculum_cache, star_map_candidates
 
 facts = {"at_start": sorted(created), "credentials_fetched": len(fetched), "hooks": len(hooks),
+         "certificates_loaded": len(opened),
          "aws_calls": [url for url in sent if "127.0.0.1" not in url],
          "pool_started": table._built_pool.cache_info().currsize,
          "key_provider_built": deps._configured_jwks_provider.cache_info().currsize,
@@ -80,6 +88,15 @@ table.table(), table.client()
 for kind in startup.CLIENTS:
     aws.client(kind)
 facts["built_by_the_first_request"] = sorted(created)
+
+if hooks:
+    # A snapshot older than its credentials: the first signed call renews them.
+    import datetime
+    credentials = aws.session().get_credentials()
+    credentials._expiry_time = datetime.datetime(2020, 1, 1, tzinfo=datetime.timezone.utc)
+    credentials.get_frozen_credentials()
+    facts["renewals"] = len(fetched) - 1
+    facts["renewed_over_a_new_connection"] = fetched[-1] != fetched[0]
 
 class Context:
     invoked_function_arn = ""
@@ -147,6 +164,15 @@ def test_the_snapshot_holds_no_open_connection_and_nothing_a_request_reads(
     assert snapshot["content_kept"] is False
 
 
+def test_expired_credentials_are_renewed_over_a_new_connection(snapshot: dict[str, Any]) -> None:
+    assert snapshot["renewals"] == 1
+    assert snapshot["renewed_over_a_new_connection"] is True
+
+
+def test_the_certificates_are_loaded_before_the_snapshot(snapshot: dict[str, Any]) -> None:
+    assert snapshot["certificates_loaded"] == 1
+
+
 def test_a_restored_environment_draws_its_own_random_numbers(snapshot: dict[str, Any]) -> None:
     assert snapshot["hooks"] == 1
     assert snapshot["random_renewed"] is True
@@ -161,6 +187,8 @@ def test_without_snapstart_nothing_is_built_at_start() -> None:
     facts = _facts(_start("on-demand", "container"))
     assert facts["at_start"] == []
     assert facts["hooks"] == 0
+    assert facts["credentials_fetched"] == 0
+    assert facts["certificates_loaded"] == 0
     assert facts["health"] == 200
 
 

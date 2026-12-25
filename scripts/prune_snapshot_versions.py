@@ -2,10 +2,14 @@
 """Delete old published versions of stoa-api that still hold a SnapStart snapshot.
 
 Every deploy publishes a version, and a Python snapshot is billed until its version
-is deleted (#828). This keeps the newest `KEEP` versions that have a snapshot and
-every version an alias sends traffic to, and deletes the other versions that have
-one. A version without a snapshot costs nothing to keep and is never touched, so
-the last one from before SnapStart stays as a way back.
+is deleted (#828). This keeps the newest `KEEP` that can serve and every version an
+alias sends traffic to, and deletes the others. A version that never started is no
+way back, so it takes no place among the kept ones and is deleted too.
+
+Two kinds are never touched. A version without a snapshot costs nothing to keep, and
+the last one from before SnapStart stays as a way back. A version this pipeline did
+not publish belongs to CloudFormation, which may still roll an alias back to it and
+deletes its own old ones.
 
 The deploy pipeline runs it after the release is live and verified. Without
 `--dry-run` it deletes; Lambda itself refuses to delete a version an alias names.
@@ -16,6 +20,7 @@ from __future__ import annotations
 import argparse
 from collections.abc import Callable, Mapping, Sequence
 import json
+import re
 import subprocess
 import sys
 from typing import Any
@@ -23,6 +28,8 @@ from typing import Any
 FUNCTION = "stoa-api"
 REGION = "eu-central-2"
 KEEP = 5
+# How the pipeline describes each version it publishes: the commit, then its title.
+PUBLISHED_HERE = re.compile(r"[0-9a-f]{8} ")
 
 Runner = Callable[[Sequence[str]], str]
 
@@ -39,19 +46,24 @@ def _aws_cli(args: Sequence[str]) -> str:
         raise PruneError(f"{' '.join(args[:3])} failed: {exc.stderr.strip()}") from exc
 
 
-def _read_list(run: Runner, call: str, query: str) -> list[Any]:
+def _read(run: Runner, call: str, query: str, *options: str) -> Any:
     # The CLI follows every page. The query leaves the environment out: it holds keys.
     raw = run([
         "aws", "lambda", call,
         "--function-name", FUNCTION,
+        *options,
         "--region", REGION,
         "--query", query,
         "--output", "json",
     ])
     try:
-        parsed = json.loads(raw)
+        return json.loads(raw)
     except json.JSONDecodeError as exc:
         raise PruneError(f"{call} returned malformed JSON") from exc
+
+
+def _read_list(run: Runner, call: str, query: str) -> list[Any]:
+    parsed = _read(run, call, query)
     if not isinstance(parsed, list):
         raise PruneError(f"{call} returned {type(parsed).__name__}, not a list")
     return parsed
@@ -77,28 +89,46 @@ def served_versions(run: Runner) -> set[str]:
 
 
 def versions_with_a_snapshot(run: Runner) -> list[str]:
+    """The versions this pipeline published with a snapshot."""
     listed = _read_list(
         run,
         "list-versions-by-function",
-        "Versions[].{version: Version, apply_on: SnapStart.ApplyOn}",
+        "Versions[].{version: Version, apply_on: SnapStart.ApplyOn, label: Description}",
     )
     return [item["version"] for item in listed if _holds_a_snapshot(item)]
 
 
 def _holds_a_snapshot(item: Mapping[str, Any]) -> bool:
-    return item["version"].isdecimal() and item["apply_on"] == "PublishedVersions"
+    return (
+        item["version"].isdecimal()
+        and item["apply_on"] == "PublishedVersions"
+        and PUBLISHED_HERE.match(item["label"] or "") is not None
+    )
 
 
-def to_delete(snapshots: Sequence[str], served: set[str], keep: int = KEEP) -> list[str]:
-    """The versions to delete, oldest first."""
-    oldest_first = sorted(snapshots, key=int)
-    kept = set(oldest_first[-keep:]) | served
+def state_of(run: Runner, version: str) -> str:
+    state = _read(run, "get-function-configuration", "State", "--qualifier", version)
+    if not isinstance(state, str):
+        raise PruneError(f"version {version} has no state")
+    return state
+
+
+def to_delete(states: Mapping[str, str], served: set[str], keep: int = KEEP) -> list[str]:
+    """The versions to delete, oldest first, from the state of each one."""
+    oldest_first = sorted(states, key=int)
+    # Pending: its snapshot is still being taken. It is neither counted nor deleted.
+    pending = {version for version in oldest_first if states[version] == "Pending"}
+    can_serve = [
+        version for version in oldest_first if states[version] not in ("Pending", "Failed")
+    ]
+    kept = set(can_serve[-keep:]) | pending | served
     return [version for version in oldest_first if version not in kept]
 
 
 def prune(run: Runner = _aws_cli, *, dry_run: bool = False) -> list[str]:
     """Delete the old versions and return them."""
-    doomed = to_delete(versions_with_a_snapshot(run), served_versions(run))
+    states = {version: state_of(run, version) for version in versions_with_a_snapshot(run)}
+    doomed = to_delete(states, served_versions(run))
     deleted: list[str] = []
     for version in doomed:
         # Read again for each: a rollback may have moved an alias meanwhile.

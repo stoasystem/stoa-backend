@@ -27,6 +27,8 @@ class FakeLambda:
         self.versions.update({str(number): "PublishedVersions" for number in snapshots})
         self.aliases = aliases
         self.moves: dict[str, Any] = {}
+        self.states: dict[str, str] = {}
+        self.labels: dict[str, str] = {}
         self.deleted: list[str] = []
         self.calls: list[list[str]] = []
 
@@ -43,8 +45,18 @@ class FakeLambda:
             return json.dumps(answer)
         if args[2] == "list-versions-by-function":
             return json.dumps(
-                [{"version": version, "apply_on": on} for version, on in self.versions.items()]
+                [
+                    {
+                        "version": version,
+                        "apply_on": on,
+                        "label": self.labels.get(version, "0123abcd A change"),
+                    }
+                    for version, on in self.versions.items()
+                ]
             )
+        if args[2] == "get-function-configuration":
+            version = args[args.index("--qualifier") + 1]
+            return json.dumps(self.states.get(version, "Active"))
         if args[2] == "delete-function":
             self.deleted.append(args[args.index("--qualifier") + 1])
             return ""
@@ -80,7 +92,29 @@ def test_an_alias_that_moves_back_meanwhile_keeps_its_version() -> None:
 
 
 def test_versions_are_ordered_as_numbers() -> None:
-    assert prune_script.to_delete(["1000", "998", "999", "9"], set(), keep=2) == ["9", "998"]
+    states = dict.fromkeys(["1000", "998", "999", "9"], "Active")
+    assert prune_script.to_delete(states, set(), keep=2) == ["9", "998"]
+
+
+def test_versions_that_never_started_take_no_place_among_the_five() -> None:
+    """A run of failed deploys must not push out the last release that worked."""
+    fake = _lambda()
+    fake.states = dict.fromkeys(["595", "596", "597", "598"], "Failed")
+    assert prune_script.prune(fake.run) == ["590", "595", "596", "597", "598"]
+
+
+def test_a_version_whose_snapshot_is_still_being_taken_stays() -> None:
+    fake = _lambda(aliases={"production": ("598", None)})
+    fake.states = {"599": "Pending"}
+    assert prune_script.prune(fake.run) == ["590", "591", "592", "593"]
+
+
+@pytest.mark.parametrize("label", ["", "SnapStart trial, no alias"])
+def test_a_version_the_pipeline_did_not_publish_stays(label: str) -> None:
+    """CloudFormation publishes its own, and may roll an alias back to it."""
+    fake = _lambda()
+    fake.labels = {"591": label}
+    assert prune_script.prune(fake.run) == ["590", "592", "593", "594"]
 
 
 def test_nothing_is_deleted_with_five_snapshots_or_fewer() -> None:

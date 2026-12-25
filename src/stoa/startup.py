@@ -8,7 +8,8 @@ Two kinds of thing belong in `prepare`: code to load, and objects that hold no d
 What a request reads does not: the JWKS keys, the curriculum and star map caches, who
 is on duty. Those judge their age by `time.monotonic`, which says nothing about how
 long a snapshot has been kept, so an old copy would pass for a new one. No AWS call is
-made either: its open connection would be dead after a restore.
+made either, and the connection the credentials came over is closed: one kept open
+would be dead after a restore, and the request that found it so would wait.
 
 Without SnapStart `prepare` does nothing, and the first request builds what it needs.
 """
@@ -54,6 +55,7 @@ def prepare(settings: Settings) -> None:
     # must be ones botocore renews by itself once they have expired.
     if not isinstance(aws.session().get_credentials(), RefreshableCredentials):
         raise RuntimeError("the credentials in the snapshot would not be renewed after a restore")
+    _close_credentials_connection()
 
     # The first client loads the certificates; the one that fetches the JWKS keys is
     # a new one each time and finds them loaded.
@@ -63,3 +65,13 @@ def prepare(settings: Settings) -> None:
     # "random" time before a retry, and collide again. Nothing secret comes from
     # `random`: tokens and ids read the operating system.
     register_after_restore(random.seed)
+
+
+def _close_credentials_connection() -> None:
+    """Close what botocore keeps open to Lambda's credentials endpoint.
+
+    The next renewal opens a new one. botocore has no public way to do this;
+    `tests/test_startup.py` fails if a release of it moves these attributes.
+    """
+    providers = aws.session()._session.get_component("credential_provider")
+    providers.get_provider("container-role")._fetcher._session.close()
