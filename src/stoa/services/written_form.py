@@ -592,6 +592,34 @@ _ANOTHER_EVENT = re.compile(
 )
 
 
+_NOT_SO = re.compile(r"(?:nicht|not|non|pas) ([^\W\d_]+)")
+
+
+def _denied(event: str, questions: list[str]) -> bool:
+    """`P(not yellow)`, `P(non jaune)` to the chance that a ball is not of that colour."""
+    said = _NOT_SO.fullmatch(event)
+    if said is None:
+        return False
+    adjective = re.escape(re.sub(r"(?<=\w{3})[oa]$", "", said.group(1)))
+    asked = rf"\b(?:nicht|not|pas|non (?:sia|è)) {adjective}[oae]?(?![\w-])"
+    return any(re.search(asked, question) for question in questions)
+
+
+_COUNTED = re.compile(r"(?:genau |exactly )?([234]) (?=[^\W\d_])")
+_COUNT_WORDS = {"2": "zwei", "3": "drei", "4": "vier"}
+
+
+def _so_many(answer: str, prompts: list[str]) -> Iterator[str]:
+    """`P(2 Kopf)=3/8` to the chance that exactly two coins show heads."""
+    match = re.fullmatch(r"p\(([^()=]+)\)=(.+)", answer)
+    count = _COUNTED.match(match.group(1)) if match is not None else None
+    if match is None or count is None:
+        return
+    event = f"genau {_COUNT_WORDS[count.group(1)]} {match.group(1)[count.end():]}"
+    if re.search(rf"\bwahrscheinlichkeit, dass {re.escape(event)} zeig", _question(prompts[0])):
+        yield match.group(2)
+
+
 _WINS = re.compile(r" (?:gewinnt|wins|gagne|vince)$")
 
 
@@ -603,6 +631,9 @@ def _chance(answer: str, prompts: list[str]) -> Iterator[str]:
     # What somebody says in the prompt is not the question.
     questions = [re.split(r"[»”\"] ", _question(prompt))[-1] for prompt in prompts]
     if re.search(r"\berwartungswert\b|varianz\b|standardabweichung\b", questions[0]):
+        return
+    if "wie gross ist die wahrscheinlichkeit" in questions[0] and _denied(match.group(1), questions):
+        yield match.group(2)
         return
     if _ANOTHER_EVENT.search(questions[0]) and not _ANOTHER_EVENT.search(match.group(1)):
         return
@@ -937,7 +968,7 @@ def _radians(answer: str, _prompts: list[str]) -> Iterator[str]:
 _RULES = (
     _radians,
     _logarithm, _two_steps, _described, _signs, _mixed, _solution_set, _roots, _calculated, _with_rate, _rest, _about, _times,
-    _question_words, _direction, _where, _at_value, _each_period, _box, _whose, _asked_thing, _asked_angle, _chance, _lists, _money, _price_of_one, _part_of_a_unit, _letter_first, _so_many_times, _dimension, _times_letter,
+    _question_words, _direction, _where, _at_value, _each_period, _box, _whose, _asked_thing, _asked_angle, _chance, _so_many, _lists, _money, _price_of_one, _part_of_a_unit, _letter_first, _so_many_times, _dimension, _times_letter,
     _other_words,
 )
 

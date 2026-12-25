@@ -563,6 +563,11 @@ def _read(prompt: str) -> _Named:
     if re.search(r"standardabweichung|normalverteil|mittelwert", text, re.IGNORECASE):
         # Each has the one meaning, whatever else is asked for.
         never |= {"σ", "μ"} - asked - (quantity.names if quantity is not None else frozenset())
+    if quantity is not None and not asked and _asks_after_or_elsewhere(text):
+        # `f0`, `l0`, `v0`: the value before, or at rest.
+        never |= {f"{name}0" for name in (*quantity.names, *("l" if quantity.length else ())) if len(name) == 1}
+        if "frequenz" in quantity.names and "Beobachter" in text:
+            also |= {"fb", "fe", "fo"}  # the observer's, `Empfänger`, `observer`
     orders = tuple(
         tuple(dict.fromkeys(_canonical(match) for match in re.findall(_FORMULA, sentence)))
         for sentence in sentences
@@ -1102,6 +1107,22 @@ _PRIMED = re.compile(r"([^\W\d_])((?:_?[^\W_])?)'=(.+)")
 _AFTER_OR_ELSEWHERE = re.compile(r"\b(?:danach|nachher|dort|jetzt|nun|neue?n?|beobachter\w*)\b|\bpotential hat \$[A-Z]\$ dann\b", re.IGNORECASE)
 
 
+# The one who receives the waves is the observer named before.
+_RECEIVES = re.compile(r"\b(?:empfängt|hört|misst) er\b", re.IGNORECASE)
+
+
+def _last_question(prompt: str) -> str:
+    return next(part for part in reversed(_SENTENCE.split(prompt)) if not part.startswith("(") or part == prompt)
+
+
+def _asks_after_or_elsewhere(prompt: str) -> bool:
+    question = _last_question(prompt)
+    return bool(asked_form.asked_units(prompt)) and (
+        _AFTER_OR_ELSEWHERE.search(question) is not None
+        or _RECEIVES.search(question) is not None and "Beobachter" in prompt
+    )
+
+
 def _primed(answer: str, prompt: str, named: _Named) -> str | None:
     """The value of a physical quantity whose usual letter has a prime, where the question asks
     for the one after a change, elsewhere or for another observer. Not where the prompt has a
@@ -1113,9 +1134,9 @@ def _primed(answer: str, prompt: str, named: _Named) -> str | None:
     quantity = named.quantity
     if match is None or quantity is None or named.asked or re.search(r"['’′]|\\prime", prompt):
         return None
-    question = next(part for part in reversed(_SENTENCE.split(prompt)) if not part.startswith("(") or part == prompt)
-    if not _AFTER_OR_ELSEWHERE.search(question) or not asked_form.asked_units(prompt):
+    if not _asks_after_or_elsewhere(prompt):
         return None
+    question = _last_question(prompt)
     letter, index = match.group(1), match.group(2).lstrip("_")
     if quantity.length:
         # The length another observer measures; a distance walked `jetzt` has no prime.
