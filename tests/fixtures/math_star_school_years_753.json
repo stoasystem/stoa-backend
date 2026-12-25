@@ -1,5 +1,5 @@
 {
-  "source": "Each mathematics star's schoolYear as GET /practice/knowledge-map gave it (stoa-backend#760), copied from stoasystem/stoa-frontend tests/fixtures/learningNetwork828.json on 2026-12-21. Used to check that no zone spans more than three school years (#753).",
+  "source": "Each mathematics star's schoolYear as GET /practice/knowledge-map gave it (stoa-backend#760), copied from stoasystem/stoa-frontend tests/fixtures/learningNetwork828.json on 2026-12-21. Used to check that no zone spans more than three school years (#753). The three calculus stars of #807 (2026-12-25) are added by hand, from the grade level of their practice sets.",
   "starSchoolYears": {
     "brueche-brueche-kuerzen-addieren-und-subtrahieren": 5,
     "brueche-brueche-multiplizieren-und-dividieren": 8,
@@ -55,6 +55,7 @@
     "geometrie-volumen-und-oberflaeche-von-koerpern": 7,
     "geometrie-winkel-an-parallelen-und-beweise": 9,
     "geometrie-winkel-messen-und-berechnen": 5,
+    "gleichungen-ableiten-und-optimieren": 12,
     "gleichungen-ableitung-und-ableitungsregeln": 12,
     "gleichungen-binomische-formeln-und-faktorisieren": 10,
     "gleichungen-bogenmass-und-einheitskreis": 12,
@@ -64,6 +65,8 @@
     "gleichungen-exponential-und-logarithmusfunktionen": 12,
     "gleichungen-funktionen-und-funktionsmodelle": 12,
     "gleichungen-funktionsbegriff-und-darstellungen": 10,
+    "gleichungen-hauptsatz-und-anwendungen": 12,
+    "gleichungen-integral-und-stammfunktion": 12,
     "gleichungen-lineare-funktionen": 10,
     "gleichungen-lineare-gleichungen-loesen": 7,
     "gleichungen-lineare-gleichungssysteme": 9,
