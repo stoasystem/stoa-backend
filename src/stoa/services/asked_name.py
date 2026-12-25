@@ -217,6 +217,7 @@ _FORCES = tuple(
          "n fn"),
         (r"reibung|widerstand|bremsend", "r fr fw fd ff fres"),
         (r"resultierend|rückstell", "r fr fres"),
+        (r"resultierend", "fnet fris ftot frés fges σf"),
         (r"bremsend|bremskraft", "fb fbr fbrems fbrake fbraking ffrein ffreinage ffreno ffrenante"),
         (r"rückstell|federkraft",
          "fel felast ff ffeder fs fspring fressort frappel fmolla frest frestoring frück"),
@@ -296,6 +297,12 @@ _ASKS_LIMIT = re.compile(
     rf"|möglichen? werte? von|(?:für )?welche zahl (?:steht|stellt)|gib den wert von|welcher wert von)\s*{_FORMULA}(?!\s*-)",
     re.IGNORECASE,
 )
+# `Für welche Zahl $b>0$ gilt`, `An welcher positiven Stelle $a$`.
+_ASKS_FOR_WHICH = re.compile(
+    r"\b(?:für welche (?:\w+ )?zahl|(?:an|bei) welcher (?:\w+ )?(stelle))"
+    r" \$\s*([A-Za-z])\s*(?:(?:[<>]|\\[gl]eq?\b|\\neq?\b)[^$=]*)?\$",
+    re.IGNORECASE,
+)
 _ASKS_ROOT = re.compile(r"(?<!summe der )(?<!anzahl der )(?<!eine )\b(?:nullstellen?|lösung(?:en)?) (?:von|der)\b", re.I)
 _ABOUT_ROOTS = re.compile(r"\b(?:summe|produkt|anzahl|wie viele|differenz|ist \S+ eine)\b", re.IGNORECASE)
 _ASKS_EXTREME = re.compile(r"\b(?:grösste|kleinste)n wert nimmt\b", re.IGNORECASE)
@@ -359,6 +366,8 @@ class _Named:
     points: tuple[tuple[str, str], ...]
     #: Whether the square of something without a name is asked for: `das Quadrat der Seite`.
     square: bool
+    #: The functions it names: `f` of `$f(x)$`.
+    functions: frozenset[str] = frozenset()
 
 
 def _spellings(formula: str) -> frozenset[str]:
@@ -444,6 +453,7 @@ def _read(prompt: str) -> _Named:
         )
     ]
     limit = _ASKS_LIMIT.search(asking)
+    place = False  # whether the letter is a place `x`
     solves = _SOLVES.search(text)
     noun = next(reversed(list(_ASKS_NOUN.finditer(asking))), None)
     if (
@@ -454,6 +464,9 @@ def _read(prompt: str) -> _Named:
         noun = None  # `Wie viele Ecken hat seine Grundfläche`: a number, no area.
     if only:
         asked = _spellings(only[-1].group(1) or only[-1].group(2))
+    elif (which := _ASKS_FOR_WHICH.search(asking)) is not None:
+        asked = _spellings(which.group(2))
+        place = which.group(1) is not None and "(x)" in text
     elif direct:
         asked = _spellings(direct[-1].group(1))
     elif limit is not None:
@@ -519,6 +532,8 @@ def _read(prompt: str) -> _Named:
     )
     if not asked and quantity is None and not direct:
         quantity = _which(question)
+        if quantity is not None and (line := re.search(r"\bSteigung hat \$([a-z])\$", question)) is not None:
+            quantity = replace(quantity, names=quantity.names | {f"m{line.group(1)}"})  # `m_n`
     if quantity is not None and "potential" in quantity.names:
         at = set(re.findall(r"\bpotential (?:in|im punkt|hat|bei)(?: punkt)? \$([A-Z])\$", question, re.IGNORECASE))
         if len(at) == 1:
@@ -555,6 +570,8 @@ def _read(prompt: str) -> _Named:
     also, never = _sides(text, asked)
     also |= (_in_point(text, asked) | (_in_sequence(text, asked) - letters)) - given
     also |= _at_a_place(text, asked, also)
+    if place:
+        also |= {"x"}
     also |= frozenset().union(*(_spellings(name) for name in _ALSO_ASKED.findall(asking)))
     also |= {f"{_canonical(name)}^2" for name in _ASKS_SQUARE.findall(asking)}
     if quantity is not None and "verschiebung" in quantity.names or re.search(
@@ -594,6 +611,7 @@ def _read(prompt: str) -> _Named:
         re.search(r"gesamt(?!heit)", question, re.IGNORECASE) is not None,
         _asks_coordinates(text, listed) and given.isdisjoint({"x", "y"}), _points(text),
         _ASKS_A_SQUARE.search(question) is not None,
+        frozenset(re.findall(r"\$([a-z])\s*\(x\)", text)),
     )
 
 
@@ -641,6 +659,8 @@ def _length(text: str, question: str) -> _Quantity:
         others += " r" if re.search(r"abstand|weit|entfern", question, re.IGNORECASE) else " r d"
     if re.search(r"parabel|brennpunkt", text, re.IGNORECASE):
         others += " p"
+    if re.search(r"bogen\b", question, re.IGNORECASE):
+        others += " u c p"  # the whole way round
     return replace(_quantity("", names, others), length=True)
 
 
@@ -700,6 +720,8 @@ def _of_its_kind(quantity: _Quantity, question: str, text: str) -> _Quantity:
             names -= {"max", "maximum", "massimo"}
         elif re.search(r"grösst|maxim", question, re.IGNORECASE):
             names -= {"min", "minimum", "minimo"}
+    if "w" in names and re.search(r"\bArbeit\b[^?]*\bverrichtet die resultierende Kraft\b", question):
+        names |= {"wres", "wrés", "wris", "wnet", "wges", "wtot"}
     if quantity.strict:
         names |= {
             f"{letter}{index}"
@@ -880,6 +902,8 @@ def _may_be(name: str, named: _Named, written: frozenset[str]) -> bool:
         capitals = _CAPITALS - ({"U"} if "umfang" in named.quantity.names else set())
         if named.quantity.length and forms and forms <= capitals:
             return False
+        if "fläche" in named.quantity.names and name in written and name in named.functions:
+            return False  # `f=4.5` for the area under the graph of `f`; `F` may be the area
         if name in named.quantity.names:
             # `Wie viele ganze Zahlen $n$ erfüllen das?`: there `n` is one of them.
             return not _is_given(name, named, written) and not (
@@ -1263,7 +1287,8 @@ def readings(
             yield value
     if named.quantity is not None and "wahrscheinlichkeit" in named.quantity.asked.pattern:
         # The event has no name in the prompt.
-        names = names | ({"p(a)", "p(e)"} if not named.letters else set())
+        names = names | ({f"p({letter.lower()})" for letter in "AE" if not re.search(rf"\b{letter}\b", prompt)}
+                         if not named.letters else set())
     if named.quantity is not None and ";" not in answer:
         names |= {name for name in named.quantity.names if _may_be(name, named, written)}
     if not names:

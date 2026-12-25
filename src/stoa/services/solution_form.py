@@ -308,7 +308,16 @@ _GREATEST = re.compile(r"\b(?:grösste|kleinste)[nr]? (?:funktions)?wert\b|\b(?:
 _FUNCTION = re.compile(r"\$\s*(?:y|f\s*\(x\))\s*=([^$=]+)\$")
 
 
+_INTERVAL = re.compile(rf"\[\s*({_NUMBER})\s*[;,]\s*({_NUMBER})\s*\]")
+
+
 def _greatest(answer: str, prompts: list[str]) -> Iterator[str]:
+    # `-4 bei x=-1`, `y=-4 (x=-1)`
+    answer = re.sub(
+        rf"(?:[fy](?:\(x\))?=)?({_NUMBER}) ?(?:(?:bei|für|at|for|when|pour|en|quand|per|in|con|quando) x=({_NUMBER})"
+        rf"|\(x=({_NUMBER})\))",
+        lambda match: f"y({match.group(2) or match.group(3)})={match.group(1)}", answer,
+    )
     said = re.fullmatch(rf"[fy]\(([^()=]+)\)=((?:[^=]+=)*({_NUMBER}(?:/\d+)?))", answer)
     functions = _FUNCTION.findall(prompts[0])
     if said is None or len(functions) != 1 or not _GREATEST.search(_question(prompts[0])):
@@ -316,6 +325,10 @@ def _greatest(answer: str, prompts: list[str]) -> Iterator[str]:
     place = re.sub(r"(?<![a-z])pi(?![a-z])", "π", said.group(1))
     if not re.fullmatch(r"[-\d.π/· ]+", place) or said.group(3).endswith("/0"):
         return
+    interval = _INTERVAL.search(prompts[0].replace("−", "-"))
+    at = formula_form.angle_value(place)
+    if interval is not None and at is not None and not float(interval.group(1)) <= at <= float(interval.group(2)):
+        return  # `f(-2)=-2` for the least value on `[0; 2]`
     value = _worth(_plain(functions[0]), "x", place)
     if value is None or abs(value - float(worded_form.number(said.group(3)))) > 1e-9:
         return
@@ -451,8 +464,8 @@ def is_worth_another(answer: str, key: str, prompt: str) -> bool:
 
 def _comes_to(answer: str, key: str) -> Iterator[str]:
     """`4·sin(45°)=2√2`: every side is worth what the author's exact value is."""
-    *before, last = answer.split("=")
-    if not before or not re.search("[√π]", key) and "π" not in answer or (wanted := _exact_worth(key)) is None:
+    *before, last = re.sub(r"(?<![a-z])pi(?![a-z])", "π", answer).split("=")
+    if not before or not re.search("[√π]", key) and "π" not in "".join(before) or (wanted := _exact_worth(key)) is None:
         return
     for below in (r"/\1π", r"/(\1π)"):  # `2π/4π` is meant as `2π/(4π)`
         worths = [_exact_worth(re.sub(r"/(\d+) ?π", below, side)) for side in (*before, last)]
