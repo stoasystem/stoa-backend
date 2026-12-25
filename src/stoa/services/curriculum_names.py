@@ -9,8 +9,9 @@ asks it two things:
   or None for an id it does not know. The caller decides what to show then.
 - `resolve(spelling)`: the unit - or, failing one, the topic - that any
   spelling names: a unit, lesson or topic id, a skill id, a title in any of
-  the four languages, or the slug made of one (#390). None when the
-  curriculum does not know the spelling.
+  the four languages, or the slug made of one (#390). A retired star's id and
+  titles name the star it was merged into (#753). None when the curriculum
+  does not know the spelling.
 
 Where the names come from: a content row carries its own, `titles` - German,
 English, French and Italian, the shape `normalized_titles` gives (#661) - with
@@ -142,13 +143,16 @@ class Names:
 
         `unit_id` and `lesson_id` are the ids a row recorded beside its
         spelling; each counts only when the catalog has it as a unit, or as a
-        lesson of one. Then the first spelling the curriculum knows wins.
+        lesson of one; a retired star's id counts, after the lesson, as the star
+        it was merged into. Then the first spelling the curriculum knows wins.
         """
         known = self._spellings_known()
         if isinstance(unit_id, str) and unit_id in known.units:
             return unit_id
         if isinstance(lesson_id, str) and lesson_id in known.lesson_units:
             return known.lesson_units[lesson_id]
+        if isinstance(unit_id, str) and unit_id in known.retired:
+            return known.retired[unit_id]
         for spelling in spellings:
             if isinstance(spelling, str) and spelling.strip():
                 found = known.aliases.get(slug(spelling))
@@ -171,11 +175,14 @@ class _Spellings:
     topic id every practice mistake stores, the title an answer wrote in the
     language it was asked in, or the slug made of that title. Each resolves to
     the current unit; a topic id resolves to its unit when the topic has only
-    one, and otherwise stays the topic.
+    one, and otherwise stays the topic. A retired star's id and titles, which
+    old records still carry, resolve to the star it was merged into (#753).
     """
 
     units: set[str] = field(default_factory=set)
     lesson_units: dict[str, str] = field(default_factory=dict)
+    #: A retired star's id: the unit of the catalog it was merged into.
+    retired: dict[str, str] = field(default_factory=dict)
     aliases: dict[str, str] = field(default_factory=dict)
 
     @classmethod
@@ -198,6 +205,11 @@ class _Spellings:
                 str(row["id"]): str(row["unitId"])
                 for row in _rows(catalog, "lessons")
                 if row.get("id") and str(row.get("unitId") or "") in units
+            },
+            retired={
+                old: star
+                for old, star in knowledge_base_catalog.MERGED_STARS.items()
+                if old not in units and star in units
             },
         )
         units_of_topic: dict[str, list[str]] = defaultdict(list)
@@ -230,6 +242,11 @@ class _Spellings:
             under = units_of_topic.get(topic_id, [])
             target = under[0] if len(under) == 1 else topic_id
             known._claim(target, topic_id, row.get("title"), *every_name(topic_id))
+        # Last, so a spelling the catalog still uses keeps its meaning. The
+        # titles are the ones the star's archived row carries.
+        for old, star in known.retired.items():
+            zap_title = knowledge_base_catalog.ZAP_UNITS.get(old)
+            known._claim(star, old, *every_name(old), zap_title, _without_aside(zap_title))
         return known
 
     def _claim(self, target: str, *spellings: object) -> None:
