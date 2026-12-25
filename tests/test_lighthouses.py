@@ -229,3 +229,19 @@ def test_what_the_star_map_draws_can_be_stored():
     picked = ["math-vectors", "horizon-math-linear-algebra"]
 
     assert lighthouse_targets.to_store(picked) == picked
+
+
+def test_a_chapter_that_became_a_zone_keeps_its_lighthouse():
+    """Integral calculus left the horizon for a zone of its own (#807)."""
+    old, new = "horizon-math-integral-calculus", "math-integral"
+
+    assert lighthouse_targets.stored([old, "math-vectors"]) == [new, "math-vectors"]
+    assert lighthouse_targets.stored([old, new]) == [new]
+    assert lighthouse_targets.to_store([old]) == [new]
+
+
+def test_a_moved_target_has_left_its_old_id_and_is_known_under_the_new_one():
+    known = lighthouse_targets.known_ids()
+
+    assert set(lighthouse_targets.MOVED) & known == set()
+    assert set(lighthouse_targets.MOVED.values()) <= known

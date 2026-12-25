@@ -1,5 +1,5 @@
 {
-  "source": "stoasystem/stoa-frontend src/features/starmap/constellation/constellationSky.data.ts REGIONS_137 at 14c0024e; mathematics re-cut on #753 (2026-12-21): one idea per zone, at most three school years; the big zones cut finer (2026-12-22): 70 zones, each named for what is learnt in it; six English and physics stars moved so that no zones form a loop (2026-12-24)",
+  "source": "stoasystem/stoa-frontend src/features/starmap/constellation/constellationSky.data.ts REGIONS_137 at 14c0024e; mathematics re-cut on #753 (2026-12-21): one idea per zone, at most three school years; the big zones cut finer (2026-12-22): 70 zones, each named for what is learnt in it; six English and physics stars moved so that no zones form a loop (2026-12-24); integral calculus with stars of its own, 71 zones (#807, 2026-12-25)",
   "zones": [
     {
       "id": "math-counting-to-1000",
@@ -204,7 +204,8 @@
       },
       "units": [
         "gleichungen-ableitung-und-ableitungsregeln",
-        "gleichungen-monotonie-und-extremwerte"
+        "gleichungen-monotonie-und-extremwerte",
+        "gleichungen-ableiten-und-optimieren"
       ]
     },
     {
@@ -235,6 +236,20 @@
         "zahlen-folgen-rekursion-und-induktion",
         "zahlen-arithmetische-folgen",
         "zahlen-geometrische-folgen"
+      ]
+    },
+    {
+      "id": "math-integral",
+      "subjectId": "math",
+      "names": {
+        "de": "Integralrechnung",
+        "en": "Integral calculus",
+        "fr": "Calcul intégral",
+        "it": "Calcolo integrale"
+      },
+      "units": [
+        "gleichungen-integral-und-stammfunktion",
+        "gleichungen-hauptsatz-und-anwendungen"
       ]
     },
     {

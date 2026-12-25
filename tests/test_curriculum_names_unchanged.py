@@ -31,6 +31,8 @@ Both digests, the catalog's and the star map's, were recorded again when the las
 zone loops went (2026-12-24: six stars changed zone, two lost a prerequisite).
 The catalog was recorded again when the unit on Pythagoras got its British English
 title (#773): one English name changed, and the English digest with it.
+The catalog, the skill list and the star map were recorded again for the three
+calculus stars (#807): three more units and twelve more skills, no name changed.
 
 To record it again (on main, before a change to names):
 `STOA_RECORD_CURRICULUM_NAMES=1 pytest tests/test_curriculum_names_unchanged.py`.
