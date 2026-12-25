@@ -92,6 +92,87 @@ def _steps(answer: str, prompts: list[str]) -> Iterator[str]:
     yield f"{results[-1]}°" if degrees and answer.endswith("°") else results[-1]
 
 
+_EQUATION = re.compile(r"([^=<>≤≥]+)(=|≤|≥|<|>)([^=<>≤≥]+)")
+_SOLVED = re.compile(rf"(?:([a-z])=)?({_NUMBER}(?:/[1-9]\d*)?)")
+
+
+def _holds(equation: re.Match[str], letter: str, value: str) -> bool:
+    """Whether an equation or an inequality is true for a value of its letter."""
+    left, right = (_worth(side.strip(), letter, value) for side in equation.group(1, 3))
+    if left is None or right is None:
+        return False
+    sign = equation.group(2)
+    if abs(left - right) < 1e-9:
+        return sign in "=≤≥"
+    return sign in ("<≤" if left < right else ">≥")
+
+
+def _solves(answer: str, prompts: list[str]) -> Iterator[str]:
+    """`3x=21;x=7`: the way to the solution of an equation, where every step before it holds for
+    this value."""
+    *steps, last = [step.strip() for step in re.split(r" ?(?:;|, |→|⇒|\|) ?(?:(?:also|dann|so|then|donc|puis|quindi|poi) )?", answer)]
+    solved = _SOLVED.fullmatch(last)
+    if solved is None or not 1 <= len(steps) <= _MOST_STEPS:
+        return
+    letters = set(re.findall(r"[a-z]", "".join(steps)))
+    if len(letters) != 1 or solved.group(1) not in {None, *letters}:
+        return
+    letter = letters.pop()
+    if not re.search(rf"(?<![a-z\\]){letter}(?![a-z])", _low(prompts[0])):
+        return
+    for step in steps:
+        equation = _EQUATION.fullmatch(step)
+        if equation is None or letter not in step or _SOLVED.fullmatch(step):
+            return  # `x=3;x=7` has two solutions
+        value = solved.group(2)
+        # `x=x` holds for every number, and is no step.
+        if not _holds(equation, letter, value) or all(_holds(equation, letter, f"{value}{by}") for by in ("+1", "-1")):
+            return
+    yield f"{letter}={solved.group(2)}"
+
+
+_MULTIPLE_OF = re.compile(r"\bdas wievielfache von \$([^$]+)\$ ist \$([^$]+)\$")
+
+
+def _multiple_of(answer: str, prompts: list[str]) -> Iterator[str]:
+    """`n_2=2n_1` where the question is how many times `$n_1$` is `$n_2$`."""
+    asked = _MULTIPLE_OF.search(_question(prompts[0]))
+    said = re.fullmatch(rf"([^=]+)=({_NUMBER}(?:/[1-9]\d*)?) ?·? ?([^=\d·][^=·]*)", answer)
+    if asked is None or said is None:
+        return
+    first, second = (name.replace("_", "").replace(" ", "") for name in asked.groups())
+    if second == said.group(1).replace("_", "").strip() and first == said.group(3).replace("_", "").strip():
+        yield said.group(2)
+
+
+def _degrees_in_a_list(answer: str, prompts: list[str]) -> Iterator[str]:
+    """`90°;120` where the first of two questions is about an angle in degrees."""
+    items = [item.strip() for item in answer.split(";")]
+    questions = [part for part in re.split(r"(?<=[.?!]) ", _low(prompts[0])) if "?" in part]
+    if len(items) < 2 or len(items) != len(questions):
+        return
+    for at, item in enumerate(items):
+        angle = re.fullmatch(rf"({_NUMBER}) ?(?:°|grad|degrees?|degrés?|gradi)", item)
+        if angle is not None and re.search(r"winkel\w*\b.*\bin grad\b", questions[at]):
+            items[at] = angle.group(1)
+    if ";".join(items) != answer:
+        yield ";".join(items)
+
+
+_ROUNDS_ONE = re.compile(r"\brunde \$?\d+(?:[.,]\d+)?\$? auf (?:(eine|1|zwei|2|drei|3) dezimalstellen?|(zehntel|hundertstel))\b")
+
+
+def _too_exact(submitted: str, prompt: str) -> bool:
+    """`3.80` for `Runde 3.84 auf eine Dezimalstelle`."""
+    asked = _ROUNDS_ONE.search(_low(prompt))
+    if asked is None:
+        return False
+    places = {"eine": 1, "zwei": 2, "drei": 3, "zehntel": 1, "hundertstel": 2}
+    said = next(filter(None, asked.groups()))
+    numbers = re.findall(r"\d+(?:[.,](\d+))?", submitted)
+    return bool(numbers) and len(numbers[-1]) > (places.get(said) or int(said))
+
+
 # --- the condition the prompt gives ---------------------------------------------------------------------
 
 _CONDITION = re.compile(
@@ -571,7 +652,7 @@ def is_another(submitted: str, key: str, prompt: str) -> bool:
         return True
     if _HOURS_LONG.fullmatch(submitted) and re.search(r"\bwie ?viel uhr ist\b", _question(prompt)):
         return True  # `13 Stunden` is no time of day
-    if _of_another_place(submitted, prompt):
+    if _of_another_place(submitted, prompt) or _too_exact(submitted, prompt):
         return True
     turned = re.match(r"\s*[Pp]\s*=([^=;]+);\s*[Ss]\s*=", submitted)
     if turned is not None and _SUM_AND_PRODUCT.search(_question(prompt)):
@@ -857,6 +938,7 @@ def _angled(answer: str, prompts: list[str]) -> Iterator[str]:
 
 
 _RULES = (
+    _solves, _multiple_of, _degrees_in_a_list,
     _missing_part, _angled, _of_the_roots, _two_terms, _simplified,
     _function, _scalar_product, _percent_as_decimal, _same_name, _material, _sample,
     _steps, _condition, _side, _sizes, _change_of, _divisor, _by_their_places, _named_list, _for_each,

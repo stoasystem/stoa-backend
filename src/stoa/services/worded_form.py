@@ -408,7 +408,7 @@ def _typed(answer: str, _prompts: list[str]) -> Iterator[str]:
             break
 
 
-_PREPOSITION = re.compile(r"(um|aus|an|in|auf|bei|by|from|on|de|di|del|da|en) (?=\S)")
+_PREPOSITION = re.compile(r"(um|aus|an|in|auf|bei|by|from|on|de|di|del|da|en|à|a) (?=\S)")
 _ASKS_WITH = r"\b{} (?:wie ?viel|welche|how m|what|which|combien|quel|quant|quale|che )"
 _MORE = re.compile(r" (?:mehr|more|de plus|in più)$")
 _ASKS_MORE = re.compile(r"\bum wie ?viel\w*\b.*\b(?:mehr|höher|grösser|länger|älter|schwerer|teurer)\b", re.I)
