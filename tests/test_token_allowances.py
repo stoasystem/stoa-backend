@@ -334,6 +334,29 @@ def test_replay_is_byte_stable_after_unrelated_traffic_and_changed_payload_confl
     assert len(table.transactions) == 2
 
 
+def test_a_retry_counted_otherwise_goes_on_with_what_it_holds() -> None:
+    table = AtomicAllowanceTable()
+    first = _reserve(table, effect_id="stable-effect", input_tokens=100)
+    retried = _reserve(table, effect_id="stable-effect", input_tokens=140)
+
+    def held(plan_id: BillingPlanId, version: int) -> object:
+        return allowance_service.held_by_an_earlier_attempt(
+            retried, plan_id=plan_id, allowance_version=version
+        )
+
+    assert held(BillingPlanId.FREE_TRIAL, 7) == first.reservation
+    # Another plan or version is still a conflict, and a first attempt holds nothing yet.
+    assert held(BillingPlanId.ONLINE_CLASSROOM, 7) is None
+    assert held(BillingPlanId.FREE_TRIAL, 8) is None
+    assert (
+        allowance_service.held_by_an_earlier_attempt(
+            first, plan_id=BillingPlanId.FREE_TRIAL, allowance_version=7
+        )
+        is None
+    )
+    assert table.counter()["reserved_input_tokens"] == 100
+
+
 def test_provider_usage_finalizes_exact_actual_counts_and_redacts_provider_values() -> None:
     table = AtomicAllowanceTable()
     _reserve(table, effect_id="delivered-effect")
