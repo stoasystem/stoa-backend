@@ -248,6 +248,12 @@ _WORD_INDEX = tuple(
 )
 # A length: any letter goes that is none of these, which name a speed, a time, an angle.
 _NO_LENGTH = "v t m n k i w ω σ μ α β γ φ θ"
+# A body a prompt is about, and what the readers' languages call it: `v_Rakete`, `v_rocket`.
+_BODIES = {
+    "planet": "planet planète pianeta", "rakete": "rakete rocket fusée razzo",
+    "auto": "auto wagen car voiture macchina", "kugel": "kugel ball balle bille boule pallina palla sfera",
+    "satellit": "satellit satellite", "boot": "boot boat bateau barca",
+}
 _LENGTH_NAMES = tuple(
     (re.compile(asked, re.IGNORECASE), names)
     for asked, names in (
@@ -623,6 +629,12 @@ def _read(prompt: str) -> _Named:
     if quantity is not None and not asked and re.search(r"\bnach \S+ \w+ noch\b|\bjetzt\b", question):
         # `m0`, `V1`: the value at the beginning.
         never |= {f"{name}{index}" for name in quantity.names if len(name) == 1 for index in "01"} | {"n0", "n1"}
+    if quantity is not None and _is_a_speed(quantity, question) and _FROM_REST_OR_GIVEN.search(text) and (
+        re.search(r"\banfang|\babwurf", question, re.IGNORECASE) is None
+    ):
+        never |= {"v0"}  # the speed at the start
+    if quantity is not None and re.search(r"\bverlustleistung\b", question, re.IGNORECASE):
+        never |= {"p0"}  # the rated power
     if _BETWEEN_ENDS.search(question) and "indu" not in question:
         never |= {"u0"}  # the voltage of the source
     if re.search(r"\b(?:Differenz|Unterschied) (?:der|zwischen)\b", question):
@@ -684,6 +696,9 @@ _ALL_AROUND = re.compile(
 def _length(text: str, question: str) -> _Quantity:
     """A length: the words the question has for it, and the letters of what is given."""
     names = " ".join(words for asked, words in _LENGTH_NAMES if asked.search(question))
+    # `der Abstand zwischen dem 2. und dem 3. Tropfen`: the ordinal ends no sentence.
+    if re.search(r"\bWie gross ist (?:in diesem Moment )?der Abstand zwischen\b", text):
+        names += " δs δh δx δy δd"
     others = _NO_LENGTH
     if re.search(r"\bwie breit\b|\bbreit\?|\bbreite\b", question, re.IGNORECASE):
         others = others.replace(" w ", " ")  # the width
@@ -740,6 +755,35 @@ _ABOUT_VOLTAGE = re.compile(r"spannung|\d V\b", re.IGNORECASE)
 _BETWEEN_ENDS = re.compile(r"\bSpannung zwischen \$([A-Za-z])\$ und \$([A-Za-z])\$")
 
 
+def _is_a_speed(quantity: _Quantity, question: str) -> bool:
+    """`Wie viele m/s beträgt danach die Geschwindigkeit` has its quantity from the unit."""
+    return "geschwindigkeit" in quantity.names or (
+        {"v", "c"} <= quantity.names and re.search(r"geschwindigkeit", question, re.IGNORECASE) is not None
+    )
+
+
+def _of_the_body(question: str, text: str) -> frozenset[str]:
+    """`vrakete`, `vr` for the speed of the one rocket a prompt is about. Not `vr` where another
+    noun begins so: `v_A` may be the `Anfangsgeschwindigkeit`."""
+    words = re.findall(r"(?<![^\W\d_])[A-ZÄÖÜ][a-zäöü]{2,}", text)
+    bodies = {body for body in _BODIES for word in words if re.fullmatch(rf"{body}(?:e?s|n|en)?", word.lower())}
+    if len(bodies) != 1:
+        return frozenset()
+    body = bodies.pop()
+    if len(re.findall(rf"\b[Ee]ine?\w* (?:[a-zäöü]+ )?{body}", text, re.IGNORECASE)) != 1 or re.search(rf"\b(?:zwei|beiden?) {body}", text, re.IGNORECASE):
+        return frozenset()
+    of = re.search(r"geschwindigkeit (?:des|der|eines|einer) (?:[a-zäöü]+ )*([A-ZÄÖÜ][a-zäöü]+)", question)
+    if of is not None and not of.group(1).lower().startswith(body):
+        return frozenset()
+    names = {f"v{word}" for word in _BODIES[body].split()}
+    if all(word.lower().startswith(body) for word in words if word[0].lower() == body[0]):
+        names.add(f"v{body[0]}")
+    return frozenset(names)
+
+
+_FROM_REST_OR_GIVEN = re.compile(r"\baus der ruhe\b|\bruht\b|\baus dem stand\b|endgeschwindigkeit|anfangsgeschwindigkeit|geworfen", re.IGNORECASE)
+
+
 def _of_its_kind(quantity: _Quantity, question: str, text: str) -> _Quantity:
     """The names of the force or the energy a question asks for, without those of another."""
     names = quantity.names
@@ -753,6 +797,12 @@ def _of_its_kind(quantity: _Quantity, question: str, text: str) -> _Quantity:
         names |= {"emk", "emf", "fem", "fém", "f.é.m.", "f.e.m.", "f.é.m", "f.e.m", "ε"}
     if "geschwindigkeit" in names and "Bezugssystem" in question:
         names |= {"vrel"}
+    if _is_a_speed(quantity, question):
+        names |= _of_the_body(question, text)
+        if re.search(r"endgeschwindigkeit", question, re.IGNORECASE):
+            names |= {"ve", "vend", "vende", "vf", "vfin", "vfinal", "vfinale"}
+    if "leistung" in names and re.search(r"\bverlustleistung\b", question, re.IGNORECASE):
+        names |= {"pv", "pverlust", "ploss", "pperte", "pperdita"}
     ends = _BETWEEN_ENDS.search(question)
     if "uind" in names and ends is not None:
         names |= {f"u{''.join(ends.groups()).lower()}"}

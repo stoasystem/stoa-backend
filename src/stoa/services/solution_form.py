@@ -111,6 +111,7 @@ _BETWEEN_STEPS = re.compile(
 )
 _NAMES_FIRST = re.compile(r"(?!(?:sin|cos|tan)\b)[^\W\d_][^=;]*=|[|∠][^=;]+=")
 _DERIVATIVE = re.compile(r"f'\(x\)=(.+)")
+_PI_TYPED = re.compile(r"(?<![a-z])pi(?![a-z])")
 
 
 def _is_the_derivative(term: str, prompt: str) -> bool:
@@ -127,10 +128,24 @@ def _is_the_derivative(term: str, prompt: str) -> bool:
     return True
 
 
+def _is_right_with_pi(step: str) -> bool:
+    """`4π/12π=1/3` and `4π·5:2=10π`: every side comes to the same."""
+    sides = _PI_TYPED.sub("π", step).split("=")
+    if "π" not in sides[0] or not re.search(r"[·/:+\-]", sides[0]):
+        return False
+    for below in (r"/\1π", r"/(\1π)"):  # `4π/12π` is meant as `4π/(12π)`
+        worths = [_exact_worth(re.sub(r"/(\d+) ?π", below, side)) for side in sides]
+        if None not in worths and all(_is_true(worths[0], "=", worth) for worth in worths[1:]):
+            return True
+    return False
+
+
 def _is_right_step(step: str, prompts: list[str]) -> bool:
     said = _BINOMIAL.sub(_worked_binomial, worded_form.part_of(_TIMES_X.sub("·", step.replace("÷", ":"))))
     if "=" not in said:
         return False
+    if _PI_TYPED.search(said) or "π" in said:
+        return _is_right_with_pi(said)
     if (derivative := _DERIVATIVE.fullmatch(said)) is not None:
         return _is_the_derivative(derivative.group(1), prompts[0])
     if "°" in said and not re.search(r"sin|cos|tan|'", said):
@@ -157,6 +172,23 @@ def after_steps(submitted: str, prompts: Iterable[str], normalize: Callable[[str
         if _NAMES_FIRST.match(submitted, start) is not None:
             return submitted[start:]
     return None
+
+
+def _last_step(answer: str, prompts: list[str]) -> Iterator[str]:
+    """`400/300=1.33` of `127+273=400;27+273=300;400/300=1.33`: the last calculation, where all
+    before it are right and it goes on with what one of them comes to. It may be rounded."""
+    *steps, last = [step.strip() for step in _NEXT_STEP.split(_TIMES_X.sub("·", answer))]
+    if not 1 <= len(steps) <= _MOST_STEPS or not _WORKS.search(re.split("[=≈]", last)[0]) or not re.search("[=≈]", last):
+        return
+    if all(_is_right_step(step, prompts) for step in steps) and any(
+        _uses(step.rpartition("=")[2].rstrip("°"), last) for step in steps
+    ):
+        yield last
+
+
+def _uses(value: str, step: str) -> bool:
+    """Whether a calculation has a value in it, before its result."""
+    return re.search(rf"(?<![\d.]){re.escape(value)}(?!\.?\d)", re.split("[=≈]", step)[0]) is not None
 
 
 _SIGN = re.compile(r"([=<>≤≥])")
@@ -209,6 +241,55 @@ def _solves(answer: str, _prompts: list[str]) -> Iterator[str]:
         if not holds(step, letter, value) or all(holds(step, letter, f"{value}{by}") for by in ("+1", "-1")):
             return
     yield f"{letter}={solved.group(2)}"
+
+
+def _solved_then(answer: str, prompts: list[str]) -> Iterator[str]:
+    """`4x=80` and `4·20=80` after `9x=180;x=20`: what comes of the pupil's own unknown, a letter
+    the prompt does not have."""
+    steps = [step.strip() for step in re.split(r" ?(?:;|, |→|⇒) ?(?:(?:also|dann|so|then|donc|puis|quindi|poi) )?", answer)]
+    if not 3 <= len(steps) <= _MOST_STEPS:
+        return
+    *equations, solution, last = steps
+    solved = _SOLVED.fullmatch(solution)
+    if solved is None or solved.group(1) is None or _SOLVED.fullmatch(last):
+        return
+    letter, value = solved.groups()
+    if any(re.search(rf"(?<![A-Za-z\\]){letter}(?![A-Za-z])", formula, re.IGNORECASE) for formula in re.findall(r"\$([^$]+)\$", prompts[0])):
+        return
+    for equation in equations:
+        if set(re.findall(r"[a-z]", re.sub("sin|cos|tan", "", equation))) != {letter} or _SOLVED.fullmatch(equation) or (
+            not holds(equation, letter, value) or all(holds(equation, letter, f"{value}{by}") for by in ("+1", "-1"))
+        ):
+            return
+    result = last.rpartition("=")[2]
+    if re.fullmatch(rf"{_NUMBER}(?:/[1-9]\d*)?", result) is None or last.count("=") > 3:
+        return
+    if set(re.findall(r"[a-z]", last)) == {letter} and holds(last, letter, value) and not all(
+        holds(last, letter, f"{value}{by}") for by in ("+1", "-1")
+    ) or _uses(value, last) and _WORKS.search(last.partition("=")[0]) and _result(last, prompts):
+        yield result
+
+
+_FOCUS_FROM_VERTEX = re.compile(r"\bwie weit ist der brennpunkt vom scheitel entfernt\b")
+
+
+def _half_the_parameter(answer: str, prompts: list[str]) -> Iterator[str]:
+    """`2p=16;p=8;p/2=4` for the distance of the focus from the vertex."""
+    if not _FOCUS_FROM_VERTEX.search(_question(prompts[0])):
+        return
+    *steps, last = [step.strip() for step in re.split(r";|, |→|⇒", answer)]
+    said = re.fullmatch(rf"(?:p/2=)?(?:({_NUMBER})/2=)?({_NUMBER})", last)
+    if said is None or not last.startswith("p/2=") and (said.group(1) is None or not steps):
+        return
+    half = float(said.group(2))
+    times = {"2p": 4, "p": 2}
+    if said.group(1) is not None and float(said.group(1)) != 2 * half:
+        return
+    for step in steps:
+        given = re.fullmatch(rf"(2 ?p|p)=({_NUMBER})", step)
+        if given is None or float(given.group(2)) != times[given.group(1).replace(" ", "")] * half:
+            return
+    yield said.group(2)
 
 
 _MULTIPLE_OF = re.compile(r"\bdas wievielfache von \$([^$]+)\$ ist \$([^$]+)\$")
@@ -768,6 +849,36 @@ def names_another_length(submitted: str, prompt: str, locale: str | None) -> boo
     )
 
 
+_LIKE_VALUES = re.compile(
+    r"\balle (?:\w+ )?(?:werte|zahlen|lösungen)\b|\bwelche (?:\w+ ){0,2}(?:werte|zahlen)\b|\bwelche dieser zahlen\b"
+    r"|\b(?:beiden|mehrere) (?:lösungen|antworten|werte)\b"
+)
+
+
+def names_two_alike(answer: str, by_author: frozenset[tuple[str, ...]], prompt: str) -> bool:
+    """Whether `m=-3;m=-1` gives one letter to values of two things, `$m$ und die $x$-Koordinate`.
+    Two values of one unknown have one name."""
+    items = [re.match(r"([a-z]{1,2})=", item) for item in re.split(r" ?(?:;|, ?(?=[a-z]{1,2}=)| (?:und|and|et|e) ) ?", answer)]
+    if len(items) < 2 or not all(items) or len({item.group(1) for item in items if item}) > 1:
+        return False
+    name = items[0].group(1) if items[0] else ""
+    return (name,) * len(items) not in by_author and _LIKE_VALUES.search(_low(prompt)) is None
+
+
+def gives_a_length_in_degrees(answer: str, prompt: str) -> bool:
+    """`7°;40` for the length of `$A'B'$` and the size of `$\\angle A'$`."""
+    items = answer.split(";")
+    if len(items) < 2 or "°" not in answer:
+        return False
+    question = written_form.question(prompt)
+    asked = [formula for formula in re.findall(r"\$([^$]+)\$", prompt.replace("’", "'")) if f"${formula.lower()}$" in question]
+    asked = list(dict.fromkeys(asked))[-len(items) :]
+    return len(asked) == len(items) and any(
+        item.strip().endswith("°") and re.fullmatch(r"[A-Z]'?[A-Z]'?", formula.replace(" ", ""))
+        for item, formula in zip(items, asked, strict=True)
+    )
+
+
 def _names_a_force(submitted: str, prompt: str) -> bool:
     """Whether `F=0.05 T` is given for a flux density, a momentum, a speed or a wavelength."""
     question = _question(prompt)
@@ -1073,7 +1184,7 @@ def _angled(answer: str, prompts: list[str]) -> Iterator[str]:
 
 
 _RULES = (
-    _solves, _multiple_of, _degrees_in_a_list,
+    _solves, _last_step, _solved_then, _half_the_parameter, _multiple_of, _degrees_in_a_list,
     _missing_part, _angled, _of_the_roots, _two_terms, _simplified,
     _function, _scalar_product, _percent_as_decimal, _same_name, _material, _sample,
     _steps, _condition, _side, _sizes, _change_of, _quotient_of_differences, _divisor, _by_their_places, _named_list, _for_each,

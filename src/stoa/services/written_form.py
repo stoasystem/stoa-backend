@@ -427,6 +427,7 @@ _SAID_WITH = (
         r"|in tutto|in totale|un totale di) ",
         r" (?:insgesamt|zusammen|total|altogether|in total|in all|en tout|au total|in tutto|in totale)",
     ),
+    (r"(?<!\bfasse )\bzusammen\b(?!\) )", r"(?:together|ensemble|insieme) ", r" (?:together|ensemble|insieme)"),
     (r"\bjede[rsnm]?\b|\bje\b|\bpro\b", r"je |jeweils ", r" (?:each|chacune?|ciascun[oa]|je)"),
     (r"\bfür wie ?viele|\bwie lange?\b", r"für |for |pendant |pour |per ", ""),
 )
