@@ -767,8 +767,9 @@ def _read_detail(
         partial(_asked_records, conversation_id),
     ]
     if evidence is not None:
-        # First: it reads side by side itself.
-        reads.insert(0, partial(_read_evidence, evidence))
+        # First: it reads side by side itself. What it cannot read is said by the
+        # item that asks for it, so its outcome is left out below.
+        reads.insert(0, partial(evidence.read_all, _PREP_EVIDENCE))
     outcomes = db_table.side_by_side(reads)[-4:]
     for outcome in outcomes:
         if isinstance(outcome, Exception):
@@ -802,12 +803,6 @@ def _messages(
         )
         summaries = {}
     return history, summaries
-
-
-def _read_evidence(evidence: student_evidence.StudentEvidence) -> None:
-    """Read what the prep needs. What cannot be read is said by the item that asks for it."""
-    with suppress(Exception):
-        evidence.read_all(_PREP_EVIDENCE)
 
 
 # As many topics as a question's prep summary names.

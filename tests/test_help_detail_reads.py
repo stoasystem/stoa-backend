@@ -7,6 +7,7 @@ beside the messages, the replies and the asked records.
 
 from __future__ import annotations
 
+import threading
 from datetime import datetime
 from typing import Any
 
@@ -136,6 +137,44 @@ def _values(condition: Any) -> list[Any]:
     if not hasattr(condition, "get_expression"):
         return [condition]
     return [v for value in condition.get_expression()["values"] for v in _values(value)]
+
+
+@pytest.mark.parametrize("view", ["full", "live"])
+def test_the_reads_run_at_the_same_time(
+    table: FakeTable, monkeypatch: pytest.MonkeyPatch, view: str
+) -> None:
+    """Each waits until the others have started: one after another, none would finish.
+
+    The evidence is read on the request's own thread, where it can read its own
+    partitions side by side too; on a reading thread it would read them in turn.
+    """
+    _dispatch_to(table, TEACHER)
+    _answer(table, 1, correct=False, error_cause=ADDS_DENOMINATORS)
+    all_started = threading.Barrier(4 if view == "full" else 3, timeout=10)
+    threads: dict[str, str] = {}
+
+    def together(owner: Any, name: str) -> None:
+        real = getattr(owner, name)
+
+        def read(*args: Any, **kwargs: Any) -> Any:
+            threads[name] = threading.current_thread().name
+            all_started.wait()
+            return real(*args, **kwargs)
+
+        monkeypatch.setattr(owner, name, read)
+
+    together(learning_session, "history")
+    together(help_requests, "replies")
+    together(asked_knowledge_repo, "list_for_conversation")
+    if view == "full":
+        together(student_evidence.StudentEvidence, "read_all")
+
+    response = _get(view=view)
+
+    assert response.status_code == 200, response.text
+    if view == "full":
+        assert response.json()["commonErrorCause"]["count"] == 1
+        assert not threads["read_all"].startswith("table-read")
 
 
 @pytest.mark.parametrize("view", ["full", "live"])
