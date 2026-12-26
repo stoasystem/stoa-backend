@@ -1,6 +1,6 @@
-"""The parent's dashboard and the learning profile read a student's index once.
+"""The dashboard, the learning profile and the learning memory walk a student's index once.
 
-Both went through all of the student's `GSI-StudentId` partition once per kind
+Each went through all of the student's `GSI-StudentId` partition once per kind
 of row, one read after another. `student_history.read_beside` walks it once.
 These tests hold the two halves of that: how much is read, and that the answer
 is, for every student here, the one the owners' own reads give - which is what
@@ -25,7 +25,13 @@ from fakes.dynamodb import DEFAULT_INDEXES, FakeTable
 from fakes.published_curriculum import curriculum_rows
 from stoa.db import table as db_table
 from stoa.db.repositories import asked_knowledge_repo, question_repo
-from stoa.services import curriculum_cache, help_requests, learning_session, student_history
+from stoa.services import (
+    adaptive_learning_service,
+    curriculum_cache,
+    help_requests,
+    learning_session,
+    student_history,
+)
 from test_curriculum_reads import PARENT, READ_AT, SMALL, STUDENT, _client
 
 NOW = datetime.fromisoformat(READ_AT)
@@ -33,7 +39,11 @@ PAGES = {
     "summary": ("parent", f"/parents/me/children/{STUDENT}/summary"),
     "profile": ("parent", f"/parents/me/children/{STUDENT}/learning-profile"),
     "own_profile": ("student", f"/students/{STUDENT}/learning-profile"),
+    "progress": ("parent", f"/adaptive/parents/me/children/{STUDENT}/progress"),
+    "own_memory": ("student", "/adaptive/students/me/memory"),
 }
+#: The learning memory also walks the index for the assignments, which it wants whole (#834).
+WALKS = {"progress": 2, "own_memory": 2}
 
 #: Every shape of history the walk could answer differently.
 STUDENTS: dict[str, dict[str, int]] = {
@@ -124,12 +134,15 @@ def test_a_page_reads_each_partition_of_the_student_once(page: str) -> None:
 
     assert _ask(page)[0] == 200
 
-    assert table.walks[f"GSI-StudentId:{STUDENT}"] == 1
+    walks = WALKS.get(page, 1)
+    assert table.walks[f"GSI-StudentId:{STUDENT}"] == walks
     assert table.walks[f":ATTEMPTS#{STUDENT}"] == 1
     assert table.walks[f":PROGRESS#{STUDENT}"] == 1
-    # More than one page of the index, and none of them twice.
+    # More than one page of the index, and none of them twice in one walk.
     on_index = sum(1 for row in table.rows.values() if "student_id" in row and "created_at" in row)
-    assert table.partitions.count(f"GSI-StudentId:{STUDENT}") == -(-(on_index - 1) // 100) > 1
+    pages = -(-(on_index - 1) // 100)
+    assert table.partitions.count(f"GSI-StudentId:{STUDENT}") == walks * pages
+    assert pages > 1
 
 
 @pytest.mark.parametrize("page_item_cap", [None, 37], ids=["whole pages", "short pages"])
@@ -204,6 +217,38 @@ def test_a_read_that_fails_fails_the_page_as_it_did(
     assert answered == _by_the_owners_reads(monkeypatch, page)
     # Only the dashboard reads the weekly reports.
     assert answered[0] == (200 if failing == "GSI-ParentId" and page != "summary" else 500)
+
+
+def _preview() -> dict[str, Any]:
+    return adaptive_learning_service.preview_assignment_automation_batch(
+        student_id=STUDENT, policy={}, user={"sub": "teacher-1", "role": "teacher"}
+    )
+
+
+@pytest.mark.parametrize("student", STUDENTS)
+def test_the_teacher_s_preview_walks_the_index_once_per_whole_kind(
+    monkeypatch: pytest.MonkeyPatch, student: str
+) -> None:
+    """The history, and the assignments and the drafts, which it wants whole (#834)."""
+    table = _table(_rows(**STUDENTS[student]))
+
+    preview = _preview()
+
+    assert table.walks[f"GSI-StudentId:{STUDENT}"] == 3
+    monkeypatch.setattr(
+        student_history,
+        "read_beside",
+        lambda evidence: student_history.for_student(evidence.student_id),
+    )
+    assert preview == _preview()
+
+
+@pytest.mark.parametrize("failing", ["GSI-StudentId", "ATTEMPTS#", "PROGRESS#", "PRACTICE"])
+def test_a_read_that_fails_fails_the_preview(failing: str) -> None:
+    _table(_rows(questions=5)).failing = failing
+
+    with pytest.raises(ClientError):
+        _preview()
 
 
 def test_a_failed_walk_is_not_read_again() -> None:

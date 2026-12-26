@@ -3,9 +3,11 @@
 from __future__ import annotations
 
 from collections import Counter
-from collections.abc import Callable, Mapping
+from collections.abc import Callable, Mapping, Sequence
+from dataclasses import dataclass
 from datetime import datetime, timedelta, timezone
 from enum import StrEnum
+from functools import partial
 import hashlib
 import json
 from typing import TYPE_CHECKING, Any
@@ -18,7 +20,6 @@ from stoa.db.repositories import (
     asked_knowledge_repo,
     ai_teacher_tools_repo,
     practice_repo,
-    question_repo,
 )
 from stoa.services import (
     ai_teacher_tools_service,
@@ -30,6 +31,7 @@ from stoa.services import (
     message_catalog,
     practice_projection_service,
     student_evidence,
+    student_history,
     usage_ledger_service,
 )
 # This module's own `weak_topics` is the Ask hint's reader of it.
@@ -157,12 +159,11 @@ def now_iso() -> str:
     return datetime.now(timezone.utc).replace(microsecond=0).isoformat()
 
 
-def _question_rows(student_id: str) -> list[dict[str, Any]]:
-    response = question_repo.list_questions_by_student(student_id, limit=500)
-    raw_items = response.get("Items")
-    if not isinstance(raw_items, list) or any(not isinstance(item, Mapping) for item in raw_items):
+def _question_rows(history: student_history.StudentHistory) -> list[dict[str, Any]]:
+    rows = history.questions()
+    if any(not isinstance(row, Mapping) for row in rows):
         raise AdaptiveLearningViolation(_L.QUESTION_HISTORY_UNAVAILABLE)
-    return [dict(item) for item in raw_items]
+    return rows
 
 
 def weak_topics(student_id: str, *, locale: str) -> list[dict[str, Any]]:
@@ -205,12 +206,47 @@ def get_memory_summary(
     user: dict[str, Any],
     subject: str | None = None,
 ) -> dict[str, Any]:
-    return _memory_summary(
-        student_id=student_id,
-        user=user,
-        subject=subject,
-        assignments=_every_assignment(student_id),
+    return _memory_summary(_read_memory(student_id, user), user=user, subject=subject)
+
+
+@dataclass(frozen=True, slots=True)
+class _MemoryReads:
+    """What a learning memory is judged from; `_read_memory` reads it, once."""
+
+    evidence: student_evidence.StudentEvidence
+    history: student_history.StudentHistory
+    #: Archived ones too, newest first (`_every_assignment`).
+    assignments: list[dict[str, Any]]
+    #: The accepted exercise drafts, for those who manage assignments; none for others.
+    drafts: list[dict[str, Any]]
+
+
+def _read_memory(student_id: str, user: dict[str, Any]) -> _MemoryReads:
+    """Read the student's rows side by side: the page waits for the longest read, not for all (#834).
+
+    One evidence value serves the whole summary: every snapshot's lessons come
+    out of one read of the student's progress, not one read per snapshot. Its
+    catalog is in the reader's language, which names the weak topics. The
+    retired flow's questions, what the Ask answers named and the sessions the
+    profile counts come out of one walk of the student index
+    (`student_history`). The assignments and the drafts are walks of their
+    own, because they are wanted whole and that walk carries a few fields.
+    """
+    evidence = student_evidence.for_student(
+        student_id, locale=locale_service.resolve_locale(user)
     )
+    reads: list[Callable[[], Any]] = [
+        # First: it reads side by side itself.
+        lambda: student_history.read_beside(evidence),
+        lambda: _every_assignment(student_id),
+    ]
+    if _can_manage_assignments(user):
+        reads.append(lambda: _safe_reviewed_ai_drafts(student_id))
+    history, assignments, *drafts = db_table.side_by_side(reads)
+    for outcome in (assignments, history, *drafts):
+        if isinstance(outcome, Exception):
+            raise outcome
+    return _MemoryReads(evidence, history, assignments, drafts[0] if drafts else [])
 
 
 def _every_assignment(student_id: str) -> list[dict[str, Any]]:
@@ -226,21 +262,13 @@ def _every_assignment(student_id: str) -> list[dict[str, Any]]:
 
 
 def _memory_summary(
-    *,
-    student_id: str,
-    user: dict[str, Any],
-    subject: str | None,
-    assignments: list[dict[str, Any]],
+    reads: _MemoryReads, *, user: dict[str, Any], subject: str | None
 ) -> dict[str, Any]:
-    """The learning memory, judged from `assignments` (`_every_assignment`)."""
+    """The learning memory, judged from what `_read_memory` read."""
     normalized_subject = _safe_subject(subject) if subject else None
-    questions = _question_rows(student_id)
-    # One evidence value for the whole summary: every snapshot's lessons come
-    # out of one read of the student's progress, not one read per snapshot.
-    # Its catalog is in the reader's language, which names the weak topics.
-    locale = locale_service.resolve_locale(user)
-    evidence = student_evidence.for_student(student_id, locale=locale)
-    asked = asked_knowledge_repo.list_for_student(student_id)
+    evidence, assignments = reads.evidence, reads.assignments
+    student_id, locale = evidence.student_id, evidence.content.locale
+    questions, asked = _question_rows(reads.history), reads.history.asked()
     # Counted once: the profile's weak topics and the snapshots are the same
     # projection (#673); nothing about them is stored (#675).
     weak = weak_topics_projection.for_student(evidence, [*questions, *asked], locale=locale)
@@ -251,16 +279,16 @@ def _memory_summary(
         asked=asked,
         locale=locale,
         weak=weak,
+        history=reads.history,
     )
     snapshots = _build_memory_snapshots(student=evidence, weak=weak, subject=normalized_subject)
     recommendations = _next_practice_recommendations(
-        student_id,
         profile,
         snapshots,
         normalized_subject,
-        user,
         topic_of=_curriculum_topic_of(evidence.content, locale),
         assignments=assignments,
+        drafts=reads.drafts,
     )
     # Archived assignments are counted for those who manage them only.
     if not _can_manage_assignments(user):
@@ -467,11 +495,9 @@ def preview_assignment_automation_batch(
 ) -> dict[str, Any]:
     normalized_policy = _automation_policy(policy, student_id=student_id, user=user)
     # Read once for the memory, its recommendations and the policy's refusals (#691).
-    assignments = _every_assignment(student_id)
-    summary = _memory_summary(
-        student_id=student_id, user=user, subject=subject, assignments=assignments
-    )
-    assignment_state = _assignment_signal_state(assignments)
+    reads = _read_memory(student_id, user)
+    summary = _memory_summary(reads, user=user, subject=subject)
+    assignment_state = _assignment_signal_state(reads.assignments)
     selected: list[dict[str, Any]] = []
     refused: list[dict[str, Any]] = []
 
@@ -521,6 +547,10 @@ def list_assignments(
         status=status,
         include_archived=include_archived and _can_manage_assignments(user),
     )
+    return _assignment_list(items, user)
+
+
+def _assignment_list(items: Sequence[dict[str, Any]], user: dict[str, Any]) -> dict[str, Any]:
     visible = [assignment_response(item, user=user) for item in items]
     return {"items": visible, "count": len(visible), "locale": locale_contract(user)}
 
@@ -646,8 +676,11 @@ def transition_assignment(
 
 
 def parent_progress_signal(student_id: str, user: dict[str, Any]) -> dict[str, Any]:
-    memory = get_memory_summary(student_id=student_id, user=user)
-    assignments = list_assignments(student_id=student_id, user=user)
+    reads = _read_memory(student_id, user)
+    memory = _memory_summary(reads, user=user, subject=None)
+    # What `list_assignments` lists, out of the assignments the memory was judged from.
+    shown = [item for item in reads.assignments if item.get("status") != "archived"]
+    assignments = _assignment_list(shown[: adaptive_learning_repo.LIST_LIMIT], user)
     completed = [item for item in assignments["items"] if item["status"] == "completed"]
     active = [item for item in assignments["items"] if item["status"] in {"assigned", "started", "recommended"}]
     return {
@@ -1664,25 +1697,25 @@ def _record_assignment_progress(item: dict[str, Any], *, correct: bool | None, s
 
 
 def _next_practice_recommendations(
-    student_id: str,
     profile: dict[str, Any],
     snapshots: list[dict[str, Any]],
     subject: str | None,
-    user: dict[str, Any],
     *,
     topic_of: Callable[[str], str],
     assignments: list[dict[str, Any]],
+    drafts: list[dict[str, Any]],
 ) -> list[dict[str, Any]]:
     assignment_state = _assignment_signal_state(assignments)
     signal_index = _sequencing_signal_index(profile, snapshots, subject, topic_of=topic_of)
-    drafts = _safe_reviewed_ai_drafts(student_id, user) if _can_manage_assignments(user) else []
     candidates: list[dict[str, Any]] = []
-    # Each weak topic reads its first exercises through its shelf, not every exercise (#496, #513).
-    exercises = _curriculum_exercise_reader()
+    signals = [
+        signal
+        for signal in signal_index.values()
+        if not _topic_has_active_assignment(signal, assignment_state)
+    ]
+    exercises = _first_exercises([(signal["subject"], signal["topicId"]) for signal in signals])
 
-    for signal in signal_index.values():
-        if _topic_has_active_assignment(signal, assignment_state):
-            continue
+    for signal in signals:
         candidates.append(_remediation_candidate(signal, assignment_state))
         candidates.extend(_curriculum_exercise_candidates(signal, assignment_state, exercises))
         candidates.extend(_reviewed_draft_candidates(signal, drafts, assignment_state))
@@ -1837,11 +1870,10 @@ def _remediation_candidate(signal: dict[str, Any], assignment_state: dict[str, A
 def _curriculum_exercise_candidates(
     signal: dict[str, Any],
     assignment_state: dict[str, Any],
-    exercises: Callable[[str, str], list[dict[str, Any]]],
+    exercises: Mapping[tuple[str, str], list[dict[str, Any]]],
 ) -> list[dict[str, Any]]:
     candidates = []
-    first = exercises(signal["subject"], signal["topicId"])[:_CURRICULUM_EXERCISES_PER_TOPIC]
-    for exercise in first:
+    for exercise in exercises[signal["subject"], signal["topicId"]]:
         exercise_id = str(exercise.get("id") or "")
         if not exercise_id:
             continue
@@ -1931,31 +1963,28 @@ def _continuation_candidates(
 _CURRICULUM_EXERCISES_PER_TOPIC = 2
 
 
-def _curriculum_exercise_reader() -> Callable[[str, str], list[dict[str, Any]]]:
-    """The first published exercises of a subject's topic, read from its shelf.
+def _first_exercises(
+    topics: Sequence[tuple[str, str]],
+) -> dict[tuple[str, str], list[dict[str, Any]]]:
+    """The first published exercises of each (subject, topic), read side by side.
 
-    A read that fails gives no exercises, as each topic's read did before; it
-    is not tried again for the next topic.
+    Each topic reads a page of its own shelf, not every exercise (#496, #513).
+    From the first topic whose read fails on, there are none: an optional
+    source that fails leaves the rest of the recommendations standing.
     """
     read = curriculum_service.topic_exercise_reader(
         include_preview=False, first=_CURRICULUM_EXERCISES_PER_TOPIC
     )
-    failed = False
-
-    def exercises(subject: str, topic_id: str) -> list[dict[str, Any]]:
-        nonlocal failed
-        if failed:
-            return []
-        try:
-            return read(subject, topic_id)
-        except Exception:  # pragma: no cover - defensive around optional data sources in partial test doubles
-            failed = True
-            return []
-
-    return exercises
+    found: dict[tuple[str, str], list[dict[str, Any]]] = {topic: [] for topic in topics}
+    outcomes = db_table.side_by_side([partial(read, *topic) for topic in topics])
+    for topic, outcome in zip(topics, outcomes, strict=True):
+        if isinstance(outcome, Exception):
+            break
+        found[topic] = outcome[:_CURRICULUM_EXERCISES_PER_TOPIC]
+    return found
 
 
-def _safe_reviewed_ai_drafts(student_id: str, user: dict[str, Any]) -> list[dict[str, Any]]:
+def _safe_reviewed_ai_drafts(student_id: str) -> list[dict[str, Any]]:
     try:
         drafts = ai_teacher_tools_repo.list_drafts(
             student_id=student_id,

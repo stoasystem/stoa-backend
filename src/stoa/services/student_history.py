@@ -1,7 +1,7 @@
 """One student's rows on the student index, for one request.
 
 `GSI-StudentId` holds every row that carries a student id. The parent's
-dashboard and the learning profile ask it five things - the retired flow's
+dashboard, the learning profile and the learning memory ask it five things - the retired flow's
 questions, what the Ask answers named, the help requests, a stretch of the
 sessions and the newest sessions - and each has its own read, in the module
 that owns the rows. Most of those reads go through all of the student's
@@ -48,7 +48,7 @@ PAGE_ROWS = QUESTION_LIMIT
 #: A walk that has not ended after this many pages answers nothing; the
 #: owners' own reads, each with its own bound, do.
 WALK_PAGE_BUDGET = 1000
-#: The practice partitions the dashboard and the learning profile judge from.
+#: The practice partitions the dashboard, the learning profile and the learning memory judge from.
 PRACTICE_PARTITIONS = ("progress", "attempts")
 
 #: What the walk carries back of a row, by who reads it.

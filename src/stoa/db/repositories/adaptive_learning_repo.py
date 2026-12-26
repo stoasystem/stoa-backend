@@ -17,6 +17,8 @@ from stoa.db.repositories import account_deletion_repo
 # reaches rows stored before.
 MEMORY_ENTITY = "learning_memory_snapshot"
 ASSIGNMENT_ENTITY = "learning_assignment"
+#: How many assignments a list shows when its caller names no other limit.
+LIST_LIMIT = 100
 # A student may still do these. A lesson with one cannot be archived or withdrawn.
 ACTIVE_STATUSES = frozenset({"recommended", "assigned", "started"})
 ADAPTIVE_WRITER_REGISTRY = frozenset(
@@ -404,7 +406,7 @@ def list_assignments(
     student_id: str,
     status: str | None = None,
     include_archived: bool = False,
-    limit: int | None = 100,
+    limit: int | None = LIST_LIMIT,
 ) -> list[dict[str, Any]]:
     """The student's assignments, newest first, at most `limit` of them.
 
