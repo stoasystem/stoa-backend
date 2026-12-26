@@ -53,7 +53,7 @@ _TYPED_ARROW = re.compile(r" ?(?<![<>=\-])(?:={1,2}|-{1,2})> ?")
 # --- steps ------------------------------------------------------------------------------------------
 
 _NEXT_STEP = re.compile(r" ?(?:;|, |→|⇒)(?: ?(?:dann|then|puis|poi) )? ?| (?:und|and|et|e|dann|then|puis|poi) (?=[\d(])")
-_WORKS = re.compile(r"[\d)] ?[+\-·:/] ?[\d(]|[\d)%] ?[^\W\d_]* ?[+\-·:/] ?[\d(]")
+_WORKS = re.compile(r"[\d)]\^\d|√\(?\d|[\d)] ?[+\-·:/] ?[\d(]|[\d)%] ?[^\W\d_]* ?[+\-·:/] ?[\d(]")
 
 
 # `25 x 4`: between two numbers an x is the times sign.
@@ -867,8 +867,10 @@ def _term_at(term: str, values: dict[str, str]) -> Fraction | None:
 
 
 def _simplified(answer: str, prompts: list[str]) -> Iterator[str]:
-    """`3xy^2=6` for a term in `$x$` and `$y$` that is the same one and comes to 6 at the
-    prompt's values."""
+    """`3xy^2=6` and `3xy^2;6` for a term in `$x$` and `$y$` that is the same one and comes to 6
+    at the prompt's values."""
+    if re.search(r"\bvereinfache\b", _low(prompts[0])):
+        answer = re.sub(r" ?(?:;|, ) ?", "=", answer, count=1)
     if "=" not in answer:
         return
     term, *between, result = answer.split("=")

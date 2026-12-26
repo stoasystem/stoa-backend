@@ -230,6 +230,9 @@ _FORCES = tuple(
 )
 _KINETIC = frozenset({"ek", "ekin", "ke", "ec", "ecin"})
 _POTENTIAL = frozenset({"ep", "epot", "pe", "epp"})
+_ELASTIC = frozenset("eel eelast eelastisch espann espannung efeder epe epel eélast epelast".split())
+#: The greatest kinetic energy: `E_kin,max`, `K_max`.
+_GREATEST_KINETIC = frozenset(f"{name}{sep}max" for name in (*_KINETIC, "k") for sep in ("", "."))
 # `v_max`, `I_ges`, `P_el`: an index in letters, only where the question says so.
 _WORD_INDEX = tuple(
     (re.compile(asked, re.IGNORECASE), tuple(indices.split()))
@@ -623,6 +626,11 @@ def _read(prompt: str) -> _Named:
     if re.search(r"\b(?:Differenz|Unterschied) (?:der|zwischen)\b", question):
         # `Klasse A`, `Klasse B`: neither is the difference of the two.
         never |= {letter.lower() for letter in re.findall(r"\b[A-ZÄÖÜ][a-zäöü]+ ([A-Z])\b", re.sub(_FORMULA, " ", text))}
+    if len(asked) and (angle := re.fullmatch(r"(?:sin|cos|tan)([a-z])", min(asked, key=len))) is not None:
+        # `A=3/5` for `$\\sin A$`: the angle, and the other corners, are no sine.
+        corners = {letter.lower() for name in re.findall(r"(?<![A-Z])[A-Z]{3}(?![A-Z])", text) for letter in name}
+        corners.add(angle.group(1))
+        never |= corners | {_USUAL_ANGLES[corner] for corner in corners & _USUAL_ANGLES.keys()}
     if "ffektivwert" in question:
         never |= {"i0", "u0"}  # the greatest value
     orders = tuple(
@@ -758,14 +766,21 @@ def _of_its_kind(quantity: _Quantity, question: str, text: str) -> _Quantity:
     if names == frozenset({"f"}) and quantity.strict:
         names = names.union(*(more for asked, more in _FORCES if asked.search(question)))
     elif "ekin" in names:
-        potential = re.search(r"potentiell|lageenergie|höhenenergie", question, re.IGNORECASE)
+        elastic = re.search(r"spannenergie|elastische energie", question, re.IGNORECASE)
+        potential = elastic or re.search(r"potentiell|lageenergie|höhenenergie", question, re.IGNORECASE)
         kinetic = re.search(r"kinetisch|bewegungsenergie", question, re.IGNORECASE)
         if potential:
             names = names - _KINETIC | (_POTENTIAL if not kinetic else frozenset())
-            if re.search(r"\$g\b", text) and not kinetic:
+            if elastic and not kinetic:
+                names |= _ELASTIC | {f"δ{name}" for name in (*_ELASTIC, *_POTENTIAL)}
+            elif re.search(r"\$g\b", text) and not kinetic:
                 names |= {"gpe"}  # `gravitational potential energy`
         if kinetic:
             names = names - _POTENTIAL | (_KINETIC if not potential else frozenset())
+            if not potential and re.search(r"\bmaximale", question, re.IGNORECASE):
+                names |= _GREATEST_KINETIC
+            if "Austrittsarbeit" in text:
+                names -= {"w", "u", "q"}  # `W` is the work function, `U` a voltage
     elif "maximum" in names:
         if re.search(r"kleinst|minim", question, re.IGNORECASE):
             names -= {"max", "maximum", "massimo"}

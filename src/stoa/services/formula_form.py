@@ -336,8 +336,9 @@ def _sequence(answer: str, prompts: list[str]) -> Iterator[str]:
 
 
 def names_its_place(answer: str, prompt: str) -> bool:
-    """Whether an answer calls the `n`th value of a sequence `n` (`n=2n+1`), which is false."""
-    return re.fullmatch(r"n=.*\bn\b.*", answer) is not None and _ASKS_NTH.search(prompt) is not None
+    """Whether an answer calls the `n`th value of a sequence `n` (`n=2n+1`) or the one of another
+    place (`a_1=2n+1`), which is false."""
+    return re.fullmatch(r"(?:n|[a-z]_?\(?\d+\)?)=.*\bn\b.*", answer) is not None and _ASKS_NTH.search(prompt) is not None
 
 
 _NUMBER_OF = re.compile(
@@ -410,7 +411,7 @@ def _share(answer: str, _prompts: list[str]) -> Iterator[str]:
 
 _ASKS_QUADRANT = re.compile(r"\bin welchem quadranten liegt\b", re.IGNORECASE)
 _QUADRANT = re.compile(
-    r"(?:(?:im|in the|dans le|nel|der|the|le|il) )?"
+    r"(?:(?:im|in the|in|dans le|nel|der|the|le|il) )?(?:quadrant(?:en|e)? (?=(?:[1-4]|i{1,3}|iv)$))?"
     r"(?:(i{1,3}|iv)\.?|([1-4]) ?(?:\.|st|nd|rd|th|ers?|e|ème|°|º)?|([^\W\d_]+))(?: ?quadrant(?:en|e)?)?"
 )
 _ORDINALS = {

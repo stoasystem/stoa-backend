@@ -224,6 +224,8 @@ def _calculated(answer: str, prompts: list[str]) -> Iterator[str]:
     if len(set(parts)) < max(2, len(parts)) or result is None or result.group(1).endswith("/0"):
         return
     number, rest = worded_form.number(result.group(1)), result.group(2).strip()
+    if rest[:1] in {"^", "·"}:
+        return  # `2^1=2^3`: the last side is no result
     said = _unit(rest) if rest else None
     for side in parts[:-1]:
         value = _worth(side)
@@ -308,6 +310,9 @@ def _worth(side: str) -> tuple[Fraction, str | None] | None:
         return f"({Fraction(match.group(1)) * _UNITS[unit][1]})"
 
     plain = _NUMBER_WITH_UNIT.sub(number, side)
+    if not kinds and re.search(r"[\^√]", side) and re.fullmatch(r"[\d.+\-·:/() x^√]+", side):
+        value = worded_form.value_of(side)  # `100^2-3^2`
+        return None if value is None else (value, None)
     if not known or len(kinds) > 1 or not re.fullmatch(r"[\d.+\-·:/() x]+", plain):
         return None
     value = worded_form.value_of(plain)
@@ -566,7 +571,7 @@ def _each_period(answer: str, prompts: list[str]) -> Iterator[str]:
         if re.search(rf"\bwie ?viele {german}", question) or not re.search(
             rf"\b(?:pro|je) {german}\b|\b{adverb}(?:e[nrs]?)?\b",
             re.sub(rf"\d[\d.,]* ?[^\s\d]+ (?:pro|je) {german}\b", "", question),
-        ):
+        ) and not re.search(rf"\bin einem {german}\b|\bin einer {german}\b", question):
             continue
         said = re.fullmatch(rf"(-?\d.*?) ?(?:/ ?|\b{_EACH} |\ball')(?:{names})", answer)
         if said is not None and _A_RATE.search(said.group(1)) is None:
@@ -986,6 +991,9 @@ def _price_of_one(answer: str, prompts: list[str]) -> Iterator[str]:
 _TIMES_SIGN = re.compile(rf"({_AMOUNT}) ?[x·]")
 _SO_MANY_TIMES = re.compile(rf"({_AMOUNT})(?:[ -]?(?:mal|times|fois|volte|fach)| ?[x·])")
 
+# `1/2 mal`, `0.5 mal`: how many times it is.
+_FACTOR_TIMES = re.compile(rf"({_AMOUNT}(?:/[1-9]\d*)?)[ -]?(?:mal|times|fois|volte)")
+
 # `12/5 of a litre`, `12/5 de litre`, as a prompt writes a part of one.
 _PART_OF_A_UNIT = re.compile(r"((?:\d+ )?\d+/\d+) (?:of an? |de |d'|di |eine[sr] )([^\W\d_]+)")
 
@@ -1030,6 +1038,9 @@ def _so_many_times(answer: str, prompts: list[str]) -> Iterator[str]:
     before = _TIMES_FIRST.fullmatch(answer)
     if before is not None and _asks(prompts[:1], r"\bwie ?viel ?mal\b|\bwievielfache"):
         yield before.group(1)
+    factor = _FACTOR_TIMES.fullmatch(answer)
+    if factor is not None and _asks(prompts[:1], r"\bwie ?viel ?mal\b"):
+        yield factor.group(1)
     items = [_SO_MANY_TIMES.fullmatch(item.strip()) for item in answer.split(";")]
     if len(items) > 1 and all(items) and _asks(prompts[:1], r"\bwie ?viel ?mal\b|\bwie oft\b|wievielfache"):
         yield ";".join(item.group(1) for item in items if item)
