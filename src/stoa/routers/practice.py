@@ -702,6 +702,8 @@ async def get_roadmap(
                 "topicId": topic_id,
                 "unitId": lesson.get("unit_id", ""),
                 "challengeCount": lesson.get("challenge_count", 3),
+                # As the catalog states it: only on a lesson that is one (#844).
+                **({"extension": True} if lesson.get("extension") else {}),
             })
         roadmap_units.append({
             "id": unit_raw["unit_id"],
