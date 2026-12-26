@@ -1,7 +1,7 @@
 """One student's rows on the student index, for one request.
 
 `GSI-StudentId` holds every row that carries a student id. The parent's
-dashboard and the learning profile ask it five things - the retired flow's
+dashboard, the learning profile and the learning memory ask it five things - the retired flow's
 questions, what the Ask answers named, the help requests, a stretch of the
 sessions and the newest sessions - and each has its own read, in the module
 that owns the rows. Most of those reads go through all of the student's

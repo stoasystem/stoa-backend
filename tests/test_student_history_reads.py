@@ -1,6 +1,6 @@
-"""The parent's dashboard and the learning profile read a student's index once.
+"""The dashboard, the learning profile and the learning memory walk a student's index once.
 
-Both went through all of the student's `GSI-StudentId` partition once per kind
+Each went through all of the student's `GSI-StudentId` partition once per kind
 of row, one read after another. `student_history.read_beside` walks it once.
 These tests hold the two halves of that: how much is read, and that the answer
 is, for every student here, the one the owners' own reads give - which is what
@@ -33,7 +33,11 @@ PAGES = {
     "summary": ("parent", f"/parents/me/children/{STUDENT}/summary"),
     "profile": ("parent", f"/parents/me/children/{STUDENT}/learning-profile"),
     "own_profile": ("student", f"/students/{STUDENT}/learning-profile"),
+    "progress": ("parent", f"/adaptive/parents/me/children/{STUDENT}/progress"),
+    "own_memory": ("student", "/adaptive/students/me/memory"),
 }
+#: The learning memory also walks the index for the assignments, which it wants whole (#834).
+WALKS = {"progress": 2, "own_memory": 2}
 
 #: Every shape of history the walk could answer differently.
 STUDENTS: dict[str, dict[str, int]] = {
@@ -124,12 +128,15 @@ def test_a_page_reads_each_partition_of_the_student_once(page: str) -> None:
 
     assert _ask(page)[0] == 200
 
-    assert table.walks[f"GSI-StudentId:{STUDENT}"] == 1
+    walks = WALKS.get(page, 1)
+    assert table.walks[f"GSI-StudentId:{STUDENT}"] == walks
     assert table.walks[f":ATTEMPTS#{STUDENT}"] == 1
     assert table.walks[f":PROGRESS#{STUDENT}"] == 1
-    # More than one page of the index, and none of them twice.
+    # More than one page of the index, and none of them twice in one walk.
     on_index = sum(1 for row in table.rows.values() if "student_id" in row and "created_at" in row)
-    assert table.partitions.count(f"GSI-StudentId:{STUDENT}") == -(-(on_index - 1) // 100) > 1
+    pages = -(-(on_index - 1) // 100)
+    assert table.partitions.count(f"GSI-StudentId:{STUDENT}") == walks * pages
+    assert pages > 1
 
 
 @pytest.mark.parametrize("page_item_cap", [None, 37], ids=["whole pages", "short pages"])
