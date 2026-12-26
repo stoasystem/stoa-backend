@@ -602,13 +602,15 @@ def _each_period(answer: str, prompts: list[str]) -> Iterator[str]:
         if re.search(rf"\bwie ?viele {german}", question) or not re.search(
             rf"\b(?:pro|je) {german}\b|\b{adverb}(?:e[nrs]?)?\b",
             re.sub(rf"\d[\d.,]* ?[^\s\d]+ (?:pro|je) {german}\b", "", question),
+        ) and not re.search(
+            rf"\b{german}(?:e?s|en)?(?:gewinn|einnahmen?|umsatz|verdienst|lohn|kosten|verbrauch)\b", question
         ) and not re.search(rf"\bin einem {german}\b|\bin einer {german}\b", question) and not (
             # `täglich $x$ km`, where the question is `$x$`.
             (daily := re.search(rf"\b(?:{adverb}|pro {german}) \$([a-z])\$", prompts[0], re.IGNORECASE))
             and f"${daily.group(1)}$" in question
         ):
             continue
-        said = re.fullmatch(rf"(-?\d.*?) ?(?:/ ?|\b{_EACH} |\ball')(?:{names})", answer)
+        said = re.fullmatch(rf"((?:chf |fr\.? ?)?-?\d.*?) ?(?:/ ?|\b{_EACH} |\ball')(?:{names})", answer)
         if said is not None and _A_RATE.search(said.group(1)) is None:
             yield said.group(1)
 
@@ -1336,7 +1338,7 @@ _RULES = (
 )
 
 
-low, question, asks, calculated, SUCH = _low, _question, _asks, _calculated, _SUCH
+low, question, asks, calculated, SUCH, ASKS_CLOCK = _low, _question, _asks, _calculated, _SUCH, _ASKS_CLOCK
 
 
 def sentence_asked(prompt: str) -> str:

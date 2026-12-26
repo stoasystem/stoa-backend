@@ -189,7 +189,7 @@ def angle_value(text: str, given: dict[tuple[str, str], str] | None = None) -> f
     def of(node: ast.expr) -> float:
         if isinstance(node, ast.BinOp) and isinstance(node.op, ast.Pow):
             base, power = of(node.left), of(node.right)
-            if power not in range(_HIGHEST_POWER + 1) or abs(base) > 1e6:
+            if abs(power) not in range(_HIGHEST_POWER + 1) or abs(base) > 1e6 or power < 0 and not base:
                 raise ValueError(text)
             return base ** int(power)
         if isinstance(node, ast.BinOp) and type(node.op) in _PLAIN:

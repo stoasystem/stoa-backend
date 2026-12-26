@@ -214,6 +214,31 @@ def _with_logs(answer: str, prompts: list[str]) -> Iterator[str]:
         yield said.rpartition("=")[2]
 
 
+_POWER_IN_LOG = re.compile(r"log_?(\d{1,2})\(\(?(\d{1,2})\^\(?(-?\d{1,2})\)?\)?\)=(-?\d+)")
+_LOG_OF_A_FRACTION = re.compile(r"\\log_\{?(\d+)\}? ?(?:\\left)?\(?\\frac\{?1\}?\{?(\d+)\}?")
+
+
+def _log_by_its_power(answer: str, prompts: list[str]) -> Iterator[str]:
+    """`x=log_2(1/8)=-3` with a letter of the pupil's own, and `log_2(2^-3)=-3`."""
+    named = re.fullmatch(r"([a-z])=(log_?\d.*=.+)", answer)
+    if named is not None and re.search(rf"\$[^$]*(?<![A-Za-z\\]){named.group(1)}(?![A-Za-z])", prompts[0]) is None:
+        yield named.group(2)
+    said = _POWER_IN_LOG.fullmatch(named.group(2) if named else answer)
+    given = _LOG_OF_A_FRACTION.search(prompts[0])
+    if said is not None and given is not None and said.group(1) == said.group(2) == given.group(1) and (
+        said.group(3) == said.group(4) and int(said.group(3)) < 0
+        and int(given.group(1)) ** -int(said.group(3)) == int(given.group(2))
+    ):
+        yield said.group(4)
+
+
+def _chosen(answer: str, _prompts: list[str]) -> Iterator[str]:
+    """`4C2=6;6/16=3/8` as `C(4,2)=6;6/16=3/8`."""
+    said = re.sub(r"(?<![\w.])(\d{1,2}) ?c ?(\d{1,2})(?![\w.])", r"c(\1,\2)", answer)
+    if said != answer:
+        yield said
+
+
 def _uses(value: str, step: str) -> bool:
     """Whether a calculation has a value in it, before its result."""
     return re.search(rf"(?<![\d.]){re.escape(value)}(?!\.?\d)", re.split("[=≈]", step)[0]) is not None
@@ -1166,6 +1191,7 @@ def _simplified(answer: str, prompts: list[str]) -> Iterator[str]:
 
 _NOT_THIS = (
     r"(?:(?:ist |is |est |è )?(?:ungleich|nicht(?: gleich)?|not(?: equal to)?|unequal to|different from|différente? de|diverso da)"
+    r"|muss ungleich|does not equal|must (?:not equal|be different from)|doit être différente? de|deve essere divers[oa] da"
     r"|n'est pas(?: égale? à)?|non è(?: uguale a)?|darf nicht(?: gleich)?|(?:cannot|can't|must not) be(?: equal to)?"
     r"|ne (?:peut|doit) pas être(?: égale? à)?|non (?:può|deve) essere(?: uguale a)?)"
 )
@@ -1176,6 +1202,15 @@ _ALL_BUT = (
 _ONLY_SOME = re.compile(r"\b(?:ganze|natürliche|positive|negative|integer|whole|natural|entier|naturel|positif|inter|natural|positiv)")
 
 
+def _is_unequal_there(step: str, letter: str, value: str) -> bool:
+    """Whether the two sides of `m-1≠0` are the same for just this value."""
+    left, sign, right = step.partition("≠")
+    if not sign or set(re.findall(r"[a-z]", step)) != {letter}:
+        return False
+    same = [_is_true(*(_worth(left, letter, at), "=", _worth(right, letter, at))) for at in (value, f"{value}+1", f"{value}-1")]
+    return same == [True, False, False]
+
+
 def _unequal(answer: str, key: str) -> Iterator[str]:
     """`m ist ungleich 1` and `alle ausser 1` for the author's `m≠1`."""
     wanted = re.fullmatch(r"\s*([a-z])\s*≠\s*(\d+)\s*", key)
@@ -1184,6 +1219,11 @@ def _unequal(answer: str, key: str) -> Iterator[str]:
     letter, value = wanted.groups()
     if re.fullmatch(rf"{letter} {_NOT_THIS} {value}(?: sein)?", answer):
         yield f"{letter}≠{value}"
+    *steps, last = [step.strip() for step in re.split(r";|, |→|⇒", answer)]
+    if steps and last == f"{letter}≠{value}" and len(steps) <= _MOST_STEPS and all(
+        _is_unequal_there(step, letter, value) for step in steps
+    ):
+        yield last  # `m-1≠0;m≠1`
     but = re.fullmatch(rf"{_ALL_BUT.replace('LETTER', letter)} (?:{letter}=)?{value}", answer)
     if but is not None and not _ONLY_SOME.search(but.group(1) or "") and not (
         set(re.findall(r"\b[a-z]\b", but.group(1) or "")) - {letter, "i"}
@@ -1224,7 +1264,7 @@ def _angled(answer: str, prompts: list[str]) -> Iterator[str]:
 
 
 _RULES = (
-    _solves, _last_step, _with_logs, _solved_then, _half_the_parameter, _multiple_of, _degrees_in_a_list,
+    _solves, _last_step, _with_logs, _log_by_its_power, _chosen, _solved_then, _half_the_parameter, _multiple_of, _degrees_in_a_list,
     _missing_part, _angled, _of_the_roots, _two_terms, _simplified,
     _function, _scalar_product, _percent_as_decimal, _same_name, _material, _sample,
     _steps, _condition, _side, _sizes, _change_of, _quotient_of_differences, _divisor, _by_their_places, _named_list, _for_each,
