@@ -21,6 +21,7 @@ from stoa.db.repositories import review_repo
 from stoa.models.practice import DEFAULT_CHALLENGE_TYPE
 from stoa.services import (
     curriculum_service,
+    knowledge_map_service,
     practice_projection_service,
     review_service,
     student_evidence,
@@ -36,7 +37,14 @@ LESSONS = [
     {"id": "lesson-c", "unitId": "unit-c", "subjectId": "math", "topicId": "t1"},
 ]
 
-CATALOG = {"subjects": [], "topics": [], "units": [], "lessons": LESSONS}
+UNITS = [
+    {"id": unit_id, "topicId": "t1", "subjectId": "math", "title": unit_id}
+    for unit_id in ("unit-a", "unit-b", "unit-c")
+]
+SUBJECTS = [{"id": "math", "title": "Mathematik"}]
+TOPICS = [{"id": "t1", "subjectId": "math", "title": "Thema"}]
+
+CATALOG = {"subjects": SUBJECTS, "topics": TOPICS, "units": UNITS, "lessons": LESSONS}
 
 
 def use_table(monkeypatch) -> FakeTable:
@@ -192,6 +200,25 @@ def test_a_card_outside_the_active_curriculum_belongs_to_no_unit(monkeypatch) ->
 NOTHING = {"dueCount": 0, "scheduledCount": 0, "nextDueAt": ""}
 
 
+def _due_on_the_stars() -> int:
+    """The star map's own answer: its stars' `reviewDue` added up."""
+    sky = knowledge_map_service.knowledge_map(student_evidence.for_student(STUDENT, now=NOW))
+    return sum(star["reviewDue"] for star in sky["stars"])
+
+
+def test_a_live_lesson_under_a_star_the_map_does_not_show_is_not_counted(monkeypatch) -> None:
+    use_table(monkeypatch)
+    seed_a_and_b(monkeypatch)
+    monkeypatch.setattr(
+        curriculum_service, "list_catalog", lambda **_kwargs: {**CATALOG, "units": UNITS[1:]}
+    )
+
+    summary = review_service.review_summary(student_id=STUDENT, now=NOW)
+
+    assert summary["dueCount"] == _due_on_the_stars() == 1
+    assert summary["scheduledCount"] == 1
+
+
 def test_the_reminder_says_what_the_stars_say(monkeypatch) -> None:
     """One rule (#838): its due count is the stars' due counts added up."""
     use_table(monkeypatch)
@@ -206,8 +233,7 @@ def test_the_reminder_says_what_the_stars_say(monkeypatch) -> None:
 
     summary = review_service.review_summary(student_id=STUDENT, now=NOW)
 
-    badges = student_evidence.for_student(STUDENT, now=NOW).review_due_by_unit
-    assert summary["dueCount"] == sum(badges.values()) == 21
+    assert summary["dueCount"] == _due_on_the_stars() == 21
     assert summary["scheduledCount"] == 23
     assert summary["nextDueAt"] == soon.isoformat()
 
@@ -221,7 +247,9 @@ def test_cards_of_a_withdrawn_lesson_alone_call_for_nothing(monkeypatch) -> None
 
     back = {"id": "lesson-withdrawn", "unitId": "unit-c"}
     monkeypatch.setattr(
-        curriculum_service, "list_catalog", lambda **_kwargs: {"lessons": [*LESSONS, back]}
+        curriculum_service,
+        "list_catalog",
+        lambda **_kwargs: {**CATALOG, "lessons": [*LESSONS, back]},
     )
     assert review_service.review_summary(student_id=STUDENT, now=NOW)["dueCount"] == 1
 

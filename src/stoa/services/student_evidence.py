@@ -1193,17 +1193,20 @@ class StudentEvidence:
     def review_schedule(self) -> ReviewSchedule:
         """What the review reminder says: the stars' due counts added up, by one rule (#838).
 
-        A card that counts in no unit (`card_unit`) has no star to send the
-        student to, so it is not in these numbers either. It is kept, and
-        counts again once its lesson is back in the curriculum.
+        A card that counts in no unit (`card_unit`), or in one the catalog does
+        not show, has no star to send the student to, so it is not in these
+        numbers either. It is kept, and counts again once its star is back.
         """
 
         def build() -> ReviewSchedule:
+            stars = {str(unit["id"]) for unit in self.content.units if unit.get("id")}
             times = [
-                str(card.get("due_at", "")) for card in self._card_times() if self.card_unit(card)
+                str(card.get("due_at", ""))
+                for card in self._card_times()
+                if self.card_unit(card) in stars
             ]
             return ReviewSchedule(
-                due=sum(self.review_due_by_unit.values()),
+                due=sum(due for unit, due in self.review_due_by_unit.items() if unit in stars),
                 scheduled=len(times),
                 next_due_at=min((at for at in times if at > self.now.isoformat()), default=""),
             )

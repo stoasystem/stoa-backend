@@ -164,7 +164,7 @@ def test_the_summary_counts_what_is_waiting(monkeypatch):
     use_table(monkeypatch)
     lesson = {"id": CHALLENGE["lesson_id"], "unitId": "brueche-u1"}
     monkeypatch.setattr(
-        curriculum_service, "list_catalog", lambda **_kwargs: {"lessons": [lesson]}
+        curriculum_service, "list_catalog", lambda **_kwargs: {"units": [{"id": "brueche-u1"}], "lessons": [lesson]}
     )
     review_service.record_answer(
         student_id="student-1", challenge=CHALLENGE, correct=False, answered_at=NOW
