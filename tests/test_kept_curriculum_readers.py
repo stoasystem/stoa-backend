@@ -55,9 +55,7 @@ def _built(monkeypatch: pytest.MonkeyPatch) -> list[str]:
     return made
 
 
-def test_a_withdrawn_star_is_off_the_next_answers_list(
-    table: ReadCountingTable, monkeypatch: pytest.MonkeyPatch
-) -> None:
+def test_a_withdrawn_star_is_off_the_next_answers_list(table: ReadCountingTable) -> None:
     before = _shown()
     star = next(iter(before))
     table.seed(*({**row, "rollout_state": "archived", "status": "archived"} for row in _lessons_of(table, star)))
@@ -69,9 +67,7 @@ def test_a_withdrawn_star_is_off_the_next_answers_list(
     assert set(after) == set(before) - {star}
 
 
-def test_a_second_answer_reads_the_stamp_and_none_of_the_curriculum(
-    table: ReadCountingTable, monkeypatch: pytest.MonkeyPatch
-) -> None:
+def test_a_second_answer_reads_the_stamp_and_none_of_the_curriculum(table: ReadCountingTable) -> None:
     _shown()
     table.reset_reads()
 

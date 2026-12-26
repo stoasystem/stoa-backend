@@ -20,8 +20,8 @@ caller's and is named where it is made (`RECENT_MISTAKES`, the review page's
 `limit`), never a page boundary that happened to fall somewhere.
 
 The catalog and the lesson index (`Content`) are the half every student shares.
-They are built once per value too, or handed in by a caller that keeps them
-longer (`star_map_candidates`).
+They are built once per value too, from the curriculum the container keeps
+(`curriculum_cache`), or handed in by the caller.
 
 Tests build the value from facts (`tests/fakes/student_evidence.py`) rather
 than standing up a table: the derivations below then run on rows made from
@@ -183,6 +183,9 @@ class Content:
         if self._handed_in or locale != self.locale:
             return curriculum_names.for_reader(locale, catalog=self.catalog, rows=self.named_rows)
         kept, rows = self._kept(), self.named_rows
+        found = kept.built.get(("names", locale))
+        if found is not None:
+            return found
         # A copy of their own, asked for first: `once` holds the snapshot's lock.
         catalog = curriculum_service.list_catalog(locale=locale, snapshot=kept)
         return kept.once(
