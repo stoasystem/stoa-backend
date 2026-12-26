@@ -9,6 +9,7 @@
 - **how many of them**: `14 davon`, `3 sind negativ`, `zu einer Geraden`;
 - **the whole of a part**: `7/15 des Rechtecks`; the digit's place, `7 Einer`; the day, `17. August`;
 - **both kinds**: `5 Kaninchen und 3 Hühner`, where the two come to the prompt's total;
+- **how far from the origin**: `|OA|=2`; **how fast**: `mit 3.6 km/h`; `5 Vokale` for `Vokalbuchstaben`;
 - **what there is so much of**: `12 Liter Öl` where the prompt gives `30 Liter Öl`, `8 Winkelpaare`.
 
 What a reading leaves is judged like any other answer.
@@ -259,9 +260,9 @@ def _pairs_of_angles(answer: str, prompts: list[str]) -> Iterator[str]:
         yield said.group(1)
 
 
-_AMOUNT_OF = re.compile(r"(\d+(?:\.\d+)?(?:/\d+)?) ([^\W\d_]+) (?:of |de |di |d')?([^\W\d_]{2,})")
-_GIVEN_AMOUNT_OF = re.compile(r"\d ?([^\W\d_]+) (of |de |di |d')?([^\W\d_]{2,})")
-_OF_A_MATERIAL = frozenset("ml cl dl l hl m3 mg g kg t".split())
+_AMOUNT_OF = re.compile(r"(\d+(?:\.\d+)?(?:/\d+)?) ([^\W\d_]+3?) (?:of |de |di |d')?([^\W\d_]{2,})")
+_GIVEN_AMOUNT_OF = re.compile(r"\d ?([^\W\d_]+3?) (of |de |di |d')?([^\W\d_]{2,})")
+_OF_A_MATERIAL = frozenset("ml cl dl l hl m3 cm3 dm3 mg g kg t".split())
 _ASKS_AMOUNT = re.compile(r"\b[Ww]ie viele ([^\W\d_]+) (?!(?:[a-zäöü]+e[nrs]? )?[A-ZÄÖÜ])")
 
 
@@ -273,13 +274,13 @@ def _of_the_material(answer: str, prompts: list[str]) -> Iterator[str]:
     if said is None or asked is None:
         return
     unit = asked_form.unit_written(said.group(2))
-    if unit not in _OF_A_MATERIAL or unit != asked_form.unit_written(asked.group(1).lower()):
+    if unit not in _OF_A_MATERIAL or unit != asked_form.unit_written(asked.group(1).lower().replace("³", "3")):
         return
     for at, prompt in enumerate(prompts):
         given = {
             of.lower()
             for word, joined, of in _GIVEN_AMOUNT_OF.findall(prompt.replace("’", "'"))
-            if asked_form.unit_written(word.lower()) == unit and (joined or at == 0 and of[0].isupper())
+            if asked_form.unit_written(word.lower().replace("³", "3")) == unit and (joined or at == 0 and of[0].isupper())
         }
         if given == {said.group(3)}:
             yield f"{said.group(1)} {said.group(2)}"
@@ -314,7 +315,7 @@ def _away_from_a_line(answer: str, prompts: list[str]) -> Iterator[str]:
         yield said.group(1)
 
 
-_ASKS_HOW_LONG = re.compile(r"\bwie viele (?:tage|stunden|minuten|sekunden|wochen|monate|jahre) (?!länger)(?:reicht|dauert)")
+_ASKS_HOW_LONG = re.compile(r"\bwie viele (?:tage|stunden|minuten|sekunden|wochen|monate|jahre) (?!länger)(?:reicht|dauerte?|braucht|benötigt)\b|\bwie lange\b")
 _FOR_SO_LONG = re.compile(
     r"(?:(?:for|pendant|durant|per|während) (\d+(?:\.\d+)? [^\W\d_]+)|(\d+(?:\.\d+)? [^\W\d_]+) lang)"
 )
@@ -365,6 +366,63 @@ def _times_in_a_word(answer: str, prompts: list[str]) -> Iterator[str]:
         yield f"{number} mal"
 
 
+_SOME_KIND_OF = re.compile(r"\b[Ww]ie viele ([^\W\d_]+) [a-zäöü]+e[nrs]? ([A-ZÄÖÜ][^\W\d_]+)")
+_OF_SOME_KIND = re.compile(r"(\d+(?:\.\d+)? ([^\W\d_]+)) (?:(?:of|de|di) )?([^\W\d_]{3,})")
+
+
+def _of_that_kind(answer: str, prompts: list[str]) -> Iterator[str]:
+    """`8 kg Pilze` to `Wie viele Kilogramm frische Pilze`."""
+    said, asked = _OF_SOME_KIND.fullmatch(answer), _SOME_KIND_OF.search(written_form.sentence_asked(prompts[0]))
+    if said is None or asked is None:
+        return
+    unit = asked_form.unit_written(said.group(2))
+    if unit is None or unit != asked_form.unit_written(asked.group(1).lower()):
+        return
+    noun = re.escape(said.group(3))
+    if noun == asked.group(2).lower() or any(
+        re.search(rf"\bhow many [^\W\d_]+ of [^\W\d_]+ {noun}\b|\b(?:combien de|quant[ie]) [^\W\d_]+ d[ei] {noun} ",
+                  written_form.question(prompt)) for prompt in prompts
+    ):
+        yield said.group(1)
+
+
+_FROM_THE_ORIGIN = re.compile(r"\babstand des punktes \$([a-z])\([^()$]*\)\$ vom ursprung\b")
+
+
+def _from_the_origin(answer: str, prompts: list[str]) -> Iterator[str]:
+    """`|OA|=2`, `d(O,A)=2` for the distance of `$A$` from the origin."""
+    asked = _FROM_THE_ORIGIN.search(written_form.question(prompts[0]))
+    if asked is None:
+        return
+    point = asked.group(1)
+    said = re.fullmatch(rf"(?:\|(?:o{point}|{point}o)\||o{point}|{point}o|d\((?:o[,;] ?{point}|{point}[,;] ?o)\))=([^=]+)", answer)
+    if said is not None:
+        yield said.group(1)
+
+
+_AT_A_SPEED = re.compile(r"(?:mit|at|with|à|avec|ad?|con) (?:etwa )?(\d+(?:\.\d+)? ?(?:k?m/(?:s|h|min)))")
+
+
+def _at_a_speed(answer: str, prompts: list[str]) -> Iterator[str]:
+    said = _AT_A_SPEED.fullmatch(answer)
+    if said is not None and re.search(r"geschwindigkeit\b", written_form.question(prompts[0])):
+        yield said.group(1)
+
+
+def _kind_of_letter(answer: str, prompts: list[str]) -> Iterator[str]:
+    """`5 Vokale` to `Wie viele Vokalbuchstaben`, `5 vowels` to `How many vowel letters`."""
+    said = re.fullmatch(r"(\d+) ([^\W\d_]{4,})", answer)
+    if said is None:
+        return
+    asked = re.search(r"\bwie viele (\w{4,}?)(?:en)?buchstaben\b", written_form.question(prompts[0]))
+    if asked is None:
+        return
+    kinds = {asked.group(1) + ending for ending in ("e", "en")}
+    kinds |= {f"{found.group(1)}s" for prompt in prompts if (found := re.search(r"\bhow many (\w{4,}) letters\b", written_form.question(prompt)))}
+    if said.group(2) in kinds:
+        yield said.group(1)
+
+
 def readings(answer: str, prompts: Iterable[str]) -> Iterator[str]:
     """What a normalized answer says without the terms of the question. The first prompt is the
     German one."""
@@ -374,5 +432,5 @@ def readings(answer: str, prompts: Iterable[str]) -> Iterator[str]:
     for rule in (_both_events, _sum_of_values, _difference, _at_its_place, _so_many, _pairs_of_angles, _of_the_material,
                  _points_in_common, _away_from_a_line, _for_so_long, _bound, _as_a_point, _of_them,
                  _to_so_many, _part_of_the_whole, _length_of_a_band, _day_of_the_month, _digit_at_a_place,
-                 _of_both_kinds, _times_in_a_word, _degrees_each):
+                 _of_both_kinds, _times_in_a_word, _degrees_each, _of_that_kind, _from_the_origin, _at_a_speed, _kind_of_letter):
         yield from rule(answer, asked)

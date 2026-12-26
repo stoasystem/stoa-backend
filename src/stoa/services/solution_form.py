@@ -26,7 +26,7 @@ though its number is: `3.050` for three significant figures, `a=(1;1)` where `$a
 
 from __future__ import annotations
 
-from collections.abc import Iterable, Iterator
+from collections.abc import Callable, Iterable, Iterator
 from fractions import Fraction
 import math
 import re
@@ -52,7 +52,7 @@ _TYPED_ARROW = re.compile(r" ?(?<![<>=\-])(?:={1,2}|-{1,2})> ?")
 
 # --- steps ------------------------------------------------------------------------------------------
 
-_NEXT_STEP = re.compile(r" ?(?:;|, |→|⇒)(?: ?(?:dann|then|puis|poi) )? ?| (?:und|and|et|e|dann|then|puis|poi) (?=[\d(])")
+_NEXT_STEP = re.compile(r" ?(?:;|, |,(?=√)|→|⇒)(?: ?(?:dann|then|puis|poi) )? ?| (?:und|and|et|e|dann|then|puis|poi) ?(?=[\d(√])")
 _WORKS = re.compile(r"[\d)]\^\(?-?\d|√\(?\d|[\d)] ?[+\-·:/] ?[\d(]|[\d)%] ?[^\W\d_]* ?[+\-·:/] ?[\d(]")
 
 
@@ -72,8 +72,17 @@ def _result(calculation: str, prompts: list[str]) -> list[str]:
     return list((worded_form if "%·" in calculation else written_form).calculated(calculation, prompts))
 
 
+# `C(6,2)`, whose comma is a point once the answer is normalized.
+_BINOMIAL = re.compile(r"(?<![a-z])c\((\d{1,2})[.,;] ?(\d{1,2})\)")
+
+
+def _worked_binomial(said: re.Match[str]) -> str:
+    return f"{math.comb(int(said.group(1)), int(said.group(2)))}·1"
+
+
 def _steps(answer: str, prompts: list[str]) -> Iterator[str]:
     said = worded_form.part_of(_TIMES_X.sub("·", answer.replace("÷", ":")))  # `8% von 120=9.6;…`
+    said = _BINOMIAL.sub(_worked_binomial, said)  # `C(6,2)=15;C(6,3)=20;15+20=35`
     # `180°-120°=60°;90°-60°=30°`: every number of an angle has its sign.
     degrees = "°" in said and not re.search(r"sin|cos|tan|'", said)
     if degrees:
@@ -94,6 +103,60 @@ def _steps(answer: str, prompts: list[str]) -> Iterator[str]:
             found = [step.rpartition("=")[2]]
         results.append(found[0])
     yield f"{results[-1]}°" if degrees and answer.endswith("°") else results[-1]
+
+
+_BETWEEN_STEPS = re.compile(
+    r"\s*(?:;|,\s|→|⇒|[=-]>|\n)\s*(?:(?:dann|also|then|so|donc|puis|quindi|poi)\s+)?"
+    r"|\s+(?:und|and|et|e|dann|also|then|so|donc|puis|quindi|poi)\s+"
+)
+_NAMES_FIRST = re.compile(r"(?!(?:sin|cos|tan)\b)[^\W\d_][^=;]*=|[|∠][^=;]+=")
+_DERIVATIVE = re.compile(r"f'\(x\)=(.+)")
+
+
+def _is_the_derivative(term: str, prompt: str) -> bool:
+    """Whether a term is the derivative of the prompt's `f(x)`, by its slope at some places."""
+    function = re.search(r"\$\s*f\s*\(x\)\s*=([^$=]+)\$", prompt)
+    if function is None:
+        return False
+    near = 1e-4
+    for place in (0.5, 1, 2):
+        before, after = (_worth(_plain(function.group(1)), "x", f"{place + by:.4f}") for by in (-near, near))
+        slope = _worth(term, "x", str(place))
+        if before is None or after is None or slope is None or abs((after - before) / (2 * near) - slope) > 1e-4 * max(1, abs(slope)):
+            return False
+    return True
+
+
+def _is_right_step(step: str, prompts: list[str]) -> bool:
+    said = _BINOMIAL.sub(_worked_binomial, worded_form.part_of(_TIMES_X.sub("·", step.replace("÷", ":"))))
+    if "=" not in said:
+        return False
+    if (derivative := _DERIVATIVE.fullmatch(said)) is not None:
+        return _is_the_derivative(derivative.group(1), prompts[0])
+    if "°" in said and not re.search(r"sin|cos|tan|'", said):
+        said = said.replace("°", "")
+    if _WORKS.search(said.partition("=")[0]) and _result(said, prompts):
+        return True
+    worth = [formula_form.angle_value(side) for side in said.split("=")]
+    return re.search(r"sin|cos|tan|√", said) is not None and None not in worth and all(
+        _is_true(worth[0], "=", value) for value in worth[1:]
+    )
+
+
+def after_steps(submitted: str, prompts: Iterable[str], normalize: Callable[[str], str]) -> str | None:
+    """`U=3·8=24` of `2·4=8; U=3·8=24`: what follows as it was typed, where it begins with a name
+    and every step before it is a right calculation without one."""
+    asked = list(dict.fromkeys(prompts))
+    if not asked or len(submitted) > _LONGEST:
+        return None
+    start = 0
+    for count, end in enumerate(_BETWEEN_STEPS.finditer(submitted)):
+        if count == _MOST_STEPS or not _is_right_step(normalize(submitted[start : end.start()]), asked):
+            return None
+        start = end.end()
+        if _NAMES_FIRST.match(submitted, start) is not None:
+            return submitted[start:]
+    return None
 
 
 _SIGN = re.compile(r"([=<>≤≥])")
@@ -645,8 +708,15 @@ def _ordinals_joined(prompt: str) -> str:
 
 def _of_another_place(submitted: str, prompt: str) -> bool:
     """Whether `a_1=30` names another term than the sixth one asked for, or one term for a sum."""
-    said = re.match(r"\s*([abuS])\s*_?\s*\{?(\d+)\}?\s*=", submitted)
     question = _question(_ordinals_joined(prompt))
+    if (named := re.match(r"\s*([A-Za-z])\s*_?\s*\{?(\d+)\}?\s*=", submitted)) is not None:
+        if re.search(r"\bwie gross ist (?:die differenz der arithmetischen|der quotient der geometrischen) folge\b", question):
+            return named.group(1) in "abu"  # `a_1=4` for the common difference
+        if (one := re.search(r"\bwie gross ist die (erste|zweite|dritte) zahl ?\?", question)) is not None:
+            return named.group(2) != str(("erste", "zweite", "dritte").index(one.group(1)) + 1)
+        if (last := re.search(r"\bwie gross ist diese summe für \$?n=(\d+)\b", question)) is not None:
+            return named.group(1) in "sS" and named.group(2) != last.group(1)
+    said = re.match(r"\s*([abuS])\s*_?\s*\{?(\d+)\}?\s*=", submitted)
     if said is None or not _ABOUT_A_SEQUENCE.search(_low(prompt)) or re.search(r"[abs]_?\d", question):
         return False
     letter, place = said.groups()
@@ -690,6 +760,14 @@ _NO_FORCE = re.compile(
 )
 
 
+def names_another_length(submitted: str, prompt: str, locale: str | None) -> bool:
+    """Whether `h=16 cm` or `l=16 cm` is given for a width; `l` is a width in French and Italian."""
+    said = re.match(r"\s*([hHlL])\s*=", submitted)
+    return said is not None and re.search(r"\bwie breit ist\b", _question(prompt)) is not None and (
+        said.group(1) in "hH" or locale not in {"fr", "it"}
+    )
+
+
 def _names_a_force(submitted: str, prompt: str) -> bool:
     """Whether `F=0.05 T` is given for a flux density, a momentum, a speed or a wavelength."""
     question = _question(prompt)
@@ -703,7 +781,9 @@ def is_another(submitted: str, key: str, prompt: str) -> bool:
     """Whether an answer has the right numbers but says another thing with them."""
     if _of_another_one(submitted, prompt) or _names_a_force(submitted, prompt):
         return True
-    if _HOURS_LONG.fullmatch(submitted) and re.search(r"\bwie ?viel uhr ist\b", _question(prompt)):
+    if _HOURS_LONG.fullmatch(submitted) and re.search(
+        r"\bwie ?viel uhr\b|\bwelche uhrzeit\b|\bwie spät ist\b", _question(prompt)
+    ):
         return True  # `13 Stunden` is no time of day
     if _of_another_place(submitted, prompt) or _too_exact(submitted, prompt):
         return True

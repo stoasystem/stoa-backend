@@ -824,7 +824,11 @@ def unit_written(word: str) -> str | None:
 
 def _names_counted(rest: list[str], counted: _Counted, *, singular: bool) -> bool:
     """Whether the words after an answer's number are what the question counts."""
-    if counted.gloss is not None and " ".join(rest) == counted.gloss:
+    if counted.gloss is not None and (
+        " ".join(rest) == counted.gloss
+        # `1 main clause`
+        or singular and len(rest) == len(gloss := counted.gloss.split()) and _same_words(rest, gloss, singular=True)
+    ):
         return True
     if counted.unit is not None:
         return any(

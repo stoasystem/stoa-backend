@@ -7,6 +7,7 @@
 - **percentages step by step**: `40%=20; 10%=5; 100%=50`;
 - **the value of a sine first**: `sin(30°)=0.5; 0.4·0.5·0.5=0.1`;
 - **an inequality solved**: `0.15x≥3; x≥20`;
+- **a calculation with `i`**: `(2-i)²=4-4i+i²=3-4i`;
 - **an angle called `x`**: `x=90-65=25` for `$\\angle P$`.
 
 Every side and every step has to be true. What a reading leaves is judged like any other answer.
@@ -141,11 +142,92 @@ def _angle_as_x(answer: str, prompts: list[str]) -> Iterator[str]:
         yield answer[2:]
 
 
+_COMPLEX = re.compile(r"[\d.i+\-·()^]+")
+_COMPLEX_PART = re.compile(r"\d+(?:\.\d+)?|[i+\-·()^]")
+
+
+def _complex_value(text: str) -> complex | None:
+    """What a calculation with `i` comes to: numbers, `i`, `+ - ·`, brackets and small powers."""
+    said = text.replace(" ", "")
+    if not _COMPLEX.fullmatch(said) or len(said) > 60:
+        return None
+    parts = _COMPLEX_PART.findall(said)
+    if "".join(parts) != said:
+        return None
+    at = 0
+
+    def ahead() -> str:
+        return parts[at] if at < len(parts) else ""
+
+    def factor() -> complex:
+        nonlocal at
+        part = ahead()
+        at += 1
+        if part == "(":
+            value = total()
+            if ahead() != ")":
+                raise ValueError(text)
+            at += 1
+        elif part == "i":
+            value = 1j
+        else:
+            value = complex(float(part))  # an operator is no number: ValueError
+        if ahead() == "^":
+            power = parts[at + 1] if at + 1 < len(parts) else ""
+            if power not in {"2", "3", "4"}:
+                raise ValueError(text)
+            at += 2
+            product = value
+            for _ in range(int(power) - 1):
+                product *= value
+            value = product
+        return value
+
+    def product() -> complex:
+        nonlocal at
+        value = factor()
+        while ahead() and ahead() not in "+-)":
+            if ahead() == "·":
+                at += 1
+            value *= factor()
+        return value
+
+    def total() -> complex:
+        nonlocal at
+        value: complex = 0
+        sign = 1
+        if ahead() in ("+", "-"):
+            sign = -1 if ahead() == "-" else 1
+            at += 1
+        value = sign * product()
+        while ahead() in ("+", "-"):
+            sign = -1 if ahead() == "-" else 1
+            at += 1
+            value += sign * product()
+        return value
+
+    try:
+        value = total()
+    except (ValueError, OverflowError):
+        return None
+    return value if at == len(parts) else None
+
+
+def _with_i(answer: str, prompts: list[str]) -> Iterator[str]:
+    """`(2-i)²=4-4i+i²=3-4i`, where the prompt gives an expression with `i`."""
+    *calculation, last = answer.split("=")
+    if not calculation or "i" not in answer or not re.search(r"[\di)] ?[+\-·(]", calculation[-1]) or re.search(r"\$[^$]*(?<![a-zA-Z\\])i(?![a-zA-Z])[^$]*\$", prompts[0]) is None:
+        return
+    values = [_complex_value(side) for side in (*calculation, last)]
+    if None not in values and all(abs(value - values[0]) < 1e-9 for value in values):  # type: ignore[operator]
+        yield last
+
+
 def readings(answer: str, prompts: Iterable[str]) -> Iterator[str]:
     """What normalized working comes to. The first prompt is the German one."""
     asked = list(dict.fromkeys(prompts))
     if not asked or len(answer) > _LONGEST:
         return
     for rule in (_scientific_result, _with_roots, _binary, _chance_worked_out, _percent_by_percent, _function_first,
-                 _inequality_solved, _angle_as_x):
+                 _inequality_solved, _angle_as_x, _with_i):
         yield from rule(answer, asked)

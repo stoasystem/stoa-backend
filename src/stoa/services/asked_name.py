@@ -749,6 +749,8 @@ def _of_its_kind(quantity: _Quantity, question: str, text: str) -> _Quantity:
         names |= {"δu", "δv"}
     if quantity.strict and (whose := re.search(r"\b(?:von|des|der) (?:[A-ZÄÖÜ]\w+ )?\$([A-Z])\$", question)) is not None:
         names |= {f"{name}{whose.group(1).lower()}" for name in names if len(name) == 1}  # `v_B` for train `$B$`
+    if "uq" in names and re.search(r"Quellenspannung|\binduzierte Spannung|Induktionsspannung", question):
+        names |= {"emk", "emf", "fem", "fém", "f.é.m.", "f.e.m.", "f.é.m", "f.e.m", "ε"}
     if "geschwindigkeit" in names and "Bezugssystem" in question:
         names |= {"vrel"}
     ends = _BETWEEN_ENDS.search(question)
