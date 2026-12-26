@@ -855,6 +855,12 @@ _LIKE_VALUES = re.compile(
 )
 
 
+_TWO_THINGS = re.compile(
+    r"\breihenfolge\b(?! beliebig)|\bder reihe nach\b|\bzuerst\b|\$[a-z]\$(?:(?:-| und)[^.?]*|, )\$[a-z]\$"
+    r"|\(x ?[;,|] ?y\)|\$x\$; \$y\$|(?<!-)\bkoordinaten (?:von|hat|des)\b|\bkoeffizient\w* [^.?]*\bund\b"
+)
+
+
 def names_two_alike(answer: str, key: str, by_author: frozenset[tuple[str, ...]], prompt: str) -> bool:
     """Whether `m=-3;m=-1` gives one letter to values of two things, `$m$ und die $x$-Koordinate`.
     Two values of one unknown have one name, and `k=3+1;k=4` is one value worked out."""
@@ -864,7 +870,8 @@ def names_two_alike(answer: str, key: str, by_author: frozenset[tuple[str, ...]]
     if len(items) < 2 or not all(items) or len({item.group(1) for item in items if item}) > 1:
         return False
     name = items[0].group(1) if items[0] else ""
-    return (name,) * len(items) not in by_author and _LIKE_VALUES.search(_low(prompt)) is None
+    text = _low(prompt)
+    return (name,) * len(items) not in by_author and _LIKE_VALUES.search(text) is None and _TWO_THINGS.search(text) is not None
 
 
 def gives_a_length_in_degrees(answer: str, prompt: str) -> bool:

@@ -256,6 +256,30 @@ EXERCISES = {'kb-m-234-q4': {'prompt': 'Die Parabel $y=x^{2}-2x+m$ schneidet die
                                                     'Trouve $k$.'},
                                    'it': {'prompt': 'Il valore minimo di $y=x^{2}+2x+k$ è 3. Trova '
                                                     '$k$.'}}},
+ 'kb-m-219-q3': {'prompt': 'Bringe die Gleichung $2x(x-1)=3-x$ auf die allgemeine Form '
+                           '$ax^{2}+bx+c=0$ $(a>0)$ und gib $a$, $b$, $c$ an (durch ein Semikolon '
+                           'getrennt).',
+                 'correct_answer': '2; -1; -3',
+                 'accepted_answers': ['2;-1;-3',
+                                      '2 ; -1 ; -3',
+                                      '2 ;-1 ;-3',
+                                      '2, -1, -3',
+                                      'a=2; b=-1; c=-3',
+                                      'a=2;b=-1;c=-3',
+                                      'a=2, b=-1, c=-3',
+                                      '2x²-x-3=0'],
+                 'explanation': 'Klammern auflösen: $2x^{2}-2x=3-x$; alles auf eine Seite bringen '
+                                'und zusammenfassen: $2x^{2}-x-3=0$, also $a=2$, $b=-1$, $c=-3$.',
+                 'subject_id': 'mathematics',
+                 'translations': {'en': {'prompt': 'Write the equation $2x(x-1)=3-x$ in the '
+                                                   'general form $ax^{2}+bx+c=0$ $(a>0)$ and give '
+                                                   '$a$, $b$, $c$ (separated by a semicolon).'},
+                                  'fr': {'prompt': "Mets l'équation $2x(x-1)=3-x$ sous la forme "
+                                                   'générale $ax^{2}+bx+c=0$ $(a>0)$ et donne $a$, '
+                                                   '$b$, $c$ (séparés par un point-virgule).'},
+                                  'it': {'prompt': "Porta l'equazione $2x(x-1)=3-x$ nella forma "
+                                                   'generale $ax^{2}+bx+c=0$ $(a>0)$ e indica $a$, '
+                                                   '$b$, $c$ (separati da un punto e virgola).'}}},
  'kb-m-156-q3': {'prompt': 'Für welche $x$ ist der Bruchterm $\\frac{x+1}{x^{2}-4}$ nicht '
                            'definiert? (Mehrere Lösungen durch Semikolon trennen.)',
                  'correct_answer': '2; -2',
@@ -1012,6 +1036,7 @@ RIGHT = [
     ('kb-m-085-q2', ('de', 'en', 'fr', 'it'), 'a=3; b=4'),
     ('kb-m-100-q1', ('de', 'en', 'fr', 'it'), 'x=5; x=6'),
     ('kb-m-h025-q3', ('de', 'en', 'fr', 'it'), 'k=3+1; k=4'),
+    ('kb-m-219-q3', ('de', 'en', 'fr', 'it'), 'a=2; b=-1; c=-3'),
     ('kb-m-156-q3', ('de', 'en', 'fr', 'it'), 'x=2; x=-2'),
     ('kb-m-156-q3', ('de', 'en', 'fr', 'it'), 'x=2 oder x=-2'),
     ('kb-m-245-q2', ('de', 'en', 'fr', 'it'), '7; 40'),
@@ -1189,6 +1214,7 @@ WRONG = [
     ('kb-m-085-q2', ('de', 'en', 'fr', 'it'), 'm=3; m=4'),
     ('kb-m-085-q2', ('de', 'en', 'fr', 'it'), 'a=3; a=4'),
     ('kb-m-h025-q3', ('de', 'en', 'fr', 'it'), 'k=3+1; k=5'),
+    ('kb-m-219-q3', ('de', 'en', 'fr', 'it'), 'a=2; a=-1; a=-3'),
     ('kb-m-245-q2', ('de', 'en', 'fr', 'it'), '7°; 40'),
     ('kb-m-245-q2', ('de', 'en', 'fr', 'it'), '7°; 40°'),
     ('kb-m-278-q3', ('de', 'en', 'fr', 'it'), '8°; 10'),
