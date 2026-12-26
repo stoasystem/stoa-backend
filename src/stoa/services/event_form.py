@@ -1,0 +1,114 @@
+"""The event of a probability in the words of the question (stoa-backend#772).
+
+- **the same colour**: `P(gleiche Farbe)=1/3`;
+- **so many of a colour**: `P(2 rote)=5/14`, `P(rot, rot)=5/14`, `P(RR)=5/14`;
+- **a hit**: `P(trifft)=0.62` for a `Trefferwahrscheinlichkeit`;
+- **so many hits**: `P(X=0)=8/125`, `P(kein Treffer)=8/125` for `dreimal nicht zu treffen`;
+- **under a condition**: `P(>3|gerade)=2/3`.
+
+Another event, another number or another condition is no reading. What a reading leaves is judged
+like any other answer.
+"""
+
+from __future__ import annotations
+
+from collections.abc import Iterable, Iterator
+import re
+
+from stoa.services import written_form
+
+_LONGEST = 120
+_EVENT = re.compile(r"p\((.+)\)=([^=]+)")
+_NUMBERS = {"zwei": 2, "drei": 3, "vier": 4}
+
+
+def _same_colour(event: str, prompts: list[str]) -> bool:
+    return re.search(r"\bdass beide die gleiche farbe haben\b", written_form.question(prompts[0])) is not None and (
+        re.fullmatch(
+            r"(?:beide |both )?(?:die |the |la |lo )?(?:gleiche farbe|same colou?r|même couleur|stesso colore)"
+            r"|(?:beide )?(?:gleichfarbig|gleich)",
+            event,
+        ) is not None
+    )
+
+
+_DRAWS_SO_MANY = (
+    re.compile(r"\bwahrscheinlichkeit, (\d) (?P<colour>[^\W\d_]+?)e (?P<noun>[^\W\d_]+) zu ziehen\b"),
+    re.compile(r"\bdrawing (\d) (?P<colour>[^\W\d_]+) (?P<noun>[^\W\d_]+)"),
+    re.compile(r"\btirer (\d) (?P<noun>[^\W\d_]+) (?P<colour>[^\W\d_]+?)s\b"),
+    re.compile(r"\bestrarre (\d) (?P<noun>[^\W\d_]+) (?P<colour>[^\W\d_]+?)[ei]\b"),
+)
+_OF_A_COLOUR = re.compile(r"\b\d ([^\W\d_]+?)e(?: [^\W\d_]+)? und \d ([^\W\d_]+?)e\b")
+
+
+def _so_many(event: str, prompts: list[str]) -> bool:
+    asked = [draws.search(written_form.question(prompt)) for draws in _DRAWS_SO_MANY for prompt in prompts]
+    if not any(draws and draws.re is _DRAWS_SO_MANY[0] for draws in asked):
+        return False
+    for draws in filter(None, asked):
+        number, colour, noun = int(draws.group(1)), draws.group("colour"), draws.group("noun")
+        one = rf"{re.escape(colour)}(?:e[nrs]?|s|es|a|o|i)?"
+        if number > 4:
+            continue
+        if re.fullmatch(rf"{number} ?(?:mal |x |× ?)?(?:{one}(?: {noun})?|{noun} {one})", event) or re.fullmatch(
+            rf"{one}(?:(?: ?[,;.·+-] ?| (?:und|and|et|e) (?:dann )?){one}){{{number - 1}}}", event
+        ):
+            return True
+    given = _OF_A_COLOUR.search(written_form.low(prompts[0]))
+    first = next(draws for draws in asked if draws)
+    letter = first.group("colour")[0]
+    return (
+        given is not None
+        and first.group("colour") in given.groups()
+        and given.group(1)[0] != given.group(2)[0]
+        and re.fullmatch(rf"{letter}(?:[ ,;·]?{letter}){{{int(first.group(1)) - 1}}}|{first.group(1)} ?{letter}", event) is not None
+    )
+
+
+_HIT = re.compile(
+    r"(?:sie |er |she |he |elle |il |lei )?(?:trifft|treffer|hits?|scor(?:es?|ing)|marque[r]?|touche[r]?|panier|segna(?:re)?|canestro"
+    r"|colpisce|colpire|korb)"
+)
+_HITS = r"(?:treffer|hits?|mal treffen|mal trifft)"
+_NO_HIT = re.compile(r"x=0|0 " + _HITS + r"|keine? treffer|no hits?|nie treffen|trifft nie|dreimal nicht(?: treffen)?|3 ?(?:mal nicht|misses)")
+
+
+def _hits(event: str, prompts: list[str]) -> bool:
+    question = written_form.question(prompts[0])
+    if re.search(r"\b(?:ihre|seine|die) trefferwahrscheinlichkeit\b", question) and "nicht" not in question:
+        return _HIT.fullmatch(event) is not None
+    times = re.search(r"\b(zwei|drei|vier) unabhängigen schüssen (\w+)mal (nicht )?zu treffen\b", question)
+    if times is None or times.group(1) != times.group(2):
+        return False
+    if times.group(3):
+        return _NO_HIT.fullmatch(event) is not None and (times.group(1) == "drei" or "3" not in event and "drei" not in event)
+    return re.fullmatch(rf"x={_NUMBERS[times.group(1)]}|{_NUMBERS[times.group(1)]} {_HITS}", event) is not None
+
+
+_GREATER = r"(?:(?:x|zahl|augenzahl) ?)?(?:>|grösser als |greater than |supérieure? à |maggiore di ) ?"
+
+
+def _under_a_condition(event: str, prompts: list[str]) -> bool:
+    said, bar, given = (part.strip() for part in event.partition("|"))
+    asked = re.search(r"\bunter dieser bedingung die wahrscheinlichkeit, dass sie grösser als (\d+) ist\b",
+                      written_form.question(prompts[0]))
+    if not bar or asked is None or not re.fullmatch(_GREATER + asked.group(1), said):
+        return False
+    known = {
+        found.group(1)
+        for prompt in prompts
+        if (found := re.search(r"\b(?:augenzahl ist|result is|résultat est|risultato è) ([^\W\d_]+)[.;,]", written_form.low(prompt)))
+    }
+    return re.sub(r"^(?:x|zahl|augenzahl) (?:ist )?", "", given) in known
+
+
+def readings(answer: str, prompts: Iterable[str]) -> Iterator[str]:
+    """The value of a normalized `P(…)=…` whose event the question asks for. The first prompt is
+    the German one."""
+    asked = list(dict.fromkeys(prompts))
+    said = _EVENT.fullmatch(answer) if len(answer) <= _LONGEST else None
+    if said is None or not asked or "wahrscheinlichkeit" not in written_form.low(asked[0]):
+        return
+    event = said.group(1).strip()
+    if any(rule(event, asked) for rule in (_same_colour, _so_many, _hits, _under_a_condition)):
+        yield said.group(2)

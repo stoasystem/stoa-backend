@@ -145,7 +145,7 @@ import re
 import unicodedata
 from typing import Any
 
-from stoa.services import asked_form, asked_name, formula_form, letter_form, question_form, rounded_form, solution_form, value_form, worded_form, working_form, written_form
+from stoa.services import asked_form, asked_name, event_form, formula_form, letter_form, question_form, rounded_form, solution_form, value_form, worded_form, working_form, written_form
 
 #: How many alternative answers one exercise may list, and how long each may be.
 MAX_ACCEPTED_ANSWERS = 20
@@ -697,6 +697,8 @@ def judge_challenge(
         return False  # `1+1=2√2`
     if typed and solution_form.is_on_the_other_axis(normalize_answer(submitted), by_author, asked):
         return False  # `x=2` for `y=2`
+    if typed and solution_form.names_another_length(submitted, asked, locale):
+        return False  # `h=16 cm` for a width
     if typed and value_form.names_the_other_function(submitted, asked):
         return False  # `F(2)=1` for `$f(2)$`
     if typed and formula_form.names_its_place(normalize_answer(submitted), asked):
@@ -713,6 +715,11 @@ def judge_challenge(
             and (not typed or asked_name.allows(answer, asked, by_author, names, points))
             and judge_unordered(answer, (key, *alternatives), degrees=degrees)
         )
+
+    if typed and (rest := solution_form.after_steps(submitted, prompts, normalize_answer)) is not None and judge_challenge(
+        rest, challenge, locale=locale
+    ):
+        return True  # `2·4=8; U=3·8=24`
 
     written = [submitted]
     if locale == "en":
@@ -771,6 +778,7 @@ def judge_challenge(
                 *value_form.readings(answer, asked),
                 *question_form.readings(answer, prompts),
                 *working_form.readings(answer, prompts),
+                *event_form.readings(answer, prompts),
                 *asked_name.readings(answer, asked, names, points),
                 *asked_form.readings(answer, prompts, figure),
             )
