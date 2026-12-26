@@ -464,7 +464,7 @@ def _from_there(answer: str, prompts: list[str]) -> Iterator[str]:
     `30 m südlich`."""
     asked = written_form.directions_asked(prompts[0])
     said = re.fullmatch(
-        rf"(?:à |a )?(\d+(?:\.\d+)? ?(?:k?m|(?:kilo)?met(?:er|ers|res?|ri|ro)|(?:kilo)?mètres?)) (?:([^\d]+?) )?{_DIRECTION_FROM}((?:[^\W\d_]+ )?[^\W\d_]+?)(?: entfernt| away)?",
+        rf"(?:à |a )?(\d+(?:\.\d+)? ?(?:k?m|(?:kilo)?met(?:er|ers|res?|ri|ro)|(?:kilo)?mètres?)) (?:([^\d]+?) )?{_DIRECTION_FROM}((?:[^\W\d_]+ )?(?!(?:entfernt|away|bist|are|is|es|sei)\b)[^\W\d_]+)(?: entfernt| away)?",
         answer,
     )
     if said is None or len(asked) != 1 or re.search(r"\bwie viele (?:kilo)?meter \w+lich v", written_form.question(prompts[0])) is None:

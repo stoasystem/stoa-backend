@@ -201,9 +201,11 @@ def _zero_of_the_derivative(answer: str, prompts: list[str]) -> Iterator[str]:
         return
     equations = [f"{said.group(1)}=0", *steps] if said.group(2) else steps
     yield ";".join(equations)
+    if len(equations) < 3:
+        return
     *equations, solution, value = equations
     solved, worth = re.fullmatch(rf"x=({_NUMBER})", solution), re.fullmatch(rf"f\(({_NUMBER})\)=.+", value)
-    if not equations or solved is None or worth is None or solved.group(1) != worth.group(1):
+    if solved is None or worth is None or solved.group(1) != worth.group(1):
         return
     if all(
         "x" in step and not step.startswith("x=") and solution_form.holds(step, "x", solved.group(1))
