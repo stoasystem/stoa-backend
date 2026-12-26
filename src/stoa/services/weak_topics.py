@@ -22,8 +22,8 @@ memory, the hint an Ask answer gets and the practice recommendations - asks
   never answered right since still counts.
 - **Score**: each mistake that still counts weighs `MISTAKE_POINTS`, each
   knowledge point an Ask answer named `ASKED_POINTS` (a question row from the
-  retired flow counts as an Ask record). `count` is how many of those pieces
-  of evidence there are.
+  retired flow counts as an Ask record; the Ask hint no longer reads those,
+  #830). `count` is how many of those pieces of evidence there are.
 - **Window**: evidence from the last `WINDOW` before the evidence's `now`,
   unless the reader passes its own `since` / `until`. Evidence whose moment
   cannot be read falls in no window.

@@ -11,6 +11,7 @@ import json
 from typing import TYPE_CHECKING, Any
 from uuid import uuid4
 
+from stoa.db import table as db_table
 from stoa.db.dynamodb import stored_int
 from stoa.db.repositories import (
     adaptive_learning_repo,
@@ -167,20 +168,34 @@ def _question_rows(student_id: str) -> list[dict[str, Any]]:
 def weak_topics(student_id: str, *, locale: str) -> list[dict[str, Any]]:
     """The student's weak topics, as `get_memory_summary` reports them, named in `locale`.
 
-    They come from the student's own evidence alone - their questions, their
-    mistakes and what their Ask answers named - through `weak_topics` (#673),
-    so this reads only the student's partitions and the catalog.
-    `get_memory_summary` also builds practice recommendations, which list the
-    subject's exercises once per weak topic and scan the table for the
-    student's assignments; a question's answer, which needs only these, must
-    not wait for that (#496).
+    They come from the student's own evidence alone - their mistakes and what
+    their Ask answers named - through `weak_topics` (#673), so this reads only
+    the student's partitions and the catalog. `get_memory_summary` also builds
+    practice recommendations, which list the subject's exercises once per weak
+    topic and scan the table for the student's assignments; a question's
+    answer, which needs only these, must not wait for that (#496).
+
+    The student waits for this while their question is sent, so its two long
+    reads, both growing with what the student does, run side by side (#830).
+    It does not look for question rows of the retired flow: nothing writes
+    them any more, and looking walks the whole student index once again. Where
+    a student still has some, `get_memory_summary` counts them and this does
+    not. Of the Ask records it reads the days `WINDOW` covers; the rule itself
+    drops what is older by the hour.
     """
     evidence = student_evidence.for_student(student_id, locale=locale)
-    found = weak_topics_projection.for_student(
-        evidence,
-        [*_question_rows(student_id), *asked_knowledge_repo.list_for_student(student_id)],
-        locale=locale,
+    since = (evidence.now - weak_topics_projection.WINDOW).date().isoformat()
+    answers, asked = db_table.side_by_side(
+        [
+            # First: it reads side by side itself, the catalog beside the answers.
+            lambda: evidence.read_all(("attempts",)),
+            lambda: asked_knowledge_repo.list_for_student(student_id, since=since),
+        ]
     )
+    for outcome in (answers, asked):
+        if isinstance(outcome, Exception):
+            raise outcome
+    found = weak_topics_projection.for_student(evidence, asked, locale=locale)
     return [learning_profile_service.weak_topic_response(topic) for topic in found[:10]]
 
 

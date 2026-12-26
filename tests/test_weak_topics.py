@@ -311,9 +311,6 @@ def test_the_learning_profile_and_the_ask_hint_read_the_projection(
     evidence = student.evidence()
     fake_evidence.install(monkeypatch, evidence)
     monkeypatch.setattr(
-        adaptive_learning_service, "_question_rows", lambda _student_id: list(student.questions)
-    )
-    monkeypatch.setattr(
         adaptive_learning_service.asked_knowledge_repo,
         "list_for_student",
         lambda _student_id, **_k: list(student.asked),
