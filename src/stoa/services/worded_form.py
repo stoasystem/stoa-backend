@@ -409,6 +409,9 @@ def _typed(answer: str, _prompts: list[str]) -> Iterator[str]:
 
 
 _PREPOSITION = re.compile(r"(um|aus|an|in|auf|bei|by|from|on|de|di|del|da|en|à|a) (?=\S)")
+# `nach 20 Tagen` for `Nach wie vielen Tagen`, in every language; `mit 15 km/h`.
+_AFTER = re.compile(r"(?:nach|after|après|au bout de|dopo) (?=\S)")
+_AT_A_SPEED = re.compile(r"(?:mit|with|at|avec|con) (?=\S)")
 _ASKS_WITH = r"\b{} (?:wie ?viel|welche|how m|what|which|combien|quel|quant|quale|che )"
 _MORE = re.compile(r" (?:mehr|more|de plus|in più)$")
 _ASKS_MORE = re.compile(r"\bum wie ?viel\w*\b.*\b(?:mehr|höher|grösser|länger|älter|schwerer|teurer)\b", re.I)
@@ -422,6 +425,9 @@ def _with_preposition(answer: str, prompts: list[str]) -> Iterator[str]:
     ):
         said = answer[lead.end() :]
         yield said
+    for asks, words in (("nach", _AFTER), ("mit", _AT_A_SPEED)):
+        if (word := words.match(answer)) is not None and re.search(rf"\b{asks} wie ?viel", _lower(prompts[0])):
+            yield answer[word.end() :]
     if _MORE.search(said) and any(_ASKS_MORE.search(prompt) for prompt in prompts):
         yield _MORE.sub("", said)
 

@@ -224,6 +224,7 @@ _FORCES = tuple(
         (r"zugkraft|\w*seil(?:s|es)?\b|schnur", "t fs ft fz fseil fzug"),
         (r"lorentz|leiter|draht", "fl"),
         (r"auftrieb", "fa fb"),
+        (r"coulombkraft", "fc fe fel felek"),
         (r"zentripetal", "fz fc fr"),
     )
 )
@@ -619,6 +620,9 @@ def _read(prompt: str) -> _Named:
         never |= {f"{name}{index}" for name in quantity.names if len(name) == 1 for index in "01"} | {"n0", "n1"}
     if _BETWEEN_ENDS.search(question) and "indu" not in question:
         never |= {"u0"}  # the voltage of the source
+    if re.search(r"\b(?:Differenz|Unterschied) (?:der|zwischen)\b", question):
+        # `Klasse A`, `Klasse B`: neither is the difference of the two.
+        never |= {letter.lower() for letter in re.findall(r"\b[A-ZÄÖÜ][a-zäöü]+ ([A-Z])\b", re.sub(_FORMULA, " ", text))}
     if "ffektivwert" in question:
         never |= {"i0", "u0"}  # the greatest value
     orders = tuple(
@@ -731,6 +735,12 @@ def _of_its_kind(quantity: _Quantity, question: str, text: str) -> _Quantity:
     names = quantity.names
     if "epot" in names and _ABOUT_VOLTAGE.search(text):
         names -= {"u", "δu"}  # `U` is the voltage there
+    if "uind" in names and re.search(r"\bspannung zwischen\b|potentialdifferenz", question, re.IGNORECASE):
+        names |= {"δu", "δv"}
+    if quantity.strict and (whose := re.search(r"\b(?:von|des|der) (?:[A-ZÄÖÜ]\w+ )?\$([A-Z])\$", question)) is not None:
+        names |= {f"{name}{whose.group(1).lower()}" for name in names if len(name) == 1}  # `v_B` for train `$B$`
+    if "geschwindigkeit" in names and "Bezugssystem" in question:
+        names |= {"vrel"}
     ends = _BETWEEN_ENDS.search(question)
     if "uind" in names and ends is not None:
         names |= {f"u{''.join(ends.groups()).lower()}"}
@@ -752,6 +762,8 @@ def _of_its_kind(quantity: _Quantity, question: str, text: str) -> _Quantity:
         kinetic = re.search(r"kinetisch|bewegungsenergie", question, re.IGNORECASE)
         if potential:
             names = names - _KINETIC | (_POTENTIAL if not kinetic else frozenset())
+            if re.search(r"\$g\b", text) and not kinetic:
+                names |= {"gpe"}  # `gravitational potential energy`
         if kinetic:
             names = names - _POTENTIAL | (_KINETIC if not potential else frozenset())
     elif "maximum" in names:
