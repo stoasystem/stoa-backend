@@ -295,6 +295,9 @@ def _rest(answer: str, prompts: list[str]) -> Iterator[str]:
 def _worth(side: str) -> tuple[Fraction, str | None] | None:
     """What a side of a calculation comes to, and the kind of its unit: `2·150 g` is
     `(300000, "mass")`; `None` where the units do not go together."""
+    if (size := re.fullmatch(r"\|([\d.+\-·:/() ]+)\|", side)) is not None:
+        value = worded_form.value_of(size.group(1))  # `|6-2|`
+        return None if value is None else (abs(value), None)
     kinds: set[str] = set()
     known = True
 
@@ -571,7 +574,11 @@ def _each_period(answer: str, prompts: list[str]) -> Iterator[str]:
         if re.search(rf"\bwie ?viele {german}", question) or not re.search(
             rf"\b(?:pro|je) {german}\b|\b{adverb}(?:e[nrs]?)?\b",
             re.sub(rf"\d[\d.,]* ?[^\s\d]+ (?:pro|je) {german}\b", "", question),
-        ) and not re.search(rf"\bin einem {german}\b|\bin einer {german}\b", question):
+        ) and not re.search(rf"\bin einem {german}\b|\bin einer {german}\b", question) and not (
+            # `täglich $x$ km`, where the question is `$x$`.
+            (daily := re.search(rf"\b(?:{adverb}|pro {german}) \$([a-z])\$", prompts[0], re.IGNORECASE))
+            and f"${daily.group(1)}$" in question
+        ):
             continue
         said = re.fullmatch(rf"(-?\d.*?) ?(?:/ ?|\b{_EACH} |\ball')(?:{names})", answer)
         if said is not None and _A_RATE.search(said.group(1)) is None:

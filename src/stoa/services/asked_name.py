@@ -50,6 +50,7 @@ _SUPERSCRIPT = re.compile(r"[⁰¹²³⁴⁵⁶⁷⁸⁹]+")
 def _canonical(formula: str) -> str:
     """A formula or a name, however typed, in one writing; empty if it cannot be read."""
     text = _LATEX_DROPPED.sub("", formula.replace("\\{", "").replace("\\}", ""))
+    text = re.sub(r"_\{(\w+)\}", r"_\1", text)
     text = re.sub(r"\\[dt]?frac\s*\{([^{}]*)\}\s*\{([^{}]*)\}", r"\1/\2", text)
     text = re.sub(
         r"\\([A-Za-z]+)",
@@ -239,7 +240,7 @@ _WORD_INDEX = tuple(
     for asked, indices in (
         (r"höchst|maximal|grösste", "max m"),
         (r"mindest|minimal|kleinste", "min"),
-        (r"gesamt|hauptleitung", "ges tot total"),
+        (r"gesamt|hauptleitung|zuleitung", "ges tot total"),
         (r"durchschnitt|mittlere", "m moy med avg mittel"),
         (r"elektrisch|\barbeit\b[^?]*\bverrichtet der strom\b", "el elek"),
         (r"effektivwert", "eff rms"),
@@ -250,6 +251,7 @@ _NO_LENGTH = "v t m n k i w ω σ μ α β γ φ θ"
 _LENGTH_NAMES = tuple(
     (re.compile(asked, re.IGNORECASE), names)
     for asked, names in (
+        (r"abgelenkt|ablenkung", "δy ablenkung deflection déviation deviazione"),
         (r"tief", "tiefe depth profondeur profondità"),
         (r"höhe|\bhoch\b", "höhe height hauteur altezza"),
         (r"\blang\b|länge", "länge length longueur lunghezza"),
@@ -1194,7 +1196,7 @@ def _chain(
         return
     if len(rest) == 2 and _canonical("=".join(rest)) in map(_canonical, re.findall(_FORMULA, prompt)):
         yield rest[1]
-    elif re.match(r"[\d(√-]", rest[0]):
+    elif re.match(r"[\d(√|-]", rest[0]):
         yield "=".join(rest)
 
 

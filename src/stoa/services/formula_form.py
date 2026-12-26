@@ -174,7 +174,8 @@ def _with_pi(answer: str, prompts: list[str]) -> Iterator[str]:
 
 
 _FUNCTION = re.compile(r"(sin|cos|tan) ?(-?(?:\d+(?:\.\d+)?|π)°?(?:/\d+)?)(?![\d.°])")
-_FUNCTIONS = {"sin": math.sin, "cos": math.cos, "tan": math.tan}
+_FUNCTIONS = {"sin": math.sin, "cos": math.cos, "tan": math.tan, "root": math.sqrt}
+_HIGHEST_POWER = 12
 # `sin(45°)`, `sin 45°` with the angle, which may be a calculation itself.
 _ANY_FUNCTION = re.compile(r"(?:sin|cos|tan) ?(?:\([^()]*\)|-?[\d.]+°?|π)")
 _PLAIN = {ast.Add: lambda a, b: a + b, ast.Sub: lambda a, b: a - b, ast.Mult: lambda a, b: a * b,
@@ -188,7 +189,7 @@ def angle_value(text: str, given: dict[tuple[str, str], str] | None = None) -> f
     def of(node: ast.expr) -> float:
         if isinstance(node, ast.BinOp) and isinstance(node.op, ast.Pow):
             base, power = of(node.left), of(node.right)
-            if power not in range(5) or abs(base) > 1e6:
+            if power not in range(_HIGHEST_POWER + 1) or abs(base) > 1e6:
                 raise ValueError(text)
             return base ** int(power)
         if isinstance(node, ast.BinOp) and type(node.op) in _PLAIN:
@@ -206,7 +207,8 @@ def angle_value(text: str, given: dict[tuple[str, str], str] | None = None) -> f
         plain = re.sub(rf"{function} ?(?:\({angle}°\)|{angle}°)", f"({value})", plain)
     plain = _FUNCTION.sub(r"\1(\2)", plain).replace("^", "**")
     plain = re.sub(r"(\d+(?:\.\d+)?)°", rf"(\1*{math.pi}/180)", plain).replace("π", f"({math.pi})")
-    plain = re.sub(r"(?<=[\d)]) ?(?=\(|sin|cos|tan)", "*", plain.replace("·", "*").replace(":", "/"))
+    plain = re.sub(r"√(\d+(?:\.\d+)?)", r"root(\1)", plain).replace("√(", "root(")
+    plain = re.sub(r"(?<=[\d)]) ?(?=\(|sin|cos|tan|root)", "*", plain.replace("·", "*").replace(":", "/"))
     try:
         return of(ast.parse(plain.strip(), mode="eval").body)
     except (SyntaxError, ValueError, KeyError, ArithmeticError):
@@ -258,6 +260,35 @@ def _angle_function(answer: str, prompts: list[str]) -> Iterator[str]:
         for side in calculation.split("=")
     ):
         yield (f"{name}=" if name else "") + last
+
+
+_ANGLE = r"(-?\d+(?:\.\d+)?)(?:°| ?grad| degrees?| degrés?| gradi)?"
+_ANGLE_AFTER_FUNCTION = re.compile(
+    rf"(sin|cos|tan) ?\(?([a-zα-ω])\)?=([^;,]+)(?:; ?|, | ?⇒ ?)(?:(\2)=)?{_ANGLE}"
+)
+_INVERSE = re.compile(rf"(?:arc ?|a)?(sin|cos|tan)(\^-1)? ?\(?([^()]+|[^()]*\([^()]*\)[^()]*)\)={_ANGLE}")
+
+
+def _angle_of_function(answer: str, prompts: list[str]) -> Iterator[str]:
+    """`cos(φ)=0;φ=90°` and `arccos(0)=90°` where an angle is asked for."""
+    if not re.search(r"winkel", _question(prompts[0]), re.IGNORECASE):
+        return
+    steps = _ANGLE_AFTER_FUNCTION.fullmatch(answer)
+    inverse = None if steps is not None else _INVERSE.fullmatch(answer)
+    if steps is not None:
+        function, _letter, values, name, angle = steps.groups()
+    elif inverse is not None and (answer.startswith("a") or inverse.group(2)):
+        function, _power, values, angle = inverse.groups()
+        name = None
+        if not (0 if function == "cos" else -90) <= float(angle) <= (180 if function == "cos" else 90):
+            return
+    else:
+        return
+    if function == "tan" and float(angle) % 180 == 90:
+        return
+    value = _FUNCTIONS[function](math.radians(float(angle)))
+    if all((worth := angle_value(side)) is not None and abs(worth - value) < 5e-3 for side in values.split("=")):
+        yield f"{name}={angle}°" if name else f"{angle}°"
 
 
 _CHANGE = re.compile(
@@ -335,9 +366,18 @@ def _sequence(answer: str, prompts: list[str]) -> Iterator[str]:
         yield match.group(2)
 
 
+#: `im 4. Monat`, `die 6. Reihe`.
+_ITS_PLACE = re.compile(r"\b(\d+)\. (?:Monat|Woche|Tag|Jahr|Reihe|Stufe|Figur|Runde|Schritt)\b")
+
+
 def names_its_place(answer: str, prompt: str) -> bool:
     """Whether an answer calls the `n`th value of a sequence `n` (`n=2n+1`) or the one of another
     place (`a_1=2n+1`), which is false."""
+    if (named := re.fullmatch(r"[a-z]_?\(?(\d+)\)?=.*", answer)) is not None and not re.search(r"\$[^$]*_", prompt):
+        # An ordinal's point ends no sentence.
+        place = _ITS_PLACE.findall(re.split(r"(?<=[.?!])(?<!\d\.)\s+(?=[A-ZÄÖÜ(])", prompt)[-1])
+        if len(place) == 1 and place[0] != named.group(1):
+            return True  # `a_1=130` for the 4th month
     return re.fullmatch(r"(?:n|[a-z]_?\(?\d+\)?)=.*\bn\b.*", answer) is not None and _ASKS_NTH.search(prompt) is not None
 
 
@@ -435,7 +475,7 @@ def _quadrant(answer: str, prompts: list[str]) -> Iterator[str]:
 
 
 _RULES = (
-    _without_formula, _with_pi, _angle_function, _change, _size, _resistor, _sequence,
+    _without_formula, _with_pi, _angle_function, _angle_of_function, _change, _size, _resistor, _sequence,
     _term_and_noun, _half_an_hour, _estimate, _each_worked_out, _share, _quadrant,
 )
 
