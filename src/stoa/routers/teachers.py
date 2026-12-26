@@ -1,10 +1,11 @@
 """Teacher routes — work queue, takeover, reply, resolve."""
 import logging
 
-from collections.abc import Mapping
+from collections.abc import Callable, Mapping
 from contextlib import suppress
 from datetime import datetime, timezone
 from decimal import Decimal
+from functools import partial
 from typing import Any, Literal, NamedTuple, Protocol, runtime_checkable
 
 from fastapi import APIRouter, Depends, Path, Query
@@ -680,31 +681,20 @@ async def get_help_request(
     `view=live` is the poll: it leaves the student's evidence unread, so
     `commonErrorCause` and `aiHelpedStars` come back empty.
     """
-    table = db_table.table()
-
     view = help_requests.teacher_view(authorized.value)
 
     conv_id = _required_text(view.conversation_id)
     student_id = _required_text(view.student_id)
-    student_profile = user_repo.get_user(student_id)
-    student_name = _text(
-        (student_profile or {}).get("name"), default="Student"
+    locale = locale_service.reader_locale(actor.user_id)
+    evidence = (
+        student_evidence.for_student(student_id, locale=locale, marks_rollups=False)
+        if view_mode == "full"
+        else None
     )
-
-    history = learning_session.history(conv_id)
-    try:
-        attachment_summaries = attachment_service.list_attachment_summaries(
-            [value for m in history for value in m.attachment_ids]
-        )
-    except AttachmentDecisionError as exc:
-        # The request opens without them rather than not at all: before #140
-        # the detail never read attachments.
-        logger.warning(
-            "help_request_attachment_summaries_unavailable code=%s detail=%s",
-            exc.code,
-            exc.internal_detail,
-        )
-        attachment_summaries = {}
+    content = evidence.content if evidence is not None else student_evidence.Content(locale=locale)
+    student_name, (history, attachment_summaries), replies, asked_records = _read_detail(
+        conv_id, student_id, evidence
+    )
     messages = [message_out(m, attachment_summaries) for m in history]
     notes = [
         _note_out(
@@ -715,15 +705,8 @@ async def get_help_request(
                 if value in attachment_summaries
             ],
         )
-        for reply in help_requests.replies(conv_id, table=table)
+        for reply in replies
     ]
-    # One evidence for the prep's items, read lazily: each reads what it needs once.
-    locale = locale_service.reader_locale(actor.user_id)
-    evidence = (
-        student_evidence.for_student(student_id, locale=locale) if view_mode == "full" else None
-    )
-    content = evidence.content if evidence is not None else student_evidence.Content(locale=locale)
-    asked_records = _asked_records(conv_id)
     asked = teacher_help_prep.questions(
         history, asked_at=_text(authorized.value.get("escalated_at")) or None
     )
@@ -756,6 +739,75 @@ async def get_help_request(
         ],
         askedStars=_asked_stars(asked_records, content),
     )
+
+
+#: What the prep judges the student by. Not `attempts`: every answer whole, with
+#: its exercise, was most of the time this page took (#839).
+_PREP_EVIDENCE = ("attempt_rollups", "wrong_answers", "progress", "star_quiz_outcomes")
+
+
+def _read_detail(
+    conversation_id: str, student_id: str, evidence: student_evidence.StudentEvidence | None
+) -> tuple[
+    str,
+    tuple[list[learning_session.Message], dict[str, AttachmentSummary]],
+    list[help_requests.Reply],
+    list[dict[str, Any]],
+]:
+    """The student's name, the messages, the replies and the asked records, read side by side.
+
+    With `evidence`, what the prep needs of it is read beside them. The name,
+    the messages and the replies fail the request when they cannot be read; the
+    other items open empty.
+    """
+    reads: list[Callable[[], Any]] = [
+        partial(_student_name, student_id),
+        partial(_messages, conversation_id),
+        partial(help_requests.replies, conversation_id),
+        partial(_asked_records, conversation_id),
+    ]
+    if evidence is not None:
+        # First: it reads side by side itself.
+        reads.insert(0, partial(_read_evidence, evidence))
+    outcomes = db_table.side_by_side(reads)[-4:]
+    for outcome in outcomes:
+        if isinstance(outcome, Exception):
+            raise outcome
+    name, messages, replies, records = outcomes
+    return name, messages, replies, records
+
+
+def _student_name(student_id: str) -> str:
+    return _text((user_repo.get_user(student_id) or {}).get("name"), default="Student")
+
+
+def _messages(
+    conversation_id: str,
+) -> tuple[list[learning_session.Message], dict[str, AttachmentSummary]]:
+    """The messages, and what to show of their attachments.
+
+    The request opens without the attachments rather than not at all: before
+    #140 the detail never read them.
+    """
+    history = learning_session.history(conversation_id)
+    try:
+        summaries = attachment_service.list_attachment_summaries(
+            [value for message in history for value in message.attachment_ids]
+        )
+    except AttachmentDecisionError as exc:
+        logger.warning(
+            "help_request_attachment_summaries_unavailable code=%s detail=%s",
+            exc.code,
+            exc.internal_detail,
+        )
+        summaries = {}
+    return history, summaries
+
+
+def _read_evidence(evidence: student_evidence.StudentEvidence) -> None:
+    """Read what the prep needs. What cannot be read is said by the item that asks for it."""
+    with suppress(Exception):
+        evidence.read_all(_PREP_EVIDENCE)
 
 
 # As many topics as a question's prep summary names.
