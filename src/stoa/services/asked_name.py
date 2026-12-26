@@ -404,6 +404,10 @@ def _spellings(formula: str) -> frozenset[str]:
     return frozenset(names)
 
 
+# `T=18 °C` for the `$y$` of a temperature, where a small `$t$` is the time.
+_TEMPERATURE = "T"
+
+
 @lru_cache(maxsize=4096)
 def _read(prompt: str) -> _Named:
     text = re.sub(r"(\d)\. (?=Glied)", r"\1.", unicodedata.normalize("NFC", prompt))
@@ -577,6 +581,12 @@ def _read(prompt: str) -> _Named:
     also |= _at_a_place(text, asked, also)
     if place:
         also |= {"x"}
+    if asked == {"y"} and (extreme := re.search(r"\b(höchst|tiefst)?temperatur\?", question, re.IGNORECASE)) and not any(
+        re.search(r"(?<![A-Za-z\\])T(?![A-Za-z])", formula) for formula in re.findall(_FORMULA, text)
+    ):
+        also |= {_TEMPERATURE}
+        if extreme.group(1):
+            also |= {"tmax" if extreme.group(1).lower() == "höchst" else "tmin"}
     also |= frozenset().union(*(_spellings(name) for name in _ALSO_ASKED.findall(asking)))
     also |= {f"{_canonical(name)}^2" for name in _ASKS_SQUARE.findall(asking)}
     if quantity is not None and "verschiebung" in quantity.names or re.search(
@@ -909,6 +919,10 @@ def _may_be(name: str, named: _Named, written: frozenset[str]) -> bool:
         return "N" in written
     if name in named.never:
         return False
+    if name == "ur" and "UR" not in written and {"Ur", "ur", "uR"} & written:
+        return False  # `U_r` is the voltage at the inner resistance, `U_R` the one outside
+    if name == "t" and _TEMPERATURE in named.also:
+        return "T" in written and "t" not in written
     if name in named.also:
         return True
     if named.asked:
