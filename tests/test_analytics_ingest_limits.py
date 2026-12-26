@@ -13,6 +13,7 @@ from decimal import Decimal
 from typing import Any
 
 import pytest
+import time_machine
 from fastapi import FastAPI
 from fastapi.testclient import TestClient
 
@@ -71,6 +72,17 @@ class _StatsTable:
 
     def update_item(self, **_kwargs: Any) -> dict[str, Any]:
         return {}
+
+
+@pytest.fixture(autouse=True)
+def _one_minute() -> Any:
+    """Every request of a test falls in one counting window.
+
+    The limit counts per whole minute, so by the real clock a test that posts
+    several times is let through whenever the minute turns between two posts.
+    """
+    with time_machine.travel(NOW, tick=False):
+        yield
 
 
 @pytest.fixture(autouse=True)
