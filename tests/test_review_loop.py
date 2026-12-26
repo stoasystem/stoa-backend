@@ -13,7 +13,7 @@ from fakes.dynamodb import FakeTable
 from stoa.db import table as db_table
 from stoa.db.repositories import review_repo
 from stoa.models.practice import ReviewDueResponse
-from stoa.services import review_scheduler, review_service, student_evidence
+from stoa.services import curriculum_service, review_scheduler, review_service, student_evidence
 
 NOW = datetime(2026, 3, 2, 9, 0, tzinfo=timezone.utc)
 
@@ -162,6 +162,10 @@ def test_a_scheduling_failure_does_not_cost_the_student_their_answer(monkeypatch
 
 def test_the_summary_counts_what_is_waiting(monkeypatch):
     use_table(monkeypatch)
+    lesson = {"id": CHALLENGE["lesson_id"], "unitId": "brueche-u1"}
+    monkeypatch.setattr(
+        curriculum_service, "list_catalog", lambda **_kwargs: {"lessons": [lesson]}
+    )
     review_service.record_answer(
         student_id="student-1", challenge=CHALLENGE, correct=False, answered_at=NOW
     )

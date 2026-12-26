@@ -562,6 +562,16 @@ def _within(raw: object, start: datetime, end: datetime) -> bool:
 # ── the value ──────────────────────────────────────────────────────────────
 
 
+@dataclass(frozen=True, slots=True)
+class ReviewSchedule:
+    """A student's review cards that count on a star, as three numbers."""
+
+    due: int
+    scheduled: int
+    #: When the next card not yet due is, as stored; empty when none is waiting.
+    next_due_at: str
+
+
 class _Failed:
     """A read that failed, kept so asking again does not read again."""
 
@@ -1166,24 +1176,43 @@ class StudentEvidence:
     def review_due_by_unit(self) -> dict[str, int]:
         """How many cards are due in each unit, by `card_unit`.
 
-        From the cards' due times alone (`review_due`) unless the cards were
-        read whole already.
+        From the cards' due times alone (`_card_times`).
         """
 
         def build() -> dict[str, int]:
             counts: dict[str, int] = {}
-            due = (
-                self.due_cards
-                if "review_cards" in self._partitions
-                else self._once("due_times", lambda: self._due(self._rows("review_due")))
-            )
-            for card in due:
+            for card in self._due(self._card_times()):
                 unit_id = self.card_unit(card)
                 if unit_id:
                     counts[unit_id] = counts.get(unit_id, 0) + 1
             return counts
 
         return self._once("review_due_by_unit", build)
+
+    @property
+    def review_schedule(self) -> ReviewSchedule:
+        """What the review reminder says: the stars' due counts added up, by one rule (#838).
+
+        A card that counts in no unit (`card_unit`) has no star to send the
+        student to, so it is not in these numbers either. It is kept, and
+        counts again once its lesson is back in the curriculum.
+        """
+
+        def build() -> ReviewSchedule:
+            times = [
+                str(card.get("due_at", "")) for card in self._card_times() if self.card_unit(card)
+            ]
+            return ReviewSchedule(
+                due=sum(self.review_due_by_unit.values()),
+                scheduled=len(times),
+                next_due_at=min((at for at in times if at > self.now.isoformat()), default=""),
+            )
+
+        return self._once("review_schedule", build)
+
+    def _card_times(self) -> list[dict[str, Any]]:
+        """Every card, for its due time and its lesson: `review_due`, unless read whole already."""
+        return self._rows("review_cards" if "review_cards" in self._partitions else "review_due")
 
 
 def for_student(

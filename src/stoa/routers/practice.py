@@ -1009,7 +1009,7 @@ async def get_due_review(
 async def get_review_summary(actor: Actor = Depends(_practice_read)):
     """How much review is waiting, for badges and prompts."""
     return ReviewSummaryResponse.model_validate(
-        review_service.review_summary(student_id=actor.user_id)
+        review_service.review_summary(student_id=actor.user_id, locale=_actor_locale(actor))
     )
 
 
