@@ -681,6 +681,13 @@ def _asked_angle(answer: str, prompts: list[str]) -> Iterator[str]:
     if (
         equals
         and name in _AN_ANGLE
+        and re.search(r"\bum wie viele grad schlägt (?:er|sie|es)\b[^?]*\baus ?\?", asked)
+    ):
+        yield value.strip()  # the angle a pointer moves by
+        return
+    if (
+        equals
+        and name in _AN_ANGLE
         and re.search(r"\bwie viele grad (?:hat|misst|beträgt)\b", asked)
         and re.search(r"winkel|\\angle", _low(prompts[0]))
         and not re.search(r"\bum wie ?viel|summe\b|\bzusammen\b|differenz|unterschied|temperatur|\bsich\b", asked)

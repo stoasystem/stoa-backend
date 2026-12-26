@@ -6,6 +6,9 @@
 - **the difference of what has a letter**: `B-A=0.15` for `Klasse A` and `Klasse B`, worked out;
 - **a value at a place**: `P(3)=24` for `$P$` at `$x=3$`;
 - **the property that is counted**: `3 negative` for `Wie viele der Zahlen sind negativ?`;
+- **how many of them**: `14 davon`, `3 sind negativ`, `zu einer Geraden`;
+- **the whole of a part**: `7/15 des Rechtecks`; the digit's place, `7 Einer`; the day, `17. August`;
+- **both kinds**: `5 Kaninchen und 3 Hühner`, where the two come to the prompt's total;
 - **what there is so much of**: `12 Liter Öl` where the prompt gives `30 Liter Öl`, `8 Winkelpaare`.
 
 What a reading leaves is judged like any other answer.
@@ -16,7 +19,7 @@ from __future__ import annotations
 from collections.abc import Iterable, Iterator
 import re
 
-from stoa.services import asked_form, written_form
+from stoa.services import asked_form, worded_form, written_form
 
 _LONGEST = 160
 _NUMBER = r"-?\d+(?:\.\d+)?"
@@ -105,7 +108,10 @@ _DESCRIBING = (
     r"(?:(?!(?:kein\w*|nicht|es|das|im|in|am|an|auf|not|no|in|at|on|pas|non|au|en|dans|nel\w*|al)\b)[^\W\d_]+ )?"
 )
 _COUNTS_WHAT_IS_SO = re.compile(rf"\bwie viele\b[^?]*\bsind {_DESCRIBING}([a-zäöüé]{{4,}}) ?\?")
-_SO_MANY = re.compile(r"(\d+) (?:(?:zahlen|numbers|nombres|numeri) )?((?:[^\W\d_]+ )?[^\W\d_]{4,})")
+_OF_THEM = r"(?:davon|von ihnen|of them|d'entre (?:eux|elles)|di (?:essi|esse|loro))"
+_SO_MANY = re.compile(
+    rf"(\d+) (?:(?:zahlen|numbers|nombres|numeri) )?(?:{_OF_THEM} )?(?:(?:sind|are|sont|sono) )?((?:[^\W\d_]+ )?[^\W\d_](?:[^\W\d_]|-){{2,}}[^\W\d_])"
+)
 
 
 def _so_many(answer: str, prompts: list[str]) -> Iterator[str]:
@@ -117,6 +123,129 @@ def _so_many(answer: str, prompts: list[str]) -> Iterator[str]:
         words = re.sub(r"(?<=\w{4})e$", "", said.group(2)) if at == 0 else said.group(2)
         if re.search(rf"(?<!\bnon )\b(?:sind|are|sont|sono) {_DESCRIBING}{re.escape(words)} ?\?", question):
             yield said.group(1)
+            return
+
+
+_SO_MANY_OF_THEM = re.compile(rf"(\d+) (?:{_OF_THEM}|([^\W\d_]{{3,}}))")
+_SO_MANY_IN_ALL = re.compile(r"\b(\w+) (?!davon\b)([^\W\d_]{3,})")
+
+
+def _of_them(answer: str, prompts: list[str]) -> Iterator[str]:
+    """`14 davon`, and `14 Personen` where the sentence before says of how many people."""
+    said = _SO_MANY_OF_THEM.fullmatch(answer)
+    if said is None or not re.search(r"\bwie viele davon\b", written_form.question(prompts[0])):
+        return
+    if said.group(2) is None:
+        yield said.group(1)
+        return
+    for prompt in prompts:
+        before = re.split(r"(?<=[.?!:]) ", written_form.low(prompt).partition(written_form.question(prompt))[0].strip())[-1]
+        counted = [noun for number, noun in _SO_MANY_IN_ALL.findall(before) 
+                   if (worded_form.whole_number(number) or 0) >= int(said.group(1))]  # not `eine Null`
+        if counted and counted[-1] == said.group(2):
+            yield said.group(1)
+            return
+
+
+_ONE = frozenset("eine einer einem one une un una uno".split())
+_TO_SO_MANY = re.compile(r"(?:zu|to|à|ad?) (\w+)((?: [^\W\d_]+)?)")
+
+
+def _to_so_many(answer: str, prompts: list[str]) -> Iterator[str]:
+    said = _TO_SO_MANY.fullmatch(answer)
+    if said is None or not re.match(r"(?:.*[:,] )?zu wie vielen\b", written_form.question(prompts[0])):
+        return
+    number = 1 if said.group(1) in _ONE else worded_form.whole_number(said.group(1))
+    if number is None:
+        return
+    noun = said.group(2).strip()
+    if noun:
+        counted = [re.search(rf"\b(?:zu wie vielen|how many|à combien de|a quante) (?:[^$?]*? )?{re.escape(noun)}(?:n|s)?\b",
+                             written_form.question(prompt)) for prompt in prompts]
+        singular = [re.search(rf"\b(?:how many|à combien de|a quante) {re.escape(noun[:-1])}\w\b", written_form.question(prompt))
+                    for prompt in prompts]
+        if not any(counted) and not any(singular):
+            return
+        if any("ebene" in found.group(0) or "plane" in found.group(0) for found in counted if found) and noun in {"ebene", "ebenen", "plane"}:
+            return
+    yield str(number)
+
+
+_PART_OF = re.compile(
+    r"(\d+/\d+) (?:(?:der fläche|of the area|de l'aire|dell'area|der|des|vom|von der|of|du|de|del|della|dell') ?)+(?:the |la |l')?([^\W\d_]{4,})"
+)
+_ASKS_PART_OF = re.compile(r"\b(?:anteil|fraction|part|frazione) (?:der|of|de|dell)\b(.*?)(?:\bist\b|\bis\b|\best\b|\bè\b)")
+
+
+def _part_of_the_whole(answer: str, prompts: list[str]) -> Iterator[str]:
+    """`7/15 des Rechtecks`, where the question is what part of its area it is."""
+    said = _PART_OF.fullmatch(answer)
+    if said is None or not re.search(r"\bwelcher anteil der \w+fläche ist\b", written_form.question(prompts[0])):
+        return
+    for prompt in prompts:
+        whole = _ASKS_PART_OF.search(written_form.question(prompt))
+        if whole is not None and re.search(rf"\b{re.escape(said.group(2))}(?:fläche)?\b", whole.group(1)):
+            yield said.group(1)
+            return
+
+
+_OF_SOME_CLOTH = re.compile(r"(\d+(?:\.\d+)? [^\W\d_]+) (of |de |di )?([^\W\d_]{3,})")
+
+
+def _length_of_a_band(answer: str, prompts: list[str]) -> Iterator[str]:
+    """`20 m Stoff` for the length of a `Stoffbahn`."""
+    said = _OF_SOME_CLOTH.fullmatch(answer)
+    band = re.search(r"\bwie viele meter ist die (\w{4,})(?:bahn|rolle|band) lang\b", written_form.question(prompts[0]))
+    if said is None or band is None or asked_form.unit_written(said.group(1).split()[1]) != "m":
+        return
+    of, cloth = said.group(2), said.group(3)
+    if cloth == band.group(1) if of is None else any(f" {of}{cloth}" in written_form.low(prompt) for prompt in prompts[1:]):
+        yield said.group(1)
+
+
+_DAY = re.compile(r"(?:on |am )?(?:the )?(?:(\d{1,2})(?:\.| ?(?:st|nd|rd|th))? (?:of )?([a-zäéû]+)|([a-z]+) (?:the )?(\d{1,2})(?: ?(?:st|nd|rd|th))?)")
+
+
+def _day_of_the_month(answer: str, prompts: list[str]) -> Iterator[str]:
+    said = _DAY.fullmatch(answer)
+    month = re.search(r"\ban welchem tag im ([a-zä]+)\b", written_form.question(prompts[0]))
+    if said is not None and month is not None and month.group(1) == (said.group(2) or said.group(3)):
+        yield said.group(1) or said.group(4)
+
+
+_PLACE_WORDS = {
+    "einer": "einer ones units unités unità", "zehner": "zehner tens dizaines dizaine decine",
+    "hunderter": "hunderter hundreds centaines centinaia", "tausender": "tausender thousands milliers migliaia",
+}
+
+
+def _digit_at_a_place(answer: str, prompts: list[str]) -> Iterator[str]:
+    """`7 Einer` for the digit at the `Einerstelle`."""
+    said = re.fullmatch(r"(\d) ([^\W\d_]+)", answer)
+    asked = re.search(r"\bwelche ziffer steht\b.*\ban der (\w+)stelle\b", written_form.question(prompts[0]))
+    if said is not None and asked is not None and said.group(2) in _PLACE_WORDS.get(asked.group(1), "").split():
+        yield said.group(1)
+
+
+_BOTH_KINDS = re.compile(r"(\d+) ([^\W\d_]{3,})(?: (?:und|and|et|e) |, |;)(\d+) ([^\W\d_]{3,})")
+
+
+def _of_both_kinds(answer: str, prompts: list[str]) -> Iterator[str]:
+    """`5 Kaninchen und 3 Hühner` for the rabbits, where the prompt says `Hühner und Kaninchen,
+    zusammen 8 Tiere`: the two have to come to all of them."""
+    said = _BOTH_KINDS.fullmatch(answer)
+    if said is None:
+        return
+    one, first, two, second = said.groups()
+    together = re.search(r"\b(\w+) und (\w+), zusammen (\d+) ", written_form.low(prompts[0]))
+    if together is None or first == second or int(one) + int(two) != int(together.group(3)):
+        return
+    for prompt in prompts:
+        text, question = written_form.low(prompt), written_form.question(prompt)
+        if all(re.search(rf"\b{re.escape(noun)}\b", text) for noun in (first, second)):
+            for number, noun, other in ((one, first, second), (two, second, first)):
+                if re.search(rf"\b{re.escape(noun)}\b", question) and not re.search(rf"\b{re.escape(other)}\b", question):
+                    yield number
             return
 
 
@@ -221,6 +350,21 @@ def _as_a_point(answer: str, prompts: list[str]) -> Iterator[str]:
         yield f"({said.group(1)};{said.group(2)})"
 
 
+def _degrees_each(answer: str, _prompts: list[str]) -> Iterator[str]:
+    # `40° pro Teil` is `40 Grad pro Teil`.
+    said = re.fullmatch(r"(\d+(?:\.\d+)?)° ?((?:pro|je|per|par|each)\b.*)", answer)
+    if said is not None:
+        yield f"{said.group(1)} grad {said.group(2)}"
+
+
+def _times_in_a_word(answer: str, prompts: list[str]) -> Iterator[str]:
+    said = re.fullmatch(r"([^\W\d_]{3,}) ?mal", answer)
+    if said is not None and (number := worded_form.whole_number(said.group(1))) is not None and (
+        re.search(r"\bwie oft\b|\bwie ?viel ?mal\b", written_form.question(prompts[0]))
+    ):
+        yield f"{number} mal"
+
+
 def readings(answer: str, prompts: Iterable[str]) -> Iterator[str]:
     """What a normalized answer says without the terms of the question. The first prompt is the
     German one."""
@@ -228,5 +372,7 @@ def readings(answer: str, prompts: Iterable[str]) -> Iterator[str]:
     if not asked or len(answer) > _LONGEST:
         return
     for rule in (_both_events, _sum_of_values, _difference, _at_its_place, _so_many, _pairs_of_angles, _of_the_material,
-                 _points_in_common, _away_from_a_line, _for_so_long, _bound, _as_a_point):
+                 _points_in_common, _away_from_a_line, _for_so_long, _bound, _as_a_point, _of_them,
+                 _to_so_many, _part_of_the_whole, _length_of_a_band, _day_of_the_month, _digit_at_a_place,
+                 _of_both_kinds, _times_in_a_word, _degrees_each):
         yield from rule(answer, asked)
