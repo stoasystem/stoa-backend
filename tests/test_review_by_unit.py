@@ -12,6 +12,8 @@ from __future__ import annotations
 from datetime import datetime, timedelta, timezone
 from typing import Any
 
+import pytest
+
 from fakes.dynamodb import FakeTable
 
 from stoa.db import table as db_table
@@ -19,6 +21,7 @@ from stoa.db.repositories import review_repo
 from stoa.models.practice import DEFAULT_CHALLENGE_TYPE
 from stoa.services import (
     curriculum_service,
+    knowledge_map_service,
     practice_projection_service,
     review_service,
     student_evidence,
@@ -34,7 +37,14 @@ LESSONS = [
     {"id": "lesson-c", "unitId": "unit-c", "subjectId": "math", "topicId": "t1"},
 ]
 
-CATALOG = {"subjects": [], "topics": [], "units": [], "lessons": LESSONS}
+UNITS = [
+    {"id": unit_id, "topicId": "t1", "subjectId": "math", "title": unit_id}
+    for unit_id in ("unit-a", "unit-b", "unit-c")
+]
+SUBJECTS = [{"id": "math", "title": "Mathematik"}]
+TOPICS = [{"id": "t1", "subjectId": "math", "title": "Thema"}]
+
+CATALOG = {"subjects": SUBJECTS, "topics": TOPICS, "units": UNITS, "lessons": LESSONS}
 
 
 def use_table(monkeypatch) -> FakeTable:
@@ -185,6 +195,95 @@ def test_a_card_outside_the_active_curriculum_belongs_to_no_unit(monkeypatch) ->
         )
         assert result["items"] == []
         assert result["dueCount"] == 0
+
+
+NOTHING = {"dueCount": 0, "scheduledCount": 0, "nextDueAt": ""}
+
+
+def _due_on_the_stars() -> int:
+    """The star map's own answer: its stars' `reviewDue` added up."""
+    sky = knowledge_map_service.knowledge_map(student_evidence.for_student(STUDENT, now=NOW))
+    return sum(star["reviewDue"] for star in sky["stars"])
+
+
+def test_a_live_lesson_under_a_star_the_map_does_not_show_is_not_counted(monkeypatch) -> None:
+    use_table(monkeypatch)
+    seed_a_and_b(monkeypatch)
+    monkeypatch.setattr(
+        curriculum_service, "list_catalog", lambda **_kwargs: {**CATALOG, "units": UNITS[1:]}
+    )
+
+    summary = review_service.review_summary(student_id=STUDENT, now=NOW)
+
+    assert summary["dueCount"] == _due_on_the_stars() == 1
+    assert summary["scheduledCount"] == 1
+
+
+def test_the_reminder_says_what_the_stars_say(monkeypatch) -> None:
+    """One rule (#838): its due count is the stars' due counts added up."""
+    use_table(monkeypatch)
+    seed_a_and_b(monkeypatch)
+    soon, later = NOW + timedelta(hours=2), NOW + timedelta(days=3)
+    put_card("a-later", due_at=later, lesson_id="lesson-a")
+    put_card("b-soon", due_at=soon, lesson_id="lesson-b")
+    # None of these has a star: due, and waiting sooner than any that has.
+    put_card("retired", due_at=NOW - timedelta(days=1), lesson_id="lesson-withdrawn")
+    put_card("loose", due_at=NOW - timedelta(days=1))
+    put_card("retired-soon", due_at=NOW + timedelta(hours=1), lesson_id="lesson-withdrawn")
+
+    summary = review_service.review_summary(student_id=STUDENT, now=NOW)
+
+    assert summary["dueCount"] == _due_on_the_stars() == 21
+    assert summary["scheduledCount"] == 23
+    assert summary["nextDueAt"] == soon.isoformat()
+
+
+def test_cards_of_a_withdrawn_lesson_alone_call_for_nothing(monkeypatch) -> None:
+    """They are kept, and count again once the lesson is back."""
+    use_table(monkeypatch)
+    put_card("retired", due_at=NOW - timedelta(hours=1), lesson_id="lesson-withdrawn")
+
+    assert review_service.review_summary(student_id=STUDENT, now=NOW) == NOTHING
+
+    back = {"id": "lesson-withdrawn", "unitId": "unit-c"}
+    monkeypatch.setattr(
+        curriculum_service,
+        "list_catalog",
+        lambda **_kwargs: {**CATALOG, "lessons": [*LESSONS, back]},
+    )
+    assert review_service.review_summary(student_id=STUDENT, now=NOW)["dueCount"] == 1
+
+
+def test_the_reminder_counts_the_same_from_cards_read_whole(monkeypatch) -> None:
+    use_table(monkeypatch)
+    seed_a_and_b(monkeypatch)
+    whole = student_evidence.for_student(STUDENT, now=NOW)
+    assert len(whole.due_cards) == 21
+
+    assert (
+        whole.review_schedule
+        == student_evidence.for_student(STUDENT, now=NOW).review_schedule
+        == student_evidence.ReviewSchedule(due=21, scheduled=21, next_due_at="")
+    )
+
+
+@pytest.mark.parametrize("broken", ["cards", "catalog"])
+def test_a_reminder_that_cannot_be_counted_says_nothing(
+    monkeypatch, caplog: pytest.LogCaptureFixture, broken: str
+) -> None:
+    use_table(monkeypatch)
+    seed_a_and_b(monkeypatch)
+
+    def fail(*_args: Any, **_kwargs: Any) -> Any:
+        raise RuntimeError("unavailable")
+
+    if broken == "cards":
+        monkeypatch.setattr(review_repo, "list_card_dues", fail)
+    else:
+        monkeypatch.setattr(curriculum_service, "list_catalog", fail)
+
+    assert review_service.review_summary(student_id=STUDENT, now=NOW) == NOTHING
+    assert "Review summary unavailable" in caplog.text
 
 
 def test_without_a_unit_the_answer_is_what_it_always_was(monkeypatch) -> None:
