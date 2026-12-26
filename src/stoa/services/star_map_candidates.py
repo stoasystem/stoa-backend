@@ -30,7 +30,6 @@ a lighthouse, each with a ref (`l1`, `l2`, ...) the model answers with, and
 from __future__ import annotations
 
 import logging
-import time
 from collections.abc import Mapping, Sequence
 from typing import Any, TypedDict
 
@@ -42,14 +41,6 @@ from stoa.services import (
 )
 
 logger = logging.getLogger(__name__)
-
-#: How long a warm runtime keeps the half of the map that is the same for every
-#: student - the catalog and its lesson index - before reading it again. A
-#: change to the curriculum reaches the list this much later at most.
-CONTENT_TTL_SECONDS = 300
-
-#: locale -> (read at, catalog and lesson index)
-_content: dict[str, tuple[float, student_evidence.Content]] = {}
 
 
 class Candidate(TypedDict):
@@ -110,18 +101,6 @@ def from_catalog(
     ]
 
 
-def _shared_content(locale: str) -> student_evidence.Content:
-    """The catalog and lesson index in `locale`, read at most once per TTL."""
-    now = time.monotonic()
-    cached = _content.get(locale)
-    if cached is not None and now - cached[0] < CONTENT_TTL_SECONDS:
-        return cached[1]
-    # Built now rather than on first use, so it is kept from the time it was read.
-    content = student_evidence.Content(locale=locale).built()
-    _content[locale] = (now, content)
-    return content
-
-
 def for_student(student_id: str, *, locale: str) -> list[Candidate] | None:
     """Every star on this student's map, or None when the map cannot be read.
 
@@ -129,11 +108,12 @@ def for_student(student_id: str, *, locale: str) -> list[Candidate] | None:
     matched anything, so nothing it names may be taken for a gap in the
     knowledge base either. Of the student, only the three facts a star's state
     is judged from are read on every call - the lessons finished, the exercises
-    answered right, the star quizzes passed; the content is shared
-    (`CONTENT_TTL_SECONDS`).
+    answered right, the star quizzes passed. The content is the kept
+    curriculum (`curriculum_cache`), so a star published or withdrawn is on or
+    off the next answer's list (#832).
     """
     try:
-        content = _shared_content(locale)
+        content = student_evidence.Content(locale=locale).built()
         evidence = student_evidence.for_student(student_id, locale=locale, content=content)
         states = knowledge_mastery_service.unit_states(evidence)
         return from_catalog(content.catalog, states)
@@ -279,11 +259,11 @@ def lighthouses_for_student(
 ) -> list[LighthouseCandidate] | None:
     """The lighthouse list for this student, or None when it cannot be read.
 
-    Read like `for_student`: the content shared for `CONTENT_TTL_SECONDS`, of
-    the student the three facts a star's state is judged from.
+    Read like `for_student`: the kept curriculum, and of the student the three
+    facts a star's state is judged from.
     """
     try:
-        content = _shared_content(locale)
+        content = student_evidence.Content(locale=locale).built()
         evidence = student_evidence.for_student(student_id, locale=locale, content=content)
         states = knowledge_mastery_service.unit_states(evidence)
         return lighthouses_from(

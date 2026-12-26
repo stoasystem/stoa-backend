@@ -1,9 +1,10 @@
 """What a reader calls each piece of curriculum content (#637, #660).
 
 The one module that names a topic, a unit (star), a lesson or a skill point for
-a reader, and that recognises any spelling of one. A request builds it once, in
-the reader's language (`for_reader`), from the curriculum it already holds, and
-asks it two things:
+a reader, and that recognises any spelling of one. The whole curriculum's names
+come from `student_evidence.Content.names`, made once per language and kept with
+the curriculum (#832); a request that reads only some rows makes its own from
+them (`for_reader`). Either is in the reader's language and is asked two things:
 
 - `name(content_id)`: what that content is called in the reader's language,
   or None for an id it does not know. The caller decides what to show then.
@@ -159,6 +160,15 @@ class Names:
                 if found:
                     return found
         return None
+
+    def settled(self) -> Names:
+        """These names with every spelling worked out now.
+
+        Nothing is read from the catalog after this, so they may be kept and
+        shared whatever a caller does to the catalog it was handed.
+        """
+        self._spellings_known()
+        return self
 
     def _spellings_known(self) -> _Spellings:
         if self._spellings is None:

@@ -3,7 +3,7 @@
 from __future__ import annotations
 
 from collections import Counter
-from collections.abc import Callable, Iterable, Mapping
+from collections.abc import Callable, Mapping
 from datetime import datetime, timedelta, timezone
 from enum import StrEnum
 import hashlib
@@ -259,9 +259,7 @@ def _memory_summary(
         snapshots,
         normalized_subject,
         user,
-        topic_of=_curriculum_topic_of(
-            evidence.content.catalog, locale, rows=evidence.content.named_rows
-        ),
+        topic_of=_curriculum_topic_of(evidence.content, locale),
         assignments=assignments,
     )
     # Archived assignments are counted for those who manage them only.
@@ -1700,7 +1698,7 @@ def _next_practice_recommendations(
 
 
 def _curriculum_topic_of(
-    catalog: Mapping[str, Any], locale: str, *, rows: Iterable[Mapping[str, Any]] = ()
+    content: student_evidence.Content, locale: str
 ) -> Callable[[str], str]:
     """The curriculum topic a weak topic or a memory snapshot is recommended under.
 
@@ -1710,11 +1708,11 @@ def _curriculum_topic_of(
     curriculum files it under: a unit's topic, the topic itself, and a free
     name's slug, as recommendations always filed it.
     """
-    names = curriculum_names.for_reader(locale, catalog=catalog, rows=rows)
+    names = content.names(locale)
     unit_topics = {
         str(row["id"]): str(row.get("topicId") or row["id"])
-        for row in catalog.get("units") or ()
-        if isinstance(row, Mapping) and row.get("id")
+        for row in content.units
+        if row.get("id")
     }
 
     def topic_of(topic_id: str) -> str:

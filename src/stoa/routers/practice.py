@@ -975,15 +975,7 @@ async def get_mistakes(actor: Actor = Depends(_practice_read)):
     attempts = evidence.mistakes[:MISTAKES_PAGE]
     # Each mistake's knowledge point by its name in the student's language
     # (#662); the curriculum is read only when there is a mistake to name.
-    names = (
-        curriculum_names.for_reader(
-            evidence.content.locale,
-            catalog=evidence.content.catalog,
-            rows=evidence.content.named_rows,
-        )
-        if attempts
-        else None
-    )
+    names = evidence.content.names(evidence.content.locale) if attempts else None
     mistakes = []
     for attempt in attempts:
         try:

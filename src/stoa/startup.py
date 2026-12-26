@@ -5,7 +5,7 @@ published, keeps a snapshot of the process, and starts every new environment fro
 Whatever is built here is in the snapshot, so no user's request waits for it.
 
 Two kinds of thing belong in `prepare`: code to load, and objects that hold no data.
-What a request reads does not: the JWKS keys, the curriculum and star map caches, who
+What a request reads does not: the JWKS keys, the curriculum cache, who
 is on duty. Those judge their age by `time.monotonic`, which says nothing about how
 long a snapshot has been kept, so an old copy would pass for a new one. No AWS call is
 made either, and the connection the credentials came over is closed: one kept open
