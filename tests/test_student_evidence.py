@@ -229,7 +229,6 @@ def test_the_neighbourhood_queries_each_student_partition_at_most_once(monkeypat
 def test_the_ask_candidates_read_only_lessons_answers_and_star_quizzes(monkeypatch) -> None:
     """A star's three states need three facts; nothing else of the student is read."""
     table = _table(monkeypatch)
-    monkeypatch.setattr(star_map_candidates, "_content", {})
 
     candidates = star_map_candidates.for_student(STUDENT, locale="de")
 

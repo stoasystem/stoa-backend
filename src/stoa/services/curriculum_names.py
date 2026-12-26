@@ -160,6 +160,15 @@ class Names:
                     return found
         return None
 
+    def settled(self) -> Names:
+        """These names with every spelling worked out now.
+
+        Nothing is read from the catalog after this, so they may be kept and
+        shared whatever a caller does to the catalog it was handed.
+        """
+        self._spellings_known()
+        return self
+
     def _spellings_known(self) -> _Spellings:
         if self._spellings is None:
             self._spellings = _Spellings.of(self._catalog, self._stored)

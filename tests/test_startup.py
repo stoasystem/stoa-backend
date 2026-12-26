@@ -69,14 +69,14 @@ httpx.AsyncClient.__init__ = (
 import stoa.main
 from stoa import aws, deps, startup
 from stoa.db import table
-from stoa.services import curriculum_cache, star_map_candidates
+from stoa.services import curriculum_cache
 
 facts = {"at_start": sorted(created), "credentials_fetched": len(fetched), "hooks": len(hooks),
          "certificates_loaded": len(opened),
          "aws_calls": [url for url in sent if "127.0.0.1" not in url],
          "pool_started": table._built_pool.cache_info().currsize,
          "key_provider_built": deps._configured_jwks_provider.cache_info().currsize,
-         "content_kept": bool(star_map_candidates._content or curriculum_cache._kept)}
+         "content_kept": bool(curriculum_cache._kept)}
 
 state = random.getstate()
 for hook in hooks:

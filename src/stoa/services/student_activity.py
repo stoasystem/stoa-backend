@@ -307,7 +307,7 @@ def _entries(
     asked: Mapping[str, str | None] | None = None,
 ) -> list[Activity]:
     content = evidence.content
-    names = curriculum_names.for_reader(locale, catalog=content.catalog, rows=content.named_rows)
+    names = content.names(locale)
     entries = [
         entry
         for session in sessions

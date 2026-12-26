@@ -43,6 +43,7 @@ from stoa.db import table as db_table
 from stoa.db.repositories import practice_repo, review_repo
 from stoa.services import (
     curriculum_cache,
+    curriculum_names,
     curriculum_service,
     error_causes,
     knowledge_mastery_service,
@@ -124,6 +125,7 @@ class Content:
         named_rows: Sequence[Mapping[str, Any]] | None = None,
     ) -> None:
         self.locale = locale
+        self._handed_in = catalog is not None or named_rows is not None
         self._catalog = catalog
         self._indexed = indexed
         self._named_rows = tuple(named_rows) if named_rows is not None else None
@@ -170,6 +172,23 @@ class Content:
             kept = self._kept()
             self._named_rows = (*kept.topics, *kept.units, *kept.lessons)
         return self._named_rows
+
+    def names(self, locale: str) -> curriculum_names.Names:
+        """The names of the whole curriculum for a reader of `locale`.
+
+        Those of the kept curriculum are worked out once per language and kept
+        with it: every row's spellings in every language are looked up for them
+        (#832). A catalog handed in, or one in another language, has its own.
+        """
+        if self._handed_in or locale != self.locale:
+            return curriculum_names.for_reader(locale, catalog=self.catalog, rows=self.named_rows)
+        kept, rows = self._kept(), self.named_rows
+        # A copy of their own, asked for first: `once` holds the snapshot's lock.
+        catalog = curriculum_service.list_catalog(locale=locale, snapshot=kept)
+        return kept.once(
+            ("names", locale),
+            lambda: curriculum_names.for_reader(locale, catalog=catalog, rows=rows).settled(),
+        )
 
     def rows(self, key: str) -> list[Mapping[str, Any]]:
         return [item for item in self.catalog.get(key) or () if isinstance(item, Mapping)]
