@@ -100,9 +100,12 @@ def _at_its_place(answer: str, prompts: list[str]) -> Iterator[str]:
         yield f"{asked.group(1).lower()}={answer[len(start) :]}"
 
 
-_COUNTS_WHAT_IS_SO = re.compile(r"\bwie viele\b[^?]*\bsind (?:\w+ )?([a-zäöüé]{4,}) ?\?")
+# `sind negativ?`, `sind rechte Winkel?`; not `sind 2 Minuten?`, `sind keine Dreiecke?`, `sind im Sack?`.
+_DESCRIBING = (
+    r"(?:(?!(?:kein\w*|nicht|es|das|im|in|am|an|auf|not|no|in|at|on|pas|non|au|en|dans|nel\w*|al)\b)[^\W\d_]+ )?"
+)
+_COUNTS_WHAT_IS_SO = re.compile(rf"\bwie viele\b[^?]*\bsind {_DESCRIBING}([a-zäöüé]{{4,}}) ?\?")
 _SO_MANY = re.compile(r"(\d+) (?:(?:zahlen|numbers|nombres|numeri) )?((?:[^\W\d_]+ )?[^\W\d_]{4,})")
-_NOT = re.compile(r"\b(?:nicht|kein\w*|not|non|pas|no)$")
 
 
 def _so_many(answer: str, prompts: list[str]) -> Iterator[str]:
@@ -112,8 +115,7 @@ def _so_many(answer: str, prompts: list[str]) -> Iterator[str]:
     for at, prompt in enumerate(prompts):
         question = written_form.question(prompt)
         words = re.sub(r"(?<=\w{4})e$", "", said.group(2)) if at == 0 else said.group(2)
-        found = re.search(rf"\b{re.escape(words)} ?\?", question)
-        if found is not None and not _NOT.search(question[: found.start()].rstrip()):
+        if re.search(rf"(?<!\bnon )\b(?:sind|are|sont|sono) {_DESCRIBING}{re.escape(words)} ?\?", question):
             yield said.group(1)
             return
 
