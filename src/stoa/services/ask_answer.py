@@ -1113,8 +1113,8 @@ def completed_steps(partial_json: str) -> list[str]:
     and cut a step from the middle of a sentence (#389). The steps are read
     as the stored answer reads them (`_worded`): a sentence a straight quote
     cut in two is one step (#540), and one with no letter or digit in it is
-    left out (#507). A step that stops inside a quotation is held back until
-    the step after it, or the end of the array, is known.
+    left out (#507). A step that stops inside a quotation, or right after one,
+    is held back until the step after it, or the end of the array, is known.
     """
     if '"steps"' not in partial_json:
         return []
@@ -1245,6 +1245,12 @@ def _open_quote(text: str) -> str | None:
     return opened
 
 
+def _ends_with_a_quotation(text: str) -> bool:
+    """Whether the last character of `text` closes a quotation opened in it."""
+    opened = _open_quote(text[:-1])
+    return opened is not None and text[-1] == _CLOSING_QUOTE[opened]
+
+
 def _continues_a_sentence(text: str) -> bool:
     """Whether `text` reads as the rest of a sentence rather than one of its own."""
     if not _has_words(text) or text[0].isspace():
@@ -1268,6 +1274,22 @@ def _rest_of_sentence(text: str) -> str:
     return rest
 
 
+def _rest_after_a_quotation(text: str) -> str | None:
+    """What `text` adds to a text that ends with a closed quotation, or None.
+
+    A closed quotation may well be where a step ends, so only a space or
+    punctuation at the start shows that `text` is the rest of the sentence; a
+    small letter does not. A leftover with no letter or digit is never a step:
+    it adds the marks that end a sentence, and anything else in it is dropped.
+    """
+    if not _has_words(text):
+        marks = _rest_of_sentence(text)
+        return marks if _CONTINUATION_PUNCTUATION.issuperset(marks) else ""
+    if text[0].isspace() or text[0] in _CONTINUATION_PUNCTUATION:
+        return _rest_of_sentence(text)
+    return None
+
+
 def _rejoined(texts: list, *, complete: bool = True) -> list:
     """`texts` with each sentence a straight `"` cut in two joined again (#540).
 
@@ -1277,8 +1299,14 @@ def _rejoined(texts: list, *, complete: bool = True) -> list:
     pair is one text again, the quotation closed with its own mark. A leftover
     with no letter or digit in it (` , `, #507) only closes the quotation.
 
+    The model may also close the quotation with its own mark and write a
+    straight `"` after it. The text then ends with the closed quotation, and
+    the next is joined to it as it is, but only if it begins with a space or
+    punctuation (`_rest_after_a_quotation`).
+
     With `complete` false the list is still arriving, so a last text that
-    stops inside a quotation is held back until the one after it is known.
+    stops inside a quotation or right after one is held back until the one
+    after it is known.
     An entry of another shape is passed through as it is.
     """
     joined: list = []
@@ -1289,9 +1317,15 @@ def _rejoined(texts: list, *, complete: bool = True) -> list:
             if opened is not None and _continues_a_sentence(text):
                 joined[-1] = previous.rstrip() + _CLOSING_QUOTE[opened] + _rest_of_sentence(text)
                 continue
+            if _ends_with_a_quotation(previous):
+                rest = _rest_after_a_quotation(text)
+                if rest is not None:
+                    joined[-1] = previous + rest
+                    continue
         joined.append(text)
-    if not complete and joined and isinstance(joined[-1], str) and _open_quote(joined[-1]):
-        joined.pop()
+    if not complete and joined and isinstance(joined[-1], str):
+        if _open_quote(joined[-1]) or _ends_with_a_quotation(joined[-1]):
+            joined.pop()
     return joined
 
 
