@@ -683,8 +683,8 @@ _FUNCTION_GIVEN = re.compile(r"\$\s*(?:(y)|([fgh])\s*\(x\))\s*=")
 def _greatest_value(question: str, text: str) -> frozenset[str]:
     """`y_max`, `f_max` for the greatest value of a function the prompt gives; not the place it has it at."""
     found = _FUNCTION_GIVEN.search(text)
-    most = re.search(r"\bmaximum\b|\bmaximalwert|\bgrösste[rn]? (?:funktions)?wert", question, re.IGNORECASE)
-    least = re.search(r"\bminimum\b|\bminimalwert|\bkleinste[rn]? (?:funktions)?wert", question, re.IGNORECASE)
+    most = re.search(r"\bmaximum\b|\bmaximalwert|\bhöchsttemperatur|\bgrösste[rn]? (?:funktions)?wert", question, re.IGNORECASE)
+    least = re.search(r"\bminimum\b|\bminimalwert|\btiefsttemperatur|\bkleinste[rn]? (?:funktions)?wert", question, re.IGNORECASE)
     if found is None or bool(most) == bool(least) or re.search(
         r"\bstelle\b|\bwelche[mns]? \$|\bwo\b|\$[a-z]\$-(?:koordinate|wert)|wert von \$x\$", question, re.IGNORECASE
     ):
@@ -813,6 +813,15 @@ def _of_the_body(question: str, text: str) -> frozenset[str]:
     return frozenset(names)
 
 
+def _of_this_ball(question: str, text: str) -> frozenset[str]:
+    """`v_1f` for the `1-kg-Kugel`, the first of two."""
+    ball, masses = re.search(r"\bder (\d+(?:\.\d+)?)-kg-\w+", question), list(dict.fromkeys(re.findall(r"\bvon (\d+(?:\.\d+)?) kg\b", text)))
+    if ball is None or len(masses) != 2 or ball.group(1) not in masses:
+        return frozenset()
+    number = masses.index(ball.group(1)) + 1
+    return frozenset(f"v{index}" for end in "ef" for index in (f"{number}{end}", f"{end}{number}"))
+
+
 _FROM_REST_OR_GIVEN = re.compile(r"\baus der ruhe\b|\bruht\b|\baus dem stand\b|endgeschwindigkeit|anfangsgeschwindigkeit|geworfen", re.IGNORECASE)
 
 
@@ -837,6 +846,7 @@ def _of_its_kind(quantity: _Quantity, question: str, text: str) -> _Quantity:
         re.search(r"\bMitte\b|durchschnitt", question) is None
     ):
         names |= {"ve", "vend", "vende", "vf", "vfin", "vfinal", "vfinale"}  # after the collision
+        names |= _of_this_ball(question, text)
     if "widerstand" in names and re.search(r"\b(?:gesamt|ersatz)widerstand\b", question, re.IGNORECASE):
         side_by_side, in_a_row = (re.search(words, text, re.IGNORECASE) for words in (r"\bparallel", r"\breihe|\bserie"))
         names |= {"rt"} | ({"rp"} if side_by_side and not in_a_row else set()) | ({"rs"} if in_a_row and not side_by_side else set())

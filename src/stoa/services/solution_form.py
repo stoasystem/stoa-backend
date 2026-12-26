@@ -52,7 +52,10 @@ _TYPED_ARROW = re.compile(r" ?(?<![<>=\-])(?:={1,2}|-{1,2})> ?")
 
 # --- steps ------------------------------------------------------------------------------------------
 
-_NEXT_STEP = re.compile(r" ?(?:;|, |,(?=√)|→|⇒)(?: ?(?:dann|then|puis|poi) )? ?| (?:und|and|et|e|dann|then|puis|poi) ?(?=[\d(√])")
+_NEXT_STEP = re.compile(
+    r" ?(?:;|, |,(?=√)|→|⇒)(?: ?(?:also|dann|so|then|donc|puis|quindi|poi) )? ?"
+    r"| (?:und|and|et|e|also|dann|so|then|donc|puis|quindi|poi) ?(?=[\d(√])"
+)
 _WORKS = re.compile(r"[\d)]\^\(?-?\d|√\(?\d|[\d)] ?[+\-·:/] ?[\d(]|[\d)%] ?[^\W\d_]* ?[+\-·:/] ?[\d(]")
 
 
@@ -1253,7 +1256,7 @@ def _missing_part(answer: str, prompts: list[str]) -> Iterator[str]:
             yield str(second if first == given else first)
 
 
-_ANGLED = re.compile(r"(?:an? )?(right|acute|obtuse)[ -]angled(?: triangle)?")
+_ANGLED = re.compile(r"(?:an? )?(right|acute|obtuse)[ -](?:angled(?: triangle)?|angle triangle)")
 
 
 def _angled(answer: str, prompts: list[str]) -> Iterator[str]:
