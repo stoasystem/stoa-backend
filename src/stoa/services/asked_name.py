@@ -240,8 +240,8 @@ _WORD_INDEX = tuple(
     for asked, indices in (
         (r"höchst|maximal|grösste", "max m"),
         (r"mindest|minimal|kleinste", "min"),
-        (r"gesamt|hauptleitung|zuleitung", "ges tot total"),
-        (r"durchschnitt|mittlere", "m moy med avg mittel"),
+        (r"gesamt|hauptleitung|zuleitung", "ges tot total gesamt eq éq"),
+        (r"durchschnitt|mittlere", "m moy med avg av mittel media"),
         (r"elektrisch|\barbeit\b[^?]*\bverrichtet der strom\b", "el elek"),
         (r"effektivwert", "eff rms"),
     )
@@ -502,7 +502,7 @@ def _read(prompt: str) -> _Named:
         asked = frozenset({"q1", "q3"})
     elif (quartile := _ASKS_QUARTILE.search(asking)) is not None:
         number = ("erste", "zweite", "dritte").index(quartile.group(1).lower()) + 1
-        asked = frozenset({f"q{number}"} | ({"m", "median"} if number == 2 else set()))
+        asked = frozenset({f"q{number}"} | ({"m", "median", "médiane", "mediana"} if number == 2 else set()))
     elif _ASKS_EXTREME.search(asking) is not None:
         quantity = _GREATEST
     elif noun is not None:
@@ -790,6 +790,9 @@ def _of_its_kind(quantity: _Quantity, question: str, text: str) -> _Quantity:
             names -= {"min", "minimum", "minimo"}
     if "w" in names and re.search(r"\bArbeit\b[^?]*\bverrichtet die resultierende Kraft\b", question):
         names |= {"wres", "wrés", "wris", "wnet", "wges", "wtot"}
+    if quantity.length and (most := re.search(r"\b(?:(höchstens|maximal\w*)|mindestens|minimal\w*)\b", question)):
+        # `s_max` for `Wie viele m gleitet er höchstens`.
+        names |= {f"{letter}{'max' if most.group(1) else 'min'}" for letter in "sxdlh" if letter not in quantity.others}
     if quantity.strict:
         names |= {
             f"{letter}{index}"

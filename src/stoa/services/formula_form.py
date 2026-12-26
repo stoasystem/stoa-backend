@@ -370,6 +370,40 @@ def _sequence(answer: str, prompts: list[str]) -> Iterator[str]:
 _ITS_PLACE = re.compile(r"\b(\d+)\. (?:Monat|Woche|Tag|Jahr|Reihe|Stufe|Figur|Runde|Schritt)\b")
 
 
+_WITH_A_PLACE = re.compile(r"([a-z])_?(\d+)=([^=;]+)")
+
+
+def _is_at_another_place(answer: str, prompt: str) -> bool:
+    """Whether `y_4=60` is given for `$y$` at `$t=5$`, or `y_2=5;y_4=-3` where the value at 4 is 5."""
+    items = [_WITH_A_PLACE.fullmatch(item.strip()) for item in answer.split(";")]
+    if not all(items) or re.search(r"\$[^$]*[A-Za-z]_", prompt):
+        return False
+    said = [item.groups() for item in items if item]
+    letter = said[0][0]
+    models = re.findall(rf"\$\s*({letter}(?:\s*\(x\))?)\s*=([^$=]*[a-z][^$=]*)\$", prompt, re.IGNORECASE)
+    if not models and not re.search(rf"\$\s*{letter}\s*\$", prompt, re.IGNORECASE) or any(name != letter for name, _at, _value in said):
+        return False
+    if len(said) > 1:
+        # `y_1` and `y_2` may be the first and the second value.
+        if {at for _name, at, _value in said} == {"1", "2"} or len(models) != 1 or not re.search(r"\bx\b|\dx", models[0][1]):
+            return False
+        formula = re.sub(r"\^\{(\d+)\}", r"^\1", re.sub(r"\s|\\left|\\right", "", models[0][1]))
+        if not re.fullmatch(r"[\dx+\-^().]+", formula):
+            return False
+        for _name, at, value in said:
+            worth = angle_value(re.sub(r"(?<=[\d)])x", f"*({at})", formula).replace("x", f"({at})"))
+            if worth is not None and re.fullmatch(r"-?\d+(?:\.\d+)?", value) and abs(worth - float(value)) > 1e-9:
+                return True
+        return False
+    question = _question(prompt)
+    places = {at for other, at in re.findall(r"\$\s*([a-z])\s*=\s*(-?\d+(?:\.\d+)?)\s*\$", question) if other != letter}
+    if not places:
+        return False
+    # The value the prompt gives for another place, or for a point, is the first; the asked one is the second.
+    second = re.search(rf"\$\s*{letter}\s*=\s*-?\d+(?:\.\d+)?\s*\$|\bdurch (?:den punkt )?\$?\(-?\d", prompt, re.IGNORECASE)
+    return said[0][1] not in places | ({"2"} if second else set())
+
+
 def names_its_place(answer: str, prompt: str) -> bool:
     """Whether an answer calls the `n`th value of a sequence `n` (`n=2n+1`) or the one of another
     place (`a_1=2n+1`), which is false."""
@@ -378,6 +412,10 @@ def names_its_place(answer: str, prompt: str) -> bool:
         place = _ITS_PLACE.findall(re.split(r"(?<=[.?!])(?<!\d\.)\s+(?=[A-ZÄÖÜ(])", prompt)[-1])
         if len(place) == 1 and place[0] != named.group(1):
             return True  # `a_1=130` for the 4th month
+    if _is_at_another_place(answer, prompt):
+        return True
+    if answer.startswith(("χ=", "chi=")) and "\\chi^{2}" in prompt.replace(" ", "") and not re.search(r"\\chi(?!\s*\^)", prompt):
+        return True  # `χ=18` for `$\\chi^{2}$`
     return re.fullmatch(r"(?:n|[a-z]_?\(?\d+\)?)=.*\bn\b.*", answer) is not None and _ASKS_NTH.search(prompt) is not None
 
 

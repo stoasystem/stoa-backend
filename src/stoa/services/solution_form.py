@@ -108,7 +108,7 @@ def _is_true(left: float | None, sign: str, right: float | None) -> bool:
     return sign in ("<≤" if left < right else ">≥")
 
 
-def _holds(step: str, letter: str, value: str) -> bool:
+def holds(step: str, letter: str, value: str) -> bool:
     """Whether an equation, `c^2=9+16=25` too, or an inequality is true for a value of its letter."""
     parts = _SIGN.split(step)
     signs = parts[1::2]
@@ -143,7 +143,7 @@ def _solves(answer: str, _prompts: list[str]) -> Iterator[str]:
             return  # `x=3;x=7` has two solutions
         value = solved.group(2)
         # `x=x` holds for every number, and is no step.
-        if not _holds(step, letter, value) or all(_holds(step, letter, f"{value}{by}") for by in ("+1", "-1")):
+        if not holds(step, letter, value) or all(holds(step, letter, f"{value}{by}") for by in ("+1", "-1")):
             return
     yield f"{letter}={solved.group(2)}"
 
