@@ -325,6 +325,7 @@ class _Counted:
     material: frozenset[str] = frozenset()
 
 
+_PAIRS = frozenset("paare pairs paires coppie".split())
 _COUNTING = {
     "de": re.compile(r"\bwie ?viele?n?\s+", re.IGNORECASE),
     "en": re.compile(r"\bhow many\s+", re.IGNORECASE),
@@ -441,6 +442,10 @@ def _counted(language: str, text: str, *, dative: bool = False) -> _Counted | No
         unit = None  # `thousand francs` is not the unit
     noun = words[index]
     after = [] if noun.last else [word.low for word in words[index + 1 :]][:_MOST_WORDS_AFTER]
+    if noun.low in _PAIRS and re.search(
+        rf"{re.escape(' '.join(after[-1:]))}, [^?]*\b(?:und|and|et|e)\b", text[text.find(noun.text) :], re.IGNORECASE
+    ):
+        after = after[:-1]  # `coppie di angoli corrispondenti, alterni …`: the first kind is not all
     needs = 0
     if len(after) >= 2 and after[0] in _AND:
         if unit is not None:

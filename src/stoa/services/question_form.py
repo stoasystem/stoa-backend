@@ -5,7 +5,8 @@
 - **the sum of the values** of the prompt's function: `f(-1)+f(2)=5`, at its places only;
 - **the difference of what has a letter**: `B-A=0.15` for `Klasse A` and `Klasse B`, worked out;
 - **a value at a place**: `P(3)=24` for `$P$` at `$x=3$`;
-- **the property that is counted**: `3 negative` for `Wie viele der Zahlen sind negativ?`.
+- **the property that is counted**: `3 negative` for `Wie viele der Zahlen sind negativ?`;
+- **what there is so much of**: `12 Liter Öl` where the prompt gives `30 Liter Öl`, `8 Winkelpaare`.
 
 What a reading leaves is judged like any other answer.
 """
@@ -15,7 +16,7 @@ from __future__ import annotations
 from collections.abc import Iterable, Iterator
 import re
 
-from stoa.services import written_form
+from stoa.services import asked_form, written_form
 
 _LONGEST = 160
 _NUMBER = r"-?\d+(?:\.\d+)?"
@@ -117,11 +118,48 @@ def _so_many(answer: str, prompts: list[str]) -> Iterator[str]:
             return
 
 
+_ASKS_PAIRS_OF_ANGLES = re.compile(r"\bwie viele paare (?:von )?\w*winkeln?\b")
+_PAIRS_OF_ANGLES = re.compile(r"(\d+) (?:winkelpaare|paare (?:von )?winkeln?|pairs of angles|angle pairs|paires d'angles|coppie di angoli)")
+
+
+def _pairs_of_angles(answer: str, prompts: list[str]) -> Iterator[str]:
+    said = _PAIRS_OF_ANGLES.fullmatch(answer)
+    if said is not None and _ASKS_PAIRS_OF_ANGLES.search(written_form.question(prompts[0])):
+        yield said.group(1)
+
+
+_AMOUNT_OF = re.compile(r"(\d+(?:\.\d+)?(?:/\d+)?) ([^\W\d_]+) (?:of |de |di |d')?([^\W\d_]{2,})")
+_GIVEN_AMOUNT_OF = re.compile(r"\d ?([^\W\d_]+) (of |de |di |d')?([^\W\d_]{2,})")
+_OF_A_MATERIAL = frozenset("ml cl dl l hl m3 mg g kg t".split())
+_ASKS_AMOUNT = re.compile(r"\b[Ww]ie viele ([^\W\d_]+) (?!(?:[a-zäöü]+e[nrs]? )?[A-ZÄÖÜ])")
+
+
+def _of_the_material(answer: str, prompts: list[str]) -> Iterator[str]:
+    """`12 liter öl` as `12 liter`, where a prompt gives `30 Liter Öl` and nothing else in litres, and
+    asks for litres without saying what of."""
+    said = _AMOUNT_OF.fullmatch(answer)
+    asked = _ASKS_AMOUNT.search(written_form.sentence_asked(prompts[0]))
+    if said is None or asked is None:
+        return
+    unit = asked_form.unit_written(said.group(2))
+    if unit not in _OF_A_MATERIAL or unit != asked_form.unit_written(asked.group(1).lower()):
+        return
+    for at, prompt in enumerate(prompts):
+        given = {
+            of.lower()
+            for word, joined, of in _GIVEN_AMOUNT_OF.findall(prompt.replace("’", "'"))
+            if asked_form.unit_written(word.lower()) == unit and (joined or at == 0 and of[0].isupper())
+        }
+        if given == {said.group(3)}:
+            yield f"{said.group(1)} {said.group(2)}"
+            return
+
+
 def readings(answer: str, prompts: Iterable[str]) -> Iterator[str]:
     """What a normalized answer says without the terms of the question. The first prompt is the
     German one."""
     asked = list(dict.fromkeys(prompts))
     if not asked or len(answer) > _LONGEST:
         return
-    for rule in (_both_events, _sum_of_values, _difference, _at_its_place, _so_many):
+    for rule in (_both_events, _sum_of_values, _difference, _at_its_place, _so_many, _pairs_of_angles, _of_the_material):
         yield from rule(answer, asked)
