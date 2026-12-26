@@ -33,7 +33,7 @@ words. This module reads what a pupil writes around or instead of the plain valu
 - **a part of a unit** as a prompt writes it (`12/5 of a litre`), and **a number after its
   letter**: `x·2-5` is `2x-5`;
 - **how many times**: `8x`, `×9`, `mal 9`, `2-mal; 1.25-mal`;
-- **a binomial coefficient** in a calculation that is true: `C(8,2)=28`, `C(4,2)·2^2=24`;
+- **a binomial coefficient** in a calculation that is true: `C(8,2)=28`, `C(4,2)·2^2=24`; `A(7,3)=210` too;
 - **the numbers** of the prompt's questions: `(1) 16; (2) 12`;
 - **the words next to a gap**: `malte ich` for `Gestern ___ ich.`, not `malte er`;
 - **the dimension** asked for (`35 m hoch`) and **a times sign** before a letter (`5+5*i`);
@@ -512,7 +512,7 @@ def _where_it_rests(answer: str, prompts: list[str]) -> Iterator[str]:
 
 _AWAY = re.compile(r"(-?\d+(?:\.\d+)? ?[^\W\d_]+)((?: [^\W\d_]\S*)*?)( entfernt| away| distante?| lontan[oa]| éloignée?)?")
 _AWAY_FROM = re.compile(r" (?:away |entfernt |distante? |lontan[oa] |éloignée? )?((?:vom|von|from|de|du|d'|da|dal|dalla|dallo|dai) ?.+)")
-_ASKS_HOW_FAR = re.compile(r"\bwie (?:viele (?:kilo|zenti|milli)?meter|viele k?m|weit)\b.*\bentfernt\b")
+_ASKS_HOW_FAR = re.compile(r"\bwie (?:viele (?:kilo|zenti|milli)?meter|viele k?m|viele einheiten|weit)\b.*\bentfernt\b")
 _LENGTHS = frozenset("mm cm dm m km le".split())
 
 
@@ -522,7 +522,10 @@ def _how_far(answer: str, prompts: list[str]) -> Iterator[str]:
     if said is None or not (said.group(2) or said.group(3)) or not _ASKS_HOW_FAR.search(_question(prompts[0])):
         return
     length, start, _away = said.groups()
-    if asked_form.unit_written(length.lstrip("-0123456789. ")) not in _LENGTHS:
+    unit = length.lstrip("-0123456789. ")
+    if asked_form.unit_written(unit) not in _LENGTHS and not (
+        re.fullmatch(r"einheit(?:en)?|units?|unités?|unità", unit) and "viele einheiten" in _question(prompts[0])
+    ):
         return
     if start and start != " away":
         place = _AWAY_FROM.fullmatch(start)
@@ -531,7 +534,7 @@ def _how_far(answer: str, prompts: list[str]) -> Iterator[str]:
         # `vom Dorfplatz entfernt?`, `from the square now?`, `à combien de mètres de la place`.
         there = re.escape(place.group(1))
         asked = (
-            rf"\b{there} entfernt\b|\b(?:k?m|\w*m[eè]tres?|\w*meters?|\w*metri|distance|trova) {there}(?![\w'-])"
+            rf"\b{there} entfernt\b|\b(?:k?m|\w*m[eè]tres?|\w*meters?|\w*metri|distance|trova|unités|unità) {there}(?![\w'-])"
             rf"|\bdista\b[^?]* {there} ?[?(]"
         )
         if place.group(1).startswith("from "):
@@ -653,6 +656,7 @@ def _asked_thing(answer: str, prompts: list[str]) -> Iterator[str]:
             yield ";".join(named[index][1] for index in orders.pop())
 
 
+_AN_ANGLE = frozenset({"winkel", "angle", "angolo"})
 _ANGLE_WORD = re.compile(r"\b\w*winkel\b|\bangle\b|\bangolo\b")
 
 
@@ -663,6 +667,15 @@ def _asked_angle(answer: str, prompts: list[str]) -> Iterator[str]:
     name = name.strip()
     asked = _question(prompts[0])
     if (
+        equals
+        and name in _AN_ANGLE
+        and re.search(r"\bwie viele grad (?:hat|misst|beträgt)\b", asked)
+        and re.search(r"winkel|\\angle", _low(prompts[0]))
+        and not re.search(r"\bum wie ?viel|summe\b|\bzusammen\b|differenz|unterschied|temperatur|\bsich\b", asked)
+    ):
+        yield value.strip()  # `Wie viele Grad misst jeder Teil?`
+        return
+    if (
         not equals
         or not _ANGLE_WORD.search(name)
         or len(_ANGLE_WORD.findall(asked)) != 1
@@ -671,7 +684,7 @@ def _asked_angle(answer: str, prompts: list[str]) -> Iterator[str]:
         or not asked_name.may_be_degrees(prompts[0])
     ):
         return
-    if name in {"winkel", "angle", "angolo"} or _asks(prompts, rf"\b{re.escape(name)}(?![\w-])"):
+    if name in _AN_ANGLE or _asks(prompts, rf"\b{re.escape(name)}(?![\w-])"):
         yield value.strip()
 
 
@@ -1385,10 +1398,13 @@ _POINT_C = re.compile(
 )
 # Where a pupil may count with one: choices, Pascal's triangle, `$(a+b)^{5}$`, `$B(4,\\frac{1}{2})$`.
 _PERMUTED = re.compile(r"(?<![\w.,])(\d{1,2})\s?n?P\s?(\d{1,2})(?![\w.,])")  # `6P2`
+# `A(7,3)`, `V(7,3)`, `D(7,3)`: the arrangements of 3 out of 7, `7P3`.
+_ARRANGED = re.compile(r"(?<![^\W_])[AVD]\s*\(\s*(\d{1,2})\s*[,;|]\s*(\d{1,2})\s*\)")
 _COUNTS_CHOICES = re.compile(
     r"\bC\s*\(\d|\bpascal|binomialkoeff|\bentwicklung von|ohne zurücklegen|ausgewählt|\bB\\left\(\d"
     r"|\bwie viele (?:\w+ ){0,2}(?:möglichkeiten|kombinationen|variationen|permutationen|arten|stichproben|ergebnisse"
-    r"|händedrücke|teilmengen|diagonalen|aufstellungen|anordnungen|reihenfolgen|paare|spiele|strecken|geraden)\b",
+    r"|händedrücke|teilmengen|diagonalen|aufstellungen|anordnungen|reihenfolgen|paare|spiele|strecken|geraden)\b"
+    r"|\bziffern\b.*\bgebildet\b.*\bwie viele gibt es\b",
     re.IGNORECASE,
 )
 _ASKED_BINOMIAL = re.compile(r"\$C\((\d{1,2}),\s*(\d{1,2})\)\$")
@@ -1399,6 +1415,8 @@ def with_binomials(submitted: str, prompt: str) -> list[str]:
     """The result of `C(8,2)=28` or `C(4,2)·2^2=24`, if each step is right. Read as typed:
     normalized, `8,2` is a decimal. Not where the prompt may have a point `C`."""
     submitted = _N_OVER_K.sub(r"C(\1,\2)", submitted)
+    if (arranged := _ARRANGED.search(submitted)) is not None and re.search(rf"(?<!\d){arranged.group(1)}(?!\d)", prompt):
+        submitted = _ARRANGED.sub(r"\1P\2", submitted)
     if len(submitted) > _LONGEST_CALCULATION or not any(
         sign.search(submitted) for sign in (_BINOMIAL, _FACTORIAL, _PERMUTED)
     ) or (

@@ -17,7 +17,7 @@ from stoa.services import formula_form, written_form
 _LONGEST = 100
 # Read with its capitals: `5 Runden`, `Eine Runde auf der Laufbahn` are laps.
 _ASKS_ROUNDED = re.compile(
-    r"\bgerundet\b|(?<!ohne )\brunden\b|(?:^|[.?!:(]\s*)Runde (?:auf\b|(?:\S+ ){1,3}auf (?:Zehn|Hundert|Tausend)\w*er\b)"
+    r"\bgerundet\b|(?<!ohne )\brunden\b|\bauf 0[.,]0*1 genau\b|(?:^|[.?!:(]\s*)Runde (?:auf\b|(?:\S+ ){1,3}auf (?:Zehn|Hundert|Tausend)\w*er\b)"
 )
 _DECIMALS = re.compile(r"\bauf (eine|zwei|drei|vier|\d) (?:dezimal|nachkomma|stellen? nach|kommastelle)")
 _WHOLE_TENS = re.compile(
@@ -43,6 +43,9 @@ def _half_a_step(prompt: str, key: str) -> float | None:
     tens = _WHOLE_TENS.search(text)
     if tens is not None:
         return _TENS[tens.group(1) or tens.group(2)] / 2
+    exact = re.search(r"\bauf 0[.,](0*1) genau\b", text)
+    if exact is not None:
+        return 0.5 / 10 ** len(exact.group(1))
     decimals = _DECIMALS.search(text)
     if decimals is not None:
         said = decimals.group(1)

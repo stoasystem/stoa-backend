@@ -118,7 +118,7 @@ def _holds(step: str, letter: str, value: str) -> bool:
     return all(_is_true(left, sign, right) for left, sign, right in zip(sides, signs, sides[1:], strict=False))
 
 
-def _solves(answer: str, prompts: list[str]) -> Iterator[str]:
+def _solves(answer: str, _prompts: list[str]) -> Iterator[str]:
     """`3x=21;x=7`: the way to the solution of an equation, where every step before it holds for
     this value."""
     *steps, last = [step.strip() for step in re.split(r" ?(?:;|, |→|⇒|\|) ?(?:(?:also|dann|so|then|donc|puis|quindi|poi) )?", answer)]
@@ -128,9 +128,7 @@ def _solves(answer: str, prompts: list[str]) -> Iterator[str]:
     letters = set(re.findall(r"[a-z]", "".join(steps)))
     if len(letters) != 1 or solved.group(1) not in {None, *letters}:
         return
-    letter = letters.pop()
-    if not re.search(rf"(?<![a-z\\]){letter}(?![a-z])", _low(prompts[0])):
-        return
+    letter = letters.pop()  # the prompt's, or the one a pupil gives the unknown
     for step in steps:
         if letter not in step or _SOLVED.fullmatch(step):
             return  # `x=3;x=7` has two solutions
@@ -159,9 +157,14 @@ def _degrees_in_a_list(answer: str, prompts: list[str]) -> Iterator[str]:
     """`90°;120` where the first of two questions is about an angle in degrees."""
     items = [item.strip() for item in re.split(";" if ";" in answer else r", |(?<=°),", answer)]
     questions = [part for part in re.split(r"(?<=[.?!]) ", _low(prompts[0])) if "?" in part]
-    if len(items) < 2 or len(items) != len(questions):
+    if len(items) < 2:
         return
     without = list(items)
+    asked = re.findall(r"\$([^$]+)\$", _question(prompts[0]))
+    if len(asked) == len(items) and all(re.match(r"\\angle\b", formula) for formula in asked):
+        questions = ["winkel in grad"] * len(items)  # `32;64°` for `$\\angle ADB$ und $\\angle AOB$`
+    if len(items) != len(questions):
+        return
     for at, item in enumerate(items):
         angle = re.fullmatch(rf"({_NUMBER}) ?(?:°|grad|degrees?|degrés?|gradi)", item)
         if angle is not None and re.search(r"winkel\w*\b.*\bin grad\b", questions[at]):
