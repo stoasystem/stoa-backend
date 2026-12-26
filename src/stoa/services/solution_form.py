@@ -2,7 +2,7 @@
 
 `readings` gives what a normalized answer says without what stands around the result:
 
-- **steps**: `24+7=31;31-10=21` is `21`, if every step is right;
+- **steps**: `24+7=31;31-10=21` is `21`, `3x=21 => x=7` is `x=7`, if every step is right;
 - **the condition the prompt gives**: `y=21 für x=10`, `y(10)=21`, `-5 für x=5`; not another one;
 - **the prompt's own names**: the unknown the author lists before a calculation (`x=28:4=7`),
   a side of the rhombus or square (`AB=7`), the point a quantity belongs to (`v_B`), the size
@@ -44,6 +44,10 @@ def _low(prompt: str) -> str:
 
 def _question(prompt: str) -> str:
     return re.sub(r"[{}]", "", written_form.question(prompt)).replace(" = ", "=")
+
+
+# `3x=21 => x=7`, `3x=21 -> x=7`: the arrow as a keyboard has it.
+_TYPED_ARROW = re.compile(r" ?(?<![<>=\-])(?:={1,2}|-{1,2})> ?")
 
 
 # --- steps ------------------------------------------------------------------------------------------
@@ -92,19 +96,26 @@ def _steps(answer: str, prompts: list[str]) -> Iterator[str]:
     yield f"{results[-1]}°" if degrees and answer.endswith("°") else results[-1]
 
 
-_EQUATION = re.compile(r"([^=<>≤≥]+)(=|≤|≥|<|>)([^=<>≤≥]+)")
+_SIGN = re.compile(r"([=<>≤≥])")
 _SOLVED = re.compile(rf"(?:([a-z])=)?({_NUMBER}(?:/[1-9]\d*)?)")
 
 
-def _holds(equation: re.Match[str], letter: str, value: str) -> bool:
-    """Whether an equation or an inequality is true for a value of its letter."""
-    left, right = (_worth(side.strip(), letter, value) for side in equation.group(1, 3))
+def _is_true(left: float | None, sign: str, right: float | None) -> bool:
     if left is None or right is None:
         return False
-    sign = equation.group(2)
     if abs(left - right) < 1e-9:
         return sign in "=≤≥"
     return sign in ("<≤" if left < right else ">≥")
+
+
+def _holds(step: str, letter: str, value: str) -> bool:
+    """Whether an equation, `c^2=9+16=25` too, or an inequality is true for a value of its letter."""
+    parts = _SIGN.split(step)
+    signs = parts[1::2]
+    if not signs or (len(signs) > 1 and set(signs) != {"="}) or len(signs) > _MOST_STEPS:
+        return False
+    sides = [_worth(side.strip(), letter, value) for side in parts[::2]]
+    return all(_is_true(left, sign, right) for left, sign, right in zip(sides, signs, sides[1:], strict=False))
 
 
 def _solves(answer: str, prompts: list[str]) -> Iterator[str]:
@@ -121,12 +132,11 @@ def _solves(answer: str, prompts: list[str]) -> Iterator[str]:
     if not re.search(rf"(?<![a-z\\]){letter}(?![a-z])", _low(prompts[0])):
         return
     for step in steps:
-        equation = _EQUATION.fullmatch(step)
-        if equation is None or letter not in step or _SOLVED.fullmatch(step):
+        if letter not in step or _SOLVED.fullmatch(step):
             return  # `x=3;x=7` has two solutions
         value = solved.group(2)
         # `x=x` holds for every number, and is no step.
-        if not _holds(equation, letter, value) or all(_holds(equation, letter, f"{value}{by}") for by in ("+1", "-1")):
+        if not _holds(step, letter, value) or all(_holds(step, letter, f"{value}{by}") for by in ("+1", "-1")):
             return
     yield f"{letter}={solved.group(2)}"
 
@@ -147,16 +157,17 @@ def _multiple_of(answer: str, prompts: list[str]) -> Iterator[str]:
 
 def _degrees_in_a_list(answer: str, prompts: list[str]) -> Iterator[str]:
     """`90°;120` where the first of two questions is about an angle in degrees."""
-    items = [item.strip() for item in answer.split(";")]
+    items = [item.strip() for item in re.split(";" if ";" in answer else r", |(?<=°),", answer)]
     questions = [part for part in re.split(r"(?<=[.?!]) ", _low(prompts[0])) if "?" in part]
     if len(items) < 2 or len(items) != len(questions):
         return
+    without = list(items)
     for at, item in enumerate(items):
         angle = re.fullmatch(rf"({_NUMBER}) ?(?:°|grad|degrees?|degrés?|gradi)", item)
         if angle is not None and re.search(r"winkel\w*\b.*\bin grad\b", questions[at]):
-            items[at] = angle.group(1)
-    if ";".join(items) != answer:
-        yield ";".join(items)
+            without[at] = angle.group(1)
+    if without != items:
+        yield ";".join(without)
 
 
 _ROUNDS_ONE = re.compile(r"\brunde \$?\d+(?:[.,]\d+)?\$? auf (?:(eine|1|zwei|2|drei|3) dezimalstellen?|(zehntel|hundertstel))\b")
@@ -960,6 +971,7 @@ def readings(
     asked = list(dict.fromkeys(prompts))
     if not asked or len(answer) > _LONGEST:
         return
+    answer = _TYPED_ARROW.sub(" ⇒ ", answer)
     for rule in _RULES:
         yield from rule(answer, asked)
     yield from _authors_name(answer, asked, by_author)
