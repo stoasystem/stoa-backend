@@ -164,6 +164,11 @@ All data files live outside the repository, e.g. in `.scratch/knowledge-base/`.
     (German since #547), so a run uses the bare `--knowledge-base-live`; naming
     subjects is only for a new subject whose practice is not published yet.
 
+### Wrong options of choice exercises
+
+How to choose the wrong options of a mathematics exercise that is new or being
+changed, and how to write their error causes: `docs/choice-options.md`.
+
 ### Letter names in formulas
 
 The practice page renders `$...$` with KaTeX, so a point, event, set or body named
