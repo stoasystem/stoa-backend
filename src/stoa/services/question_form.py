@@ -157,11 +157,76 @@ def _of_the_material(answer: str, prompts: list[str]) -> Iterator[str]:
             return
 
 
+_POINTS_IN_COMMON = re.compile(
+    r"(\d+) (?:schnittpunkte?|points? in common|common points?|points? of intersection|intersection points?|points? en commun"
+    r"|points? communs?|points? d'intersection|punt[oi] in comune|punt[oi] (?:di |d')intersezione)"
+)
+
+
+def _points_in_common(answer: str, prompts: list[str]) -> Iterator[str]:
+    said = _POINTS_IN_COMMON.fullmatch(answer)
+    if said is not None and re.search(r"\bwie viele gemeinsamen? punkte\b", written_form.question(prompts[0])):
+        yield said.group(1)
+
+
+_TO_A_LINE = re.compile(r"\bwie weit ist \$[a-z]\$ von der geraden \$([a-z]{1,2})\$ entfernt\b")
+_AWAY_FROM_A_LINE = re.compile(
+    r"(\d+(?:\.\d+)?(?: [^\W\d_]+){1,2}?)(?: (away|entfernt|distante?))?"
+    r"(?: (?:from|von|de|da|dalla)(?: (?:der geraden|the line|line|la droite|retta))? ([a-z]{1,2})( entfernt)?)?"
+)
+
+
+def _away_from_a_line(answer: str, prompts: list[str]) -> Iterator[str]:
+    asked = _TO_A_LINE.search(written_form.question(prompts[0]))
+    said = _AWAY_FROM_A_LINE.fullmatch(answer)
+    if asked is None or said is None or not (said.group(2) or said.group(3)):
+        return
+    if said.group(3) in {None, asked.group(1), asked.group(1)[::-1]}:
+        yield said.group(1)
+
+
+_ASKS_HOW_LONG = re.compile(r"\bwie viele (?:tage|stunden|minuten|sekunden|wochen|monate|jahre) (?!länger)(?:reicht|dauert)")
+_FOR_SO_LONG = re.compile(
+    r"(?:(?:for|pendant|durant|per|während) (\d+(?:\.\d+)? [^\W\d_]+)|(\d+(?:\.\d+)? [^\W\d_]+) lang)"
+)
+
+
+def _for_so_long(answer: str, prompts: list[str]) -> Iterator[str]:
+    said = _FOR_SO_LONG.fullmatch(answer)
+    if said is not None and _ASKS_HOW_LONG.search(written_form.question(prompts[0])):
+        yield said.group(1) or said.group(2)
+
+
+_ASKS_BOUND = re.compile(r"\$([a-z])\$ (mindestens|höchstens)(?: sein| betragen)?(?: ?\?|,)")
+_BOUND = re.compile(r"([a-z])(≥|>=|≤|<=)([^=<>≤≥]+)")
+
+
+def _bound(answer: str, prompts: list[str]) -> Iterator[str]:
+    """`x≥20` where the question is how much `$x$` has to be at least."""
+    asked = _ASKS_BOUND.search(written_form.question(prompts[0]))
+    said = _BOUND.fullmatch(answer)
+    if asked is not None and said is not None and asked.group(1) == said.group(1) and (
+        (said.group(2) in {"≥", ">="}) == (asked.group(2) == "mindestens")
+    ):
+        yield f"{said.group(1)}={said.group(3)}"
+
+
+_COORDINATES_NAMED = re.compile(rf"x=({_NUMBER})(?:;|, ?) ?y=({_NUMBER})")
+
+
+def _as_a_point(answer: str, prompts: list[str]) -> Iterator[str]:
+    """`x=4;y=14` for the coordinates of one point, in every language."""
+    said = _COORDINATES_NAMED.fullmatch(answer)
+    if said is not None and re.search(r"\bdie koordinaten (?:des (?:bild)?punkte?s|der \w+ ecke) ", written_form.low(prompts[0])):
+        yield f"({said.group(1)};{said.group(2)})"
+
+
 def readings(answer: str, prompts: Iterable[str]) -> Iterator[str]:
     """What a normalized answer says without the terms of the question. The first prompt is the
     German one."""
     asked = list(dict.fromkeys(prompts))
     if not asked or len(answer) > _LONGEST:
         return
-    for rule in (_both_events, _sum_of_values, _difference, _at_its_place, _so_many, _pairs_of_angles, _of_the_material):
+    for rule in (_both_events, _sum_of_values, _difference, _at_its_place, _so_many, _pairs_of_angles, _of_the_material,
+                 _points_in_common, _away_from_a_line, _for_so_long, _bound, _as_a_point):
         yield from rule(answer, asked)

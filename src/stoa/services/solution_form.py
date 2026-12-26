@@ -53,7 +53,7 @@ _TYPED_ARROW = re.compile(r" ?(?<![<>=\-])(?:={1,2}|-{1,2})> ?")
 # --- steps ------------------------------------------------------------------------------------------
 
 _NEXT_STEP = re.compile(r" ?(?:;|, |→|⇒)(?: ?(?:dann|then|puis|poi) )? ?| (?:und|and|et|e|dann|then|puis|poi) (?=[\d(])")
-_WORKS = re.compile(r"[\d)]\^\d|√\(?\d|[\d)] ?[+\-·:/] ?[\d(]|[\d)%] ?[^\W\d_]* ?[+\-·:/] ?[\d(]")
+_WORKS = re.compile(r"[\d)]\^\(?-?\d|√\(?\d|[\d)] ?[+\-·:/] ?[\d(]|[\d)%] ?[^\W\d_]* ?[+\-·:/] ?[\d(]")
 
 
 # `25 x 4`: between two numbers an x is the times sign.
@@ -121,11 +121,20 @@ def _holds(step: str, letter: str, value: str) -> bool:
 def _solves(answer: str, _prompts: list[str]) -> Iterator[str]:
     """`3x=21;x=7`: the way to the solution of an equation, where every step before it holds for
     this value."""
+    # `ac^2=36;ac=6`, `ω^2=4;ω=2`: a side or a Greek letter is the unknown.
+    side = re.search(rf"[;,→⇒] ?([a-z]{{2}}|[α-ω])={_NUMBER}(?:/[1-9]\d*)?$", answer)
+    if side is not None and side.group(1) != "π":
+        name = side.group(1)
+        others = re.sub(rf"(?<![a-z]){name}(?![a-z])|sin|cos|tan", "", answer)
+        if not re.search(r"[a-zα-ω]", others.replace("π", "")):
+            plain = re.sub(rf"(?<![a-z]){name}(?![a-z])", "x", answer)
+            yield from (name + found[1:] for found in _solves(plain, _prompts))
+        return
     *steps, last = [step.strip() for step in re.split(r" ?(?:;|, |→|⇒|\|) ?(?:(?:also|dann|so|then|donc|puis|quindi|poi) )?", answer)]
     solved = _SOLVED.fullmatch(last)
     if solved is None or not 1 <= len(steps) <= _MOST_STEPS:
         return
-    letters = set(re.findall(r"[a-z]", "".join(steps)))
+    letters = set(re.findall(r"[a-z]", re.sub("sin|cos|tan", "", "".join(steps))))
     if len(letters) != 1 or solved.group(1) not in {None, *letters}:
         return
     letter = letters.pop()  # the prompt's, or the one a pupil gives the unknown
@@ -163,6 +172,8 @@ def _degrees_in_a_list(answer: str, prompts: list[str]) -> Iterator[str]:
     asked = re.findall(r"\$([^$]+)\$", _question(prompts[0]))
     if len(asked) == len(items) and all(re.match(r"\\angle\b", formula) for formula in asked):
         questions = ["winkel in grad"] * len(items)  # `32;64°` for `$\\angle ADB$ und $\\angle AOB$`
+    if len(items) == 2 and re.search(r"\bwie gross sind (?:der|die) \w*winkel und (?:der |die )?\w*winkel\b.*\bin grad\b", _low(prompts[0])):
+        questions = ["winkel in grad"] * 2  # the complement and the supplement
     if len(items) != len(questions):
         return
     for at, item in enumerate(items):
@@ -284,11 +295,14 @@ def _sizes(answer: str, prompts: list[str]) -> Iterator[str]:
 
 
 _DIFFERENCE = re.compile(r"\bdifferenz \$([a-z])\([^()]*\) ?- ?\1\([^()]*\)\$")
-_COORDINATE = re.compile(r"\$([xyz])\$-koordinate (?:dieses|des) vektors\b")
+_COORDINATE = re.compile(r"\$([xyz])\$-koordinate (?:dieses|des) vektors\b(?: \$([a-z])=)?")
 
 
 def _change_of(answer: str, prompts: list[str]) -> Iterator[str]:
     question = _question(prompts[0])
+    named, own = _COORDINATE.search(question), re.fullmatch(r"([a-z])_?([xyz])=(.+)", answer)
+    if named is not None and own is not None and own.group(1, 2) == (named.group(2), named.group(1)):
+        yield own.group(3)  # `a_y=-2` for `$a=(3, -2, 1)$`
     said = re.fullmatch(r"(?:([△δ]) ?|v_?)([a-z])=(.+)", answer)
     if said is None:
         return
@@ -457,6 +471,31 @@ def _made_simpler(answer: str, prompts: list[str]) -> Iterator[str]:
 
 _CENTRIPETAL = re.compile(r"\bzentripetalbeschleunigung\b")
 _FRINGES = re.compile(r"\babstand der mitten zweier benachbarter\b[^?]* streifen\b")
+
+
+_QUOTIENT = re.compile(
+    rf"\(?([fy])\(({_NUMBER})\)-\1\(({_NUMBER})\)\)?(?:[/:](?:\(({_NUMBER})-\(?({_NUMBER})\)?\)|(\d+(?:\.\d+)?)))?=(.+)"
+)
+
+
+def _quotient_of_differences(answer: str, prompts: list[str]) -> Iterator[str]:
+    """`(f(2)-f(1))/(2-1)=3` for the average rate of change between the prompt's places, worked out."""
+    said = _QUOTIENT.fullmatch(answer)
+    functions = _FUNCTION.findall(prompts[0])
+    if said is None or len(functions) != 1 or "mittlere änderungsrate" not in _question(prompts[0]):
+        return
+    _name, end, start, above, below, width, rest = said.groups()
+    places = set(re.findall(rf"\$x\s*=\s*({_NUMBER})\$", prompts[0]))
+    if end == start or not places or not places <= {end, start} or (above is not None and (above, below) != (end, start)):
+        return
+    formula = _plain(functions[0])
+    values = [_worth(formula, "x", place) for place in (end, start)]
+    by = float(end) - float(start)
+    if None in values or abs(by - (by if above is not None else float(width or 1))) > 1e-9:
+        return
+    rate = (values[0] - values[1]) / by
+    if all((worth := formula_form.angle_value(side)) is not None and abs(worth - rate) < 1e-9 for side in rest.split("=")):
+        yield rest.rpartition("=")[2]
 
 
 def _book_letter(answer: str, prompts: list[str], written: frozenset[str]) -> Iterator[str]:
@@ -957,7 +996,7 @@ _RULES = (
     _solves, _multiple_of, _degrees_in_a_list,
     _missing_part, _angled, _of_the_roots, _two_terms, _simplified,
     _function, _scalar_product, _percent_as_decimal, _same_name, _material, _sample,
-    _steps, _condition, _side, _sizes, _change_of, _divisor, _by_their_places, _named_list, _for_each,
+    _steps, _condition, _side, _sizes, _change_of, _quotient_of_differences, _divisor, _by_their_places, _named_list, _for_each,
     _greatest, _made_simpler, _rounded, _decimal_first, _of_the_whole, _share_of_all, _weight,
     _at_a_time, _combined, _truth,
 )

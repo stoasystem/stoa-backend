@@ -472,11 +472,11 @@ def value_of(text: str) -> Fraction | None:
     def of(node: ast.expr) -> Fraction:
         if isinstance(node, ast.BinOp) and isinstance(node.op, ast.Pow):
             power = of(node.right)
-            if power.denominator != 1 or not 0 <= power <= _HIGHEST_POWER:
+            if power.denominator != 1 or abs(power) > _HIGHEST_POWER:
                 raise ValueError(text)
             base = of(node.left)
             # A power of a power of a power grows beyond what can be worked out.
-            if max(abs(base.numerator), base.denominator).bit_length() * power > _LONGEST_VALUE:
+            if max(abs(base.numerator), base.denominator).bit_length() * abs(power) > _LONGEST_VALUE:
                 raise ValueError(text)
             return base ** int(power)
         if isinstance(node, ast.Call) and isinstance(node.func, ast.Name) and len(node.args) == 1:
