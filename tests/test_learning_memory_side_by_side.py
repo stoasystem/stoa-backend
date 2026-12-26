@@ -125,3 +125,17 @@ def test_from_the_first_shelf_that_fails_on_there_are_no_exercises(monkeypatch: 
         ("math", "c"): [],
     }
     assert service._first_exercises([]) == {}
+
+
+def test_the_topics_exercises_are_read_at_the_same_time(monkeypatch: pytest.MonkeyPatch) -> None:
+    begun = threading.Barrier(3, timeout=20)
+
+    def read(_subject: str, topic: str) -> list[dict[str, Any]]:
+        begun.wait()
+        return [{"id": topic}]
+
+    monkeypatch.setattr(curriculum_service, "topic_exercise_reader", lambda **_kwargs: read)
+    topics = [("math", "a"), ("math", "b"), ("physics", "a")]
+
+    # One after another, the first would wait for the others in vain and give nothing.
+    assert service._first_exercises(topics) == {topic: [{"id": topic[1]}] for topic in topics}

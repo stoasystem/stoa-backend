@@ -48,7 +48,7 @@ PAGE_ROWS = QUESTION_LIMIT
 #: A walk that has not ended after this many pages answers nothing; the
 #: owners' own reads, each with its own bound, do.
 WALK_PAGE_BUDGET = 1000
-#: The practice partitions the dashboard and the learning profile judge from.
+#: The practice partitions the dashboard, the learning profile and the learning memory judge from.
 PRACTICE_PARTITIONS = ("progress", "attempts")
 
 #: What the walk carries back of a row, by who reads it.

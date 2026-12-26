@@ -25,7 +25,13 @@ from fakes.dynamodb import DEFAULT_INDEXES, FakeTable
 from fakes.published_curriculum import curriculum_rows
 from stoa.db import table as db_table
 from stoa.db.repositories import asked_knowledge_repo, question_repo
-from stoa.services import curriculum_cache, help_requests, learning_session, student_history
+from stoa.services import (
+    adaptive_learning_service,
+    curriculum_cache,
+    help_requests,
+    learning_session,
+    student_history,
+)
 from test_curriculum_reads import PARENT, READ_AT, SMALL, STUDENT, _client
 
 NOW = datetime.fromisoformat(READ_AT)
@@ -211,6 +217,38 @@ def test_a_read_that_fails_fails_the_page_as_it_did(
     assert answered == _by_the_owners_reads(monkeypatch, page)
     # Only the dashboard reads the weekly reports.
     assert answered[0] == (200 if failing == "GSI-ParentId" and page != "summary" else 500)
+
+
+def _preview() -> dict[str, Any]:
+    return adaptive_learning_service.preview_assignment_automation_batch(
+        student_id=STUDENT, policy={}, user={"sub": "teacher-1", "role": "teacher"}
+    )
+
+
+@pytest.mark.parametrize("student", STUDENTS)
+def test_the_teacher_s_preview_walks_the_index_once_per_whole_kind(
+    monkeypatch: pytest.MonkeyPatch, student: str
+) -> None:
+    """The history, and the assignments and the drafts, which it wants whole (#834)."""
+    table = _table(_rows(**STUDENTS[student]))
+
+    preview = _preview()
+
+    assert table.walks[f"GSI-StudentId:{STUDENT}"] == 3
+    monkeypatch.setattr(
+        student_history,
+        "read_beside",
+        lambda evidence: student_history.for_student(evidence.student_id),
+    )
+    assert preview == _preview()
+
+
+@pytest.mark.parametrize("failing", ["GSI-StudentId", "ATTEMPTS#", "PROGRESS#", "PRACTICE"])
+def test_a_read_that_fails_fails_the_preview(failing: str) -> None:
+    _table(_rows(questions=5)).failing = failing
+
+    with pytest.raises(ClientError):
+        _preview()
 
 
 def test_a_failed_walk_is_not_read_again() -> None:
