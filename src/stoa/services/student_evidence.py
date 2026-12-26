@@ -232,8 +232,8 @@ class Source(Protocol):
     """The five student partitions the evidence is made of, each read whole.
 
     And the lighter reads of two of them a page can ask for instead: the
-    answer rollups and the answers' facts (`ATTEMPTS#`), the cards' due times
-    (`REVIEW#`).
+    answer rollups, the answers' facts and the wrong answers (`ATTEMPTS#`), the
+    cards' due times (`REVIEW#`).
     """
 
     def progress(self, student_id: str) -> list[dict[str, Any]]: ...
@@ -243,6 +243,7 @@ class Source(Protocol):
     def review_cards(self, student_id: str) -> list[dict[str, Any]]: ...
     def attempt_rollups(self, student_id: str) -> list[dict[str, Any]]: ...
     def attempt_facts(self, student_id: str) -> list[dict[str, Any]]: ...
+    def wrong_answers(self, student_id: str) -> list[dict[str, Any]]: ...
     def review_due(self, student_id: str) -> list[dict[str, Any]]: ...
     def mark_attempt_rollups_complete(self, student_id: str) -> None: ...
 
@@ -270,6 +271,9 @@ class _Repositories:
 
     def attempt_facts(self, student_id: str) -> list[dict[str, Any]]:
         return practice_repo.list_attempt_facts(student_id)
+
+    def wrong_answers(self, student_id: str) -> list[dict[str, Any]]:
+        return practice_repo.list_wrong_answers(student_id)
 
     def review_due(self, student_id: str) -> list[dict[str, Any]]:
         return review_repo.list_card_dues(student_id)
@@ -489,6 +493,11 @@ def _newest_first(attempt: Mapping[str, Any]) -> tuple[str, str]:
     return (str(attempt.get("created_at") or ""), str(attempt.get("attempt_id") or ""))
 
 
+def _wrong_newest_first(attempts: Iterable[dict[str, Any]]) -> tuple[dict[str, Any], ...]:
+    wrong = (attempt for attempt in attempts if not attempt.get("correct"))
+    return tuple(sorted(wrong, key=_newest_first, reverse=True))
+
+
 #: How many of the newest checked wrong answers the error-cause tally reads (#452).
 RECENT_ERROR_CAUSE_ANSWERS = 20
 
@@ -597,8 +606,10 @@ class StudentEvidence:
         content: Content,
         source: Source = REPOSITORIES,
         now: datetime | None = None,
+        marks_rollups: bool = True,
     ) -> None:
         self.student_id = student_id
+        self._marks_rollups = marks_rollups
         self.content = content
         self.now = (now or datetime.now(UTC)).astimezone(UTC)
         self.source = source
@@ -759,7 +770,8 @@ class StudentEvidence:
             if attempt_rollups_complete(rollups):
                 return ("rollups", rollups)
             facts = self._rows("attempt_facts")
-            self._complete_rollups(rollups, facts)
+            if self._marks_rollups:
+                self._complete_rollups(rollups, facts)
             return ("attempts", facts)
 
         return self._once("answers", build)
@@ -904,16 +916,7 @@ class StudentEvidence:
         All of them, self-reported ones too, as the mistake pages always showed
         them; a caller that shows a few takes the first few and says how many.
         """
-        return self._once(
-            "mistakes",
-            lambda: tuple(
-                sorted(
-                    (attempt for attempt in self._rows("attempts") if not attempt.get("correct")),
-                    key=_newest_first,
-                    reverse=True,
-                )
-            ),
-        )
+        return self._once("mistakes", lambda: _wrong_newest_first(self._rows("attempts")))
 
     @property
     def last_answered_right(self) -> Mapping[str, datetime]:
@@ -947,10 +950,17 @@ class StudentEvidence:
         the cause its receipt records. One recorded before causes were, or
         with no whole cause, is unclassified. A tie goes to the cause seen
         most recently.
+
+        From the wrong answers alone when the page read them (`wrong_answers`
+        in `read_all`), unless every answer was read whole already.
         """
 
         def build() -> tuple[ErrorCauseCount, ...]:
-            checked = [item for item in self.mistakes if _judged(item)]
+            if "wrong_answers" in self._partitions and "attempts" not in self._partitions:
+                wrong = _wrong_newest_first(self._rows("wrong_answers"))
+            else:
+                wrong = self.mistakes
+            checked = [item for item in wrong if _judged(item)]
             counts: Counter[tuple[str, tuple[tuple[str, str], ...]]] = Counter()
             last_seen: dict[tuple[str, tuple[tuple[str, str], ...]], int] = {}
             for position, attempt in enumerate(checked[:RECENT_ERROR_CAUSE_ANSWERS]):
@@ -1224,10 +1234,16 @@ def for_student(
     locale: str = "de",
     content: Content | None = None,
     now: datetime | None = None,
+    marks_rollups: bool = True,
 ) -> StudentEvidence:
-    """The evidence of one student for one request. Reads nothing yet."""
+    """The evidence of one student for one request. Reads nothing yet.
+
+    Without `marks_rollups` it writes nothing either: a page opened by someone
+    else leaves the student's rows alone (`StudentEvidence._complete_rollups`).
+    """
     return StudentEvidence(
         student_id,
         content=content if content is not None else Content(locale=locale),
         now=now,
+        marks_rollups=marks_rollups,
     )

@@ -1014,6 +1014,38 @@ def list_attempt_facts(student_id: str, *, table: Any | None = None) -> list[dic
     )
 
 
+#: What the error-cause tally reads off an answer that was not right (#839).
+WRONG_ANSWER_FIELDS = (
+    "PK",
+    "SK",
+    "attempt_id",
+    "correct",
+    "self_reported",
+    "error_cause",
+    "created_at",
+)
+
+
+def list_wrong_answers(student_id: str, *, table: Any | None = None) -> list[dict]:
+    """The answers `list_attempts` reads that were not right, with only `WRONG_ANSWER_FIELDS`.
+
+    The table still reads every answer, so the capacity is the same; the right
+    ones and the exercise snapshots are not carried back.
+    """
+    table = table or db_table.table()
+    names = {f"#f{index}": name for index, name in enumerate(WRONG_ANSWER_FIELDS)}
+    return _query_all_challenge_pages(
+        table,
+        KeyConditionExpression=(
+            Key("PK").eq(f"ATTEMPTS#{student_id}") & Key("SK").begins_with("ATTEMPT#")
+        ),
+        FilterExpression=Attr("correct").not_exists() | Attr("correct").ne(True),
+        ProjectionExpression=", ".join(names),
+        ExpressionAttributeNames=names,
+        ConsistentRead=True,
+    )
+
+
 def mark_attempt_rollups_complete(
     student_id: str, *, at: str | None = None, table: Any | None = None
 ) -> None:
