@@ -463,6 +463,28 @@ _DIRECTIONS = {
 _DIRECTED = re.compile(rf"(\S.*?) ({'|'.join(sorted(_DIRECTIONS, key=len, reverse=True))})")
 
 
+_TOWARDS = {
+    word: number
+    for number, words in enumerate((
+        "norden|nord", "süden|süd|sud", "osten|est", "westen|ouest|ovest", "rechts|droite|destra", "links|gauche|sinistra",
+        "oben|haut|alto", "unten|bas|basso",
+    ))
+    for word in words.split("|")
+}
+
+
+def direction_of(words: str) -> int | None:
+    """The number of a direction, the same one for `westlich`, `nach Westen`, `Westen` and `west`."""
+    return _DIRECTIONS.get(words, _TOWARDS.get(words))
+
+
+def directions_asked(prompt: str) -> list[int]:
+    """The directions a question names, in its order."""
+    asked = re.sub(r"\$[^$]*\$", "$", _question(prompt))  # not `\\left(`
+    words = "|".join(sorted(_DIRECTIONS, key=len, reverse=True))
+    return [_DIRECTIONS[word] for word in re.findall(rf"\b(?:{words})\b", asked)]
+
+
 def _direction(answer: str, prompts: list[str]) -> Iterator[str]:
     match = _DIRECTED.fullmatch(answer)
     if match is None:
@@ -527,7 +549,7 @@ _LENGTHS = frozenset("mm cm dm m km le".split())
 
 def _how_far(answer: str, prompts: list[str]) -> Iterator[str]:
     """`30 m entfernt`, `30 m from the square`, where the question asks how far it is from there."""
-    said = _AWAY.fullmatch(answer)
+    said = _AWAY.fullmatch(re.sub(r"^(?:à|a) (?=\d)", "", answer))
     if said is None or not (said.group(2) or said.group(3)) or not _ASKS_HOW_FAR.search(_question(prompts[0])):
         return
     length, start, _away = said.groups()
@@ -545,6 +567,11 @@ def _how_far(answer: str, prompts: list[str]) -> Iterator[str]:
         asked = (
             rf"\b{there} entfernt\b|\b(?:k?m|\w*m[eè]tres?|\w*meters?|\w*metri|distance|trova|unités|unità) {there}(?![\w'-])"
             rf"|\bdista\b[^?]* {there} ?[?(]"
+        )
+        # `is the boat from the harbour in a straight line?`, `se trouve-t-il du port ?`
+        asked += (
+            rf"|\bis the \w+ {there} in a straight line ?\?|\btrouve(?:-t-(?:il|elle))? {there} ?\?"
+            rf"|\bsi trova (?:il |la |l')\w+ {there} ?\?"
         )
         if place.group(1).startswith("from "):
             asked += rf"|\b{there}(?: now)? ?[?(]"
@@ -641,6 +668,10 @@ def _asked_thing(answer: str, prompts: list[str]) -> Iterator[str]:
     named = [(item.group(1), item.group(2)) for item in items if item]
     if any(len(name) < 3 for name, _value in named):
         return
+    if len(named) > 1 and all(direction_of(name) is not None for name, _value in named) and (
+        directions_asked(prompts[0]) or "neuen koordinaten" in _question(prompts[0])
+    ):
+        return  # `Osten`, `Norden` of the axes: `question_form` reads the directions asked for
     if len(named) == 1:
         name, value = named[0]
         if _CODED.search(_question(prompts[0])):
