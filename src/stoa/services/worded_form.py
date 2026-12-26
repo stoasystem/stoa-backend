@@ -94,7 +94,7 @@ _MULTIPLES = {
 _MULTIPLE_WORDS = {word: number for number, words in _MULTIPLES.items() for word in words.split()}
 _FOLD = re.compile(r"(?:das |the |le |il )?(.+?)[ -]?(?:fache?s?|mal)")
 _TIMES = re.compile(
-    r"(?:(?:auf )?das )?(-?\d+(?:\.\d+)?)(?:[ -]?fach(?:e|en|es)?| ?mal| times| ?x| fois| volte)"
+    r"(?:(?:auf )?das )?(-?\d+(?:\.\d+)?)(?:[ -]?fach(?:e|en|es)?|[ -]?mal| times| ?x| fois| volte)"
     r"|(?:(?:um|by|d'|di|mit) ?)?(?:(?:den|einen|dem|einem|the|a|un|le|il) )?(?:faktor|factor(?: of)?|facteur|fattore) (?:von |de |di )?(-?\d+(?:\.\d+)?)"
 )
 _ARTICLE = re.compile(r"^(?:das |the |le |il |la )")
@@ -301,11 +301,12 @@ def _joined(answer: str, _prompts: list[str]) -> Iterator[str]:
 
 # --- which column ----------------------------------------------------------------------------
 
-_ASKS_PLACE = re.compile(r"\b(?:in|auf) welcher (spalte|zeile)\b|\bwelches (glied) der folge\b|\bin welchem (abschnitt)\b", re.IGNORECASE)
+_ASKS_PLACE = re.compile(r"\b(?:in|auf) welcher (spalte|zeile)\b|\bwelches (glied) der folge\b|\bin welchem (abschnitt)\b|\b(?:der|die|das) (wievielte)\b", re.IGNORECASE)
 _PLACES = {
     "spalte": "spalte|column|colonne|colonna",
     "zeile": "zeile|row|ligne|riga",
     "glied": "glied|term|terme|termine",
+    "wievielte": "platz|stelle|position|place|rang|posizione|posto",
     "abschnitt": "abschnitt|absatz|teil|section|part|paragraph|partie|paragraphe|parte|sezione|paragrafo",
 }
 _ORDINALS: dict[str, int] = {

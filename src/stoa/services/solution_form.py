@@ -186,6 +186,34 @@ def _last_step(answer: str, prompts: list[str]) -> Iterator[str]:
         yield last
 
 
+_LOG = re.compile(r"log_?(\d{1,3})(?:\((\d{1,9})\)| (\d{1,9}))")
+
+
+def _with_logs(answer: str, prompts: list[str]) -> Iterator[str]:
+    """`log_2(16)-log_2(4)=4-2=2`, and `log_2(16)=4;log_2(4)=2;4-2=2`: the logarithms the prompt has,
+    worked out."""
+    given = set(re.findall(r"\\log_\{?(\d+)\}? ?\(?(\d+)", prompts[0]))
+    found = [(base, one or other) for base, one, other in _LOG.findall(answer)]
+    if not found or not set(found) <= given:
+        return
+
+    def worked(match: re.Match[str]) -> str:
+        base, number = int(match.group(1)), int(match.group(2) or match.group(3))
+        power = round(math.log(number) / math.log(base)) if base > 1 and number else -1
+        return str(power) if power >= 0 and base**power == number else match.group(0)
+
+    *steps, last = [step.strip() for step in _NEXT_STEP.split(answer)]
+    if len(steps) > _MOST_STEPS or not re.search(r"[\d)] ?[+\-·:/] ?(?:\d|log)", last):
+        return
+    for step in steps:
+        logarithm, _, value = step.partition("=")
+        if _LOG.fullmatch(logarithm) is None or _LOG.sub(worked, logarithm) != value:
+            return
+    said = "=".join(dict.fromkeys(_LOG.sub(worked, last).split("=")))  # `4-2=4-2=2`
+    if "log" not in said and "=" in said and _result(said, prompts):
+        yield said.rpartition("=")[2]
+
+
 def _uses(value: str, step: str) -> bool:
     """Whether a calculation has a value in it, before its result."""
     return re.search(rf"(?<![\d.]){re.escape(value)}(?!\.?\d)", re.split("[=≈]", step)[0]) is not None
@@ -225,7 +253,10 @@ def _solves(answer: str, _prompts: list[str]) -> Iterator[str]:
             plain = re.sub(rf"(?<![a-z]){name}(?![a-z])", "x", answer)
             yield from (name + found[1:] for found in _solves(plain, _prompts))
         return
-    *steps, last = [step.strip() for step in re.split(r" ?(?:;|, |→|⇒|\|) ?(?:(?:also|dann|so|then|donc|puis|quindi|poi) )?", answer)]
+    *steps, last = [step.strip() for step in re.split(
+        r" ?(?:;|, |→|⇒|\|) ?(?:(?:also|dann|so|then|donc|puis|quindi|poi) )?"
+        r"| (?:und|and|et|e|also|so|dann|then|donc|puis|quindi|poi) (?=[a-z]=)", answer
+    )]
     solved = _SOLVED.fullmatch(last)
     if solved is None or not 1 <= len(steps) <= _MOST_STEPS:
         return
@@ -1193,7 +1224,7 @@ def _angled(answer: str, prompts: list[str]) -> Iterator[str]:
 
 
 _RULES = (
-    _solves, _last_step, _solved_then, _half_the_parameter, _multiple_of, _degrees_in_a_list,
+    _solves, _last_step, _with_logs, _solved_then, _half_the_parameter, _multiple_of, _degrees_in_a_list,
     _missing_part, _angled, _of_the_roots, _two_terms, _simplified,
     _function, _scalar_product, _percent_as_decimal, _same_name, _material, _sample,
     _steps, _condition, _side, _sizes, _change_of, _quotient_of_differences, _divisor, _by_their_places, _named_list, _for_each,

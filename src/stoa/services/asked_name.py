@@ -244,6 +244,7 @@ _WORD_INDEX = tuple(
         (r"durchschnitt|mittlere", "m moy med avg av mittel media"),
         (r"elektrisch|\barbeit\b[^?]*\bverrichtet der strom\b", "el elek"),
         (r"effektivwert", "eff rms"),
+        (r"\bdie resultierende (?!kraft am)|\bauf den ganzen draht\b", "res ges net tot total totale gesamt rés ris"),
     )
 )
 # A length: any letter goes that is none of these, which name a speed, a time, an angle.
@@ -609,6 +610,15 @@ def _read(prompt: str) -> _Named:
         also |= {"min", "minimum", "minimo"}
     if re.search(r"\bgrösste[rn]? (?:mögliche[rn]? )?wert\b", question, re.IGNORECASE):
         also |= {"max", "maximum", "massimo"}
+    also |= _greatest_value(question, text)
+    if asked and (coordinate := _COORDINATE_OF.search(question)) is not None and asked == {coordinate.group(1)}:
+        # `x_F` for the focus, `x_M` for the centre of a circle.
+        also |= {coordinate.group(1) + index for index in _POINT_INDEX[coordinate.group(2)]}
+    if re.search(r"\bresultierende (?:elektrische )?Feldstärke\b", question):
+        also |= {f"e{index}" for index in "res ges r net tot total totale gesamt rés ris".split()}
+        never |= {"e1", "e2"}  # of one of the charges
+    if quantity is not None and re.search(r"\bist die resultierende\b", question):
+        never |= {f"{name}{index}" for name in quantity.names if len(name) == 1 for index in "12"}
     if re.search(r"standardabweichung|normalverteil|mittelwert", text, re.IGNORECASE):
         # Each has the one meaning, whatever else is asked for.
         never |= {"σ", "μ"} - asked - (quantity.names if quantity is not None else frozenset())
@@ -663,6 +673,24 @@ def _read(prompt: str) -> _Named:
     )
 
 
+_COORDINATE_OF = re.compile(r"\$([xy])\$-Koordinate (?:des|eines) (Brennpunkt|Mittelpunkt|Schnittpunkt|Scheitel)(?:punkt)?e?s\b")
+_POINT_INDEX = {"Brennpunkt": "f", "Mittelpunkt": "mc", "Schnittpunkt": "s", "Scheitel": "sv"}
+_FUNCTION_GIVEN = re.compile(r"\$\s*(?:(y)|([fgh])\s*\(x\))\s*=")
+
+
+def _greatest_value(question: str, text: str) -> frozenset[str]:
+    """`y_max`, `f_max` for the greatest value of a function the prompt gives; not the place it has it at."""
+    found = _FUNCTION_GIVEN.search(text)
+    most = re.search(r"\bmaximum\b|\bmaximalwert|\bgrösste[rn]? (?:funktions)?wert", question, re.IGNORECASE)
+    least = re.search(r"\bminimum\b|\bminimalwert|\bkleinste[rn]? (?:funktions)?wert", question, re.IGNORECASE)
+    if found is None or bool(most) == bool(least) or re.search(
+        r"\bstelle\b|\bwelche[mns]? \$|\bwo\b|\$[a-z]\$-(?:koordinate|wert)|wert von \$x\$", question, re.IGNORECASE
+    ):
+        return frozenset()
+    end, words = ("max", {"max", "maximum", "massimo"}) if most else ("min", {"min", "minimum", "minimo"})
+    return frozenset(words | {f"y{end}", f"{found.group(2) or 'f'}{end}"})
+
+
 def _without_points(area: _Quantity, text: str) -> _Quantity:
     """The names of an area without the letters the prompt has for a point: `O` is the centre
     there. `A` stays, the letter of an area in every triangle `$ABC$` as well."""
@@ -699,6 +727,8 @@ def _length(text: str, question: str) -> _Quantity:
     # `der Abstand zwischen dem 2. und dem 3. Tropfen`: the ordinal ends no sentence.
     if re.search(r"\bWie gross ist (?:in diesem Moment )?der Abstand zwischen\b", text):
         names += " δs δh δx δy δd"
+    if re.search(r"benachbarte[rn]? (?:\w+ )?streifen", question, re.IGNORECASE):
+        names += " δy"
     others = _NO_LENGTH
     if re.search(r"\bwie breit\b|\bbreit\?|\bbreite\b", question, re.IGNORECASE):
         others = others.replace(" w ", " ")  # the width

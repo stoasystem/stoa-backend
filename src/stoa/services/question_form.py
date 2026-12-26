@@ -223,6 +223,11 @@ _PLACE_WORDS = {
 
 def _digit_at_a_place(answer: str, prompts: list[str]) -> Iterator[str]:
     """`7 Einer` for the digit at the `Einerstelle`."""
+    rounded = re.fullmatch(r"(\d+) ([^\W\d_]+)", answer)
+    if rounded is not None and rounded.group(2) in _PLACE_WORDS["einer"].split() and (
+        re.search(r"\brunde \$?[\d.]+\$? auf einer\b", written_form.low(prompts[0]))
+    ):
+        yield rounded.group(1)  # `6 Einer` for 6.3; `6 Zehner` are 60
     said = re.fullmatch(r"(\d) ([^\W\d_]+)", answer)
     asked = re.search(r"\bwelche ziffer steht\b.*\ban der (\w+)stelle\b", written_form.question(prompts[0]))
     if said is not None and asked is not None and said.group(2) in _PLACE_WORDS.get(asked.group(1), "").split():
@@ -423,7 +428,7 @@ _ASKED_WITH = re.compile(
     r"\b(\w+) (?:wie vielen?|welche[rnms]?|how many|what|which|combien de|quel(?:le)?s?|quant[ie]|quale)\b([^?]*)"
 )
 _WITH_A_PREPOSITION = re.compile(r"([^\W\d_]+) (\d+(?:\.\d+)?) ?([^\W\d_]+)")
-_PREPOSITIONS = frozenset("an auf in on to at sur en à a su per pour".split())
+_PREPOSITIONS = frozenset("bei für for an auf in on to at sur en à a su per pour".split())
 
 
 def _with_its_preposition(answer: str, prompts: list[str]) -> Iterator[str]:
@@ -445,6 +450,47 @@ def _with_its_preposition(answer: str, prompts: list[str]) -> Iterator[str]:
         yield f"{number} {noun}"  # `régler à 87 cm`, `regolare a 87 cm`
     if re.search(r"\ban wie vielen \w*tagen\b", german) and before in {"pendant", "durant", "per"} and noun in {"jours", "giorni"}:
         yield f"{number} {noun}"
+
+
+_WITH_A_DIRECTION = (
+    re.compile(r"(?P<way>[^\W\d_][^\d:=]*?) ?[:= ] ?(?P<size>-?\d+(?:\.\d+)?(?: ?[^\W\d_]+)?)"),
+    re.compile(r"(?P<size>-?\d+(?:\.\d+)?(?: ?(?:mm|cm|dm|m|km|einheiten|units|unités|unità))?) (?P<way>[^\W\d_][^\d:=]*)"),
+)
+
+
+def _in_each_direction(answer: str, prompts: list[str]) -> Iterator[str]:
+    """`Westen: 20 m;Norden: 30 m`, `20 m westlich;30 m nördlich` to `wie viele Meter westlich und
+    wie viele Meter nördlich`."""
+    items = [item.strip() for item in answer.split(";")]
+    asked = written_form.directions_asked(prompts[0])
+    if len(items) < 2 or len(asked) != len(items) or len(set(asked)) != len(asked):
+        return
+    sizes: dict[int | None, str] = {}
+    for item in items:
+        said = next(filter(None, (form.fullmatch(item) for form in _WITH_A_DIRECTION)), None)
+        if said is None:
+            return
+        sizes[written_form.direction_of(said.group("way").strip())] = said.group("size")
+    if set(sizes) == set(asked):
+        yield ";".join(sizes[way] for way in asked)
+
+
+_ONE_KIND = re.compile(r"(\d+) (small|little|petite?s?|piccol[ie]|data) ([^\W\d_]+)")  # not `more`, `fewer`
+
+
+def _as_the_prompt_calls_them(answer: str, prompts: list[str]) -> Iterator[str]:
+    """`9 small squares`, where a translation has `18 small squares` for the German `18 Häuschen`."""
+    said = _ONE_KIND.fullmatch(answer)
+    if said is None:
+        return
+    number, kind, noun = said.groups()
+    things = re.search(r"\bWie viele ([A-ZÄÖÜ][a-zäöü]+)\b", prompts[0])
+    for prompt in prompts[1:] if things else ():
+        shown = re.search(rf"\b(\d+) {kind} {noun}\b", written_form.low(prompt))
+        if shown is not None and things is not None and re.search(rf"\b{shown.group(1)} {things.group(1)}\b", prompts[0]) and (
+            re.search(rf"\b{noun}\b", written_form.question(prompt))
+        ):
+            yield f"{number} {noun}"
 
 
 _SET_TO = re.compile(r"(\d+(?:\.\d+)? ?[^\W\d_]+) (pro|per|par) ([^\W\d_]+)")
@@ -505,5 +551,5 @@ def readings(answer: str, prompts: Iterable[str]) -> Iterator[str]:
                  _points_in_common, _away_from_a_line, _for_so_long, _bound, _as_a_point, _of_them,
                  _to_so_many, _part_of_the_whole, _length_of_a_band, _day_of_the_month, _digit_at_a_place,
                  _of_both_kinds, _times_in_a_word, _degrees_each, _of_that_kind, _from_the_origin, _at_a_speed, _kind_of_letter,
-                 _with_its_preposition, _set_for_each, _the_greater_one):
+                 _in_each_direction, _as_the_prompt_calls_them, _with_its_preposition, _set_for_each, _the_greater_one):
         yield from rule(answer, asked)
