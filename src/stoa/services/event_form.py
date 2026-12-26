@@ -2,6 +2,7 @@
 
 - **the same colour**: `P(gleiche Farbe)=1/3`;
 - **so many of a colour**: `P(2 rote)=5/14`, `P(rot, rot)=5/14`, `P(RR)=5/14`;
+- **both coins**: `P(KK)=1/4`, `P(both heads)=1/4`;
 - **a hit**: `P(trifft)=0.62` for a `Trefferwahrscheinlichkeit`;
 - **so many hits**: `P(X=0)=8/125`, `P(kein Treffer)=8/125` for `dreimal nicht zu treffen`;
 - **under a condition**: `P(>3|gerade)=2/3`.
@@ -65,6 +66,29 @@ def _so_many(event: str, prompts: list[str]) -> bool:
     )
 
 
+_BOTH_COINS = (
+    re.compile(r"\bdass beide (\w+) zeigen\b"), re.compile(r"\bthat both show (\w+)"),
+    re.compile(r"\bd'obtenir (\w+) avec les deux\b"), re.compile(r"\bche escano due (\w+)"),
+)
+
+
+def _both_coins(event: str, prompts: list[str]) -> bool:
+    """`KK`, `Kopf, Kopf`, `both heads` for two coins that both show heads."""
+    if not _BOTH_COINS[0].search(written_form.question(prompts[0])):
+        return False
+    for at, prompt in enumerate(prompts):
+        for shown in filter(None, (coins.search(written_form.question(prompt)) for coins in _BOTH_COINS)):
+            side = shown.group(1)
+            one = f"(?:{side}|{re.sub('s$', '', side)}|{re.sub('e$', 'a', side)}{'' if side.endswith('s') else f'|{side}s'})"
+            both = r"(?:2|2 ?(?:x|mal|×)|two|both|beide|zwei|zweimal|deux|due|entrambe)"
+            if re.fullmatch(rf"{both} {one}|{one}(?: ?[,;+·-] ?| (?:und|and|et|e) ){one}", event):
+                return True
+            # `TT` is `testa` in Italian and `tails` in English.
+            if re.fullmatch(rf"{side[0]}[ ,;·]*{side[0]}|2 ?{side[0]}", event) and (side[0] != "t" or at == 1):
+                return True
+    return False
+
+
 _HIT = re.compile(
     r"(?:sie |er |she |he |elle |il |lei )?(?:trifft|treffer|hits?|scor(?:es?|ing)|marque[r]?|touche[r]?|panier|segna(?:re)?|canestro"
     r"|colpisce|colpire|korb)"
@@ -110,5 +134,5 @@ def readings(answer: str, prompts: Iterable[str]) -> Iterator[str]:
     if said is None or not asked or "wahrscheinlichkeit" not in written_form.low(asked[0]):
         return
     event = said.group(1).strip()
-    if any(rule(event, asked) for rule in (_same_colour, _so_many, _hits, _under_a_condition)):
+    if any(rule(event, asked) for rule in (_same_colour, _both_coins, _so_many, _hits, _under_a_condition)):
         yield said.group(2)

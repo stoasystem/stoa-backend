@@ -699,6 +699,10 @@ def judge_challenge(
         return False  # `x=2` for `y=2`
     if typed and solution_form.names_another_length(submitted, asked, locale):
         return False  # `h=16 cm` for a width
+    if typed and not unordered and solution_form.names_two_alike(normalize_answer(submitted), normalize_answer(key), by_author, asked):
+        return False  # `m=-3; m=-1` for `$m$` and a coordinate
+    if typed and solution_form.gives_a_length_in_degrees(normalize_answer(submitted), asked):
+        return False  # `7°; 40` for a length and an angle
     if typed and value_form.names_the_other_function(submitted, asked):
         return False  # `F(2)=1` for `$f(2)$`
     if typed and formula_form.names_its_place(normalize_answer(submitted), asked):

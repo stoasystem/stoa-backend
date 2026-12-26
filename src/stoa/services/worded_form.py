@@ -6,7 +6,7 @@ answer, and each needs a prompt that asks for it:
 
 - **none**: where a number of things is counted, `keine`, `none`, `aucune`, `nessuna`
   are `0`, also with the noun (`kein Komma`). Where a value is asked for they are not;
-- **a multiple**: to `Das Wievielfache`, `das Zweifache`, `double`, `il doppio` are `2`;
+- **a multiple**: to `Das Wievielfache`, `Faktor 1.33`, `1.33 times`, `das Zweifache`, `double`, `il doppio` are `2`;
 - **a fraction in words**: to `Welcher Bruchteil`, `drei Viertel`, `three quarters` are
   `3/4`, also with what it is a part of (`3/4 des Kreises`), and to any other prompt the
   words alone. Not where the prompt itself has them: writing them down again is no answer;
@@ -93,6 +93,10 @@ _MULTIPLES = {
 }
 _MULTIPLE_WORDS = {word: number for number, words in _MULTIPLES.items() for word in words.split()}
 _FOLD = re.compile(r"(?:das |the |le |il )?(.+?)[ -]?(?:fache?s?|mal)")
+_TIMES = re.compile(
+    r"(?:(?:auf )?das )?(-?\d+(?:\.\d+)?)(?:[ -]?fach(?:e|en|es)?| ?mal| times| ?x| fois| volte)"
+    r"|(?:(?:um|by|d'|di|mit) ?)?(?:(?:den|einen|dem|einem|the|a|un|le|il) )?(?:faktor|factor(?: of)?|facteur|fattore) (?:von |de |di )?(-?\d+(?:\.\d+)?)"
+)
 _ARTICLE = re.compile(r"^(?:das |the |le |il |la )")
 
 
@@ -102,6 +106,9 @@ def _multiple(answer: str, prompts: list[str]) -> Iterator[str]:
     named = _MULTIPLE_WORDS.get(_ARTICLE.sub("", answer))
     if named is not None:
         yield str(named)
+    times = _TIMES.fullmatch(answer)
+    if times is not None:
+        yield times.group(1) or times.group(2)
     fold = _FOLD.fullmatch(answer)
     if fold is not None:
         number = whole_number(fold.group(1))

@@ -10,6 +10,7 @@
 - **the whole of a part**: `7/15 des Rechtecks`; the digit's place, `7 Einer`; the day, `17. August`;
 - **both kinds**: `5 Kaninchen und 3 Hühner`, where the two come to the prompt's total;
 - **how far from the origin**: `|OA|=2`; **how fast**: `mit 3.6 km/h`; `5 Vokale` for `Vokalbuchstaben`;
+- **the question's preposition**: `an 167 Tagen`, `to 87 cm`; **at least**: `x≥167`; `a ist die grössere Zahl`;
 - **what there is so much of**: `12 Liter Öl` where the prompt gives `30 Liter Öl`, `8 Winkelpaare`.
 
 What a reading leaves is judged like any other answer.
@@ -328,6 +329,9 @@ def _for_so_long(answer: str, prompts: list[str]) -> Iterator[str]:
 
 
 _ASKS_BOUND = re.compile(r"\$([a-z])\$ (mindestens|höchstens)(?: sein| betragen)?(?: ?\?|,)")
+_ASKS_NUMBER_BOUND = re.compile(
+    r"\bwie vielen? [^$?]*?\b(?:muss|müssen|musst|darf|dürfen|kannst|kann|brauchst|braucht)\b[^$?]*?\b(mindestens|höchstens)\b(?! \$?\d)"
+)
 _BOUND = re.compile(r"([a-z])(≥|>=|≤|<=)([^=<>≤≥]+)")
 
 
@@ -339,6 +343,12 @@ def _bound(answer: str, prompts: list[str]) -> Iterator[str]:
         (said.group(2) in {"≥", ">="}) == (asked.group(2) == "mindestens")
     ):
         yield f"{said.group(1)}={said.group(3)}"
+    # `x≥167` with an unknown of the pupil's own.
+    number = _ASKS_NUMBER_BOUND.search(written_form.question(prompts[0]))
+    if number is not None and said is not None and (said.group(2) in {"≥", ">="}) == (number.group(1) == "mindestens") and (
+        said.group(1) in "xn" and re.search(rf"\$[^$]*(?<![A-Za-z\\]){said.group(1)}(?![A-Za-z])[^$]*\$", prompts[0]) is None
+    ):
+        yield said.group(3)
 
 
 _COORDINATES_NAMED = re.compile(rf"x=({_NUMBER})(?:;|, ?) ?y=({_NUMBER})")
@@ -409,6 +419,68 @@ def _at_a_speed(answer: str, prompts: list[str]) -> Iterator[str]:
         yield said.group(1)
 
 
+_ASKED_WITH = re.compile(
+    r"\b(\w+) (?:wie vielen?|welche[rnms]?|how many|what|which|combien de|quel(?:le)?s?|quant[ie]|quale)\b([^?]*)"
+)
+_WITH_A_PREPOSITION = re.compile(r"([^\W\d_]+) (\d+(?:\.\d+)?) ?([^\W\d_]+)")
+_PREPOSITIONS = frozenset("an auf in on to at sur en à a su per pour".split())
+
+
+def _with_its_preposition(answer: str, prompts: list[str]) -> Iterator[str]:
+    """`an 167 Tagen` to `An wie vielen Fahrtagen`, `to 87 cm` to `To what length in cm`."""
+    said = _WITH_A_PREPOSITION.fullmatch(answer)
+    if said is None:
+        return
+    before, number, noun = said.groups()
+    german = written_form.question(prompts[0])
+    for prompt in prompts:
+        asked = _ASKED_WITH.search(written_form.question(prompt))
+        if asked is None or before not in _PREPOSITIONS or asked.group(1) != before:
+            continue
+        if re.search(rf"\b{noun}\b", asked.group(2)):
+            yield f"{number} {noun}"
+        elif prompt == prompts[0] and len(noun) > 4 and re.match(rf" ?\w+{noun}\b", asked.group(2)):
+            yield f"{number} {noun.removesuffix('n')}"  # `Tagen` for `Fahrtagen`
+    if re.search(r"\bauf welche länge\b[^?]*\beinstellen\b", german) and before in {"à", "a"}:
+        yield f"{number} {noun}"  # `régler à 87 cm`, `regolare a 87 cm`
+    if re.search(r"\ban wie vielen \w*tagen\b", german) and before in {"pendant", "durant", "per"} and noun in {"jours", "giorni"}:
+        yield f"{number} {noun}"
+
+
+_SET_TO = re.compile(r"(\d+(?:\.\d+)? ?[^\W\d_]+) (pro|per|par) ([^\W\d_]+)")
+
+
+def _set_for_each(answer: str, prompts: list[str]) -> Iterator[str]:
+    """`87 cm pro Kordel` where a machine is set to another length, given as `96 cm pro Kordel`."""
+    said = _SET_TO.fullmatch(answer)
+    if said is None or not re.search(r"\bauf welche länge\b[^?]*\beinstellen\b", written_form.question(prompts[0])):
+        return
+    unit = said.group(1).lstrip("0123456789. ")
+    if any(re.search(rf"\d ?{unit} {said.group(2)} {said.group(3)}\b", written_form.low(prompt)) for prompt in prompts):
+        yield said.group(1)
+
+
+_WHICH_IS_GREATER = re.compile(r"\bwelche der beiden zahlen ist (grösser|kleiner)[,:]? \$[a-z]\$ oder \$[a-z]\$")
+_IS_THE = r"([a-z]) (?:ist|is|est|è) "
+_GREATER_OR_LESS = {
+    "grösser": re.compile(
+        _IS_THE + r"(?:(?:die )?grössere?(?: zahl| von beiden)?|(?:the )?(?:larger|bigger|greater)(?: number| one)?"
+        r"|(?:le )?plus grand(?: nombre| des deux)?|(?:il )?(?:numero )?(?:più grande|maggiore)(?: dei due)?)"
+    ),
+    "kleiner": re.compile(
+        _IS_THE + r"(?:(?:die )?kleinere?(?: zahl| von beiden)?|(?:the )?(?:smaller|lesser|less)(?: number| one)?"
+        r"|(?:le )?plus petit(?: nombre| des deux)?|(?:il )?(?:numero )?(?:più piccolo|minore)(?: dei due)?)"
+    ),
+}
+
+
+def _the_greater_one(answer: str, prompts: list[str]) -> Iterator[str]:
+    """`a ist die grössere Zahl` to `Welche der beiden Zahlen ist grösser, $a$ oder $b$?`."""
+    asked = _WHICH_IS_GREATER.search(written_form.question(prompts[0]))
+    if asked is not None and (said := _GREATER_OR_LESS[asked.group(1)].fullmatch(answer)) is not None:
+        yield said.group(1)
+
+
 def _kind_of_letter(answer: str, prompts: list[str]) -> Iterator[str]:
     """`5 Vokale` to `Wie viele Vokalbuchstaben`, `5 vowels` to `How many vowel letters`."""
     said = re.fullmatch(r"(\d+) ([^\W\d_]{4,})", answer)
@@ -432,5 +504,6 @@ def readings(answer: str, prompts: Iterable[str]) -> Iterator[str]:
     for rule in (_both_events, _sum_of_values, _difference, _at_its_place, _so_many, _pairs_of_angles, _of_the_material,
                  _points_in_common, _away_from_a_line, _for_so_long, _bound, _as_a_point, _of_them,
                  _to_so_many, _part_of_the_whole, _length_of_a_band, _day_of_the_month, _digit_at_a_place,
-                 _of_both_kinds, _times_in_a_word, _degrees_each, _of_that_kind, _from_the_origin, _at_a_speed, _kind_of_letter):
+                 _of_both_kinds, _times_in_a_word, _degrees_each, _of_that_kind, _from_the_origin, _at_a_speed, _kind_of_letter,
+                 _with_its_preposition, _set_for_each, _the_greater_one):
         yield from rule(answer, asked)
