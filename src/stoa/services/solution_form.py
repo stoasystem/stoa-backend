@@ -855,9 +855,11 @@ _LIKE_VALUES = re.compile(
 )
 
 
-def names_two_alike(answer: str, by_author: frozenset[tuple[str, ...]], prompt: str) -> bool:
+def names_two_alike(answer: str, key: str, by_author: frozenset[tuple[str, ...]], prompt: str) -> bool:
     """Whether `m=-3;m=-1` gives one letter to values of two things, `$m$ und die $x$-Koordinate`.
-    Two values of one unknown have one name."""
+    Two values of one unknown have one name, and `k=3+1;k=4` is one value worked out."""
+    if ";" not in key:
+        return False
     items = [re.match(r"([a-z]{1,2})=", item) for item in re.split(r" ?(?:;|, ?(?=[a-z]{1,2}=)| (?:und|and|et|e) ) ?", answer)]
     if len(items) < 2 or not all(items) or len({item.group(1) for item in items if item}) > 1:
         return False

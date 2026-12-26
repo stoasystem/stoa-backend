@@ -244,6 +244,18 @@ EXERCISES = {'kb-m-234-q4': {'prompt': 'Die Parabel $y=x^{2}-2x+m$ schneidet die
                                                    'meno di 5. Quali valori interi può assumere '
                                                    '$x$? (Indica tutti i valori in ordine '
                                                    'crescente, separati da un punto e virgola)'}}},
+ 'kb-m-h025-q3': {'prompt': 'Der kleinste Wert von $y=x^{2}+2x+k$ ist 3. Bestimme $k$.',
+                  'correct_answer': '4',
+                  'accepted_answers': ['k=4'],
+                  'explanation': 'Quadratisch ergänzt: $y=(x+1)^{2}+k-1$. Der kleinste Wert ist '
+                                 '$k-1$ (für $x=-1$); aus $k-1=3$ folgt $k=4$.',
+                  'subject_id': 'mathematics',
+                  'translations': {'en': {'prompt': 'The minimum value of $y=x^{2}+2x+k$ is 3. '
+                                                    'Find $k$.'},
+                                   'fr': {'prompt': 'La valeur minimale de $y=x^{2}+2x+k$ est 3. '
+                                                    'Trouve $k$.'},
+                                   'it': {'prompt': 'Il valore minimo di $y=x^{2}+2x+k$ è 3. Trova '
+                                                    '$k$.'}}},
  'kb-m-156-q3': {'prompt': 'Für welche $x$ ist der Bruchterm $\\frac{x+1}{x^{2}-4}$ nicht '
                            'definiert? (Mehrere Lösungen durch Semikolon trennen.)',
                  'correct_answer': '2; -2',
@@ -999,6 +1011,7 @@ RIGHT = [
     ('kb-m-290-q5', ('de', 'en', 'fr', 'it'), 'm=16; n=8'),
     ('kb-m-085-q2', ('de', 'en', 'fr', 'it'), 'a=3; b=4'),
     ('kb-m-100-q1', ('de', 'en', 'fr', 'it'), 'x=5; x=6'),
+    ('kb-m-h025-q3', ('de', 'en', 'fr', 'it'), 'k=3+1; k=4'),
     ('kb-m-156-q3', ('de', 'en', 'fr', 'it'), 'x=2; x=-2'),
     ('kb-m-156-q3', ('de', 'en', 'fr', 'it'), 'x=2 oder x=-2'),
     ('kb-m-245-q2', ('de', 'en', 'fr', 'it'), '7; 40'),
@@ -1175,6 +1188,7 @@ WRONG = [
     ('kb-m-290-q5', ('de', 'en', 'fr', 'it'), 'x=16; x=8'),
     ('kb-m-085-q2', ('de', 'en', 'fr', 'it'), 'm=3; m=4'),
     ('kb-m-085-q2', ('de', 'en', 'fr', 'it'), 'a=3; a=4'),
+    ('kb-m-h025-q3', ('de', 'en', 'fr', 'it'), 'k=3+1; k=5'),
     ('kb-m-245-q2', ('de', 'en', 'fr', 'it'), '7°; 40'),
     ('kb-m-245-q2', ('de', 'en', 'fr', 'it'), '7°; 40°'),
     ('kb-m-278-q3', ('de', 'en', 'fr', 'it'), '8°; 10'),
