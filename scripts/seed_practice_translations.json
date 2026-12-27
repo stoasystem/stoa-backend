@@ -332,6 +332,12 @@
   "gleichungen-l1-c3": {
     "en": {
       "prompt": "Which equation has the solution x = 9?",
+      "options": [
+        "x − 4 = 13",
+        "3·x = 27",
+        "x + 9 = 21",
+        "x ÷ 3 = 4"
+      ],
       "explanation": "3 · 9 = 27 is true. None of the other equations gives 9.",
       "correct_feedback": "Exactly! 3·x = 27 has the solution x = 9.",
       "incorrect_feedback": "Put x = 9 into each equation and check."
