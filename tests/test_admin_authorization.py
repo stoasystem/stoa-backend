@@ -80,7 +80,7 @@ def test_registered_admin_router_has_exact_executable_policy_and_controls(method
 
 def test_registered_admin_router_table_is_complete_across_main_registrations():
     keys = [(method, path) for method, path, _route in REGISTERED_ADMIN_ROUTES]
-    assert len(keys) == len(set(keys)) == 89
+    assert len(keys) == len(set(keys)) == 90
     assert ("GET", "/admin/notifications") in keys
     assert ("GET", "/admin/notifications/delivery-status") in keys
     assert ("PATCH", "/admin/curriculum/units/{unit_id}") not in keys
@@ -88,6 +88,7 @@ def test_registered_admin_router_table_is_complete_across_main_registrations():
     for account_route in (
         ("POST", "/admin/users"),
         ("POST", "/admin/users/invitations"),
+        ("POST", "/admin/trial-invitations"),
         ("POST", "/admin/users/invitations/{invitation_id}/reissue"),
         ("DELETE", "/admin/users/invitations/{invitation_id}"),
         ("POST", "/admin/users/{user_id}/password-reset"),

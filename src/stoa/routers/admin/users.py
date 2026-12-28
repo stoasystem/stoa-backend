@@ -31,6 +31,7 @@ from stoa.services import (
     account_listing,
     account_provisioning_service,
     current_relationship,
+    family_letters,
     one_off_email,
     parent_link_service,
     public_identity_service,
@@ -82,6 +83,20 @@ class AccountInvitationReissueRequest(BaseModel):
 
     expirySeconds: Optional[int] = Field(default=None, ge=60, le=1209600)
     locale: Optional[str] = Field(default=None, min_length=2, max_length=8)
+
+
+class TrialInvitationRequest(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    email: str = Field(min_length=3, max_length=320)
+    locale: Literal["de", "en", "fr", "it"] = "de"
+
+
+class TrialInvitationResponse(BaseModel):
+    """The invitation went out, and in which language."""
+
+    sent: bool
+    locale: str
 
 
 class AccountPasswordResetRequest(BaseModel):
@@ -370,6 +385,27 @@ def invite_account(
         invitation_expiry_seconds=expiry,
         deliver=_invitation_delivery(payload.locale),
     )
+
+
+@router.post("/trial-invitations", response_model=TrialInvitationResponse)
+def send_trial_invitation(
+    payload: TrialInvitationRequest,
+    actor: Actor = Depends(admin_operation),
+) -> TrialInvitationResponse:
+    """Mail one parent without an account the invitation to try STOA for free.
+
+    Opens no account and stores no address; an address that already holds a parent
+    account is refused (`account_exists`).
+    """
+    family_letters.invite_to_trial(payload.email, locale=payload.locale)
+    _record_account_admin_event(
+        actor=actor,
+        target_id=actor.user_id,
+        event_type="trial_invitation_sent",
+        action="send_trial_invitation",
+        reason_code=payload.locale,
+    )
+    return TrialInvitationResponse(sent=True, locale=payload.locale)
 
 
 @router.post("/users")

@@ -36,7 +36,7 @@ from __future__ import annotations
 
 import calendar
 from collections.abc import Iterable, Mapping, Sequence
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from datetime import UTC, date, datetime, timedelta
 from enum import StrEnum
 from typing import Any, Final
@@ -47,6 +47,7 @@ from boto3.dynamodb.conditions import Attr, Key
 
 from stoa.db import table as db_table
 from stoa.db.repositories import account_deletion_repo, user_repo
+from stoa.models.billing import PurchasablePlanId
 from stoa.services import current_relationship
 from stoa.services.account_errors import AccountErrorCode, AccountViolation
 
@@ -456,6 +457,9 @@ class PeriodRecord:
     note: str | None = None
     reason: str | None = None
     subscription_tier: str | None = None
+    # The package a payment was for, as the administrator named it. A record of
+    # the sale only: it does not set the student's plan.
+    package_id: str | None = None
 
 
 @dataclass(frozen=True, slots=True)
@@ -464,6 +468,26 @@ class PeriodChange:
 
     period: AccountPeriod
     record: PeriodRecord
+    # A parent's first paid extension: the one the welcome email answers.
+    first_payment: bool = False
+
+
+def first_payment_due(profile: Mapping[str, Any], *, table: object | None = None) -> bool:
+    """Whether the next paid extension of this account is a parent's first payment.
+
+    Only a parent's: the welcome email that follows is written to parents. Judged
+    from the records, so a parent who paid before packages were recorded is not new.
+    """
+    if profile.get("role") != "parent":
+        return False
+    records = db_table.rows(
+        "query",
+        table=table,
+        KeyConditionExpression=Key("PK").eq(f"USER#{profile['user_id']}")
+        & Key("SK").begins_with(RECORD_SK_PREFIX),
+        ConsistentRead=True,
+    )
+    return not any(record.get("source") == PeriodSource.PAID.value for record in records)
 
 
 def _recorded_at(now: datetime) -> str:
@@ -494,6 +518,7 @@ def _record_item(record: PeriodRecord, role: str) -> dict[str, Any]:
         "note": record.note,
         "reason": record.reason,
         "subscription_tier": record.subscription_tier,
+        "package_id": record.package_id,
     }
     # A transaction drops `None` members anyway; leaving them out keeps the row
     # the same whichever way it is written.
@@ -569,13 +594,16 @@ def extend(
     payment_reference: str | None,
     note: str | None,
     expected_version: int,
+    package_id: PurchasablePlanId | None = None,
     now: datetime | None = None,
     table: object | None = None,
 ) -> PeriodChange:
     """Add `amount` months or days, from today or the current end, whichever is later.
 
     A paid extension names the offline payment it was for; nothing here checks
-    the payment, the reference is written down as the administrator gave it.
+    the payment, the reference is written down as the administrator gave it. A
+    parent's first payment also names the package (`usage_period_package_required`),
+    since the welcome email says what was bought; later ones may.
     """
     reference = (payment_reference or "").strip() or None
     if source is PeriodSource.PAID and reference is None:
@@ -584,6 +612,11 @@ def extend(
         raise ValueError("payment reference too long")
     moment = now or datetime.now(UTC)
     profile = _period_profile(user_id, table=table)
+    # A payment recorded after this read moves the version, so the write below is
+    # refused rather than taken for a second first payment.
+    first_payment = source is PeriodSource.PAID and first_payment_due(profile, table=table)
+    if first_payment and package_id is None:
+        raise AccountViolation(AccountErrorCode.USAGE_PERIOD_PACKAGE_REQUIRED)
     new_ends_on = extended_end(stored_end(profile), zurich_today(moment), unit, amount)
 
     def make_record(**fields: Any) -> PeriodRecord:
@@ -596,9 +629,10 @@ def extend(
             source=source.value,
             payment_reference=reference,
             note=(note or "").strip() or None,
+            package_id=package_id.value if package_id is not None else None,
         )
 
-    return _write(
+    change = _write(
         profile,
         expected_version=expected_version,
         new_ends_on=new_ends_on,
@@ -606,6 +640,7 @@ def extend(
         now=moment,
         table=table,
     )
+    return replace(change, first_payment=first_payment)
 
 
 def set_end(
@@ -658,6 +693,7 @@ def _record_from_item(item: Mapping[str, Any]) -> PeriodRecord:
         note=item.get("note") or None,
         reason=item.get("reason") or None,
         subscription_tier=item.get("subscription_tier") or None,
+        package_id=item.get("package_id") or None,
     )
 
 

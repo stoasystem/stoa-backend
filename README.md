@@ -54,6 +54,8 @@ agent is told to rehearse with `dryRun: true` and ask you before the real run:
 `invite_account`, `reissue_invitation`, `revoke_invitation` (#384). A dry run writes nothing
 but its audit row; a real run mails the same activation email the console's invitation does,
 and the accounts and invitations it creates name `operator:agent_mcp` as their creator.
+`send_trial_invitation` mails one address the letter inviting parents to try STOA; it opens no
+account.
 
 `delete_account` (#396) is irreversible. It takes a required one-sentence `reason`, and its real
 run needs `confirmAccountNumber` to repeat `accountNumber`. It deletes students and parents, and
@@ -67,7 +69,9 @@ Usage periods (#385): `get_usage_period` is read-only; `extend_usage_period` and
 the end date before and after and the effective period of every student it reaches (a parent's
 period reaches its current children), and writes nothing but its audit row. The real run needs
 `expectedVersion` from the dry run; its period record and the account's audit event name
-`operator:agent_mcp`, and the operator audit row names the record.
+`operator:agent_mcp`, and the operator audit row names the record. A parent's first paid extension
+needs `packageId` and mails the welcome letter (`services/family_letters.py`), here and in the
+console alike.
 
 Teacher help: `get_teacher_help_allowance` is read-only. For one student it shows this Zurich
 week's teacher-help requests used and left, the weekly figure and where it comes from, when the

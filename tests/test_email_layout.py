@@ -43,6 +43,8 @@ NOTIFICATION_EMAILS = {"dispatch_reminder", "weekly_report"}
 @pytest.mark.parametrize("locale", LOCALES)
 def test_all_five_emails_wear_the_frame_in_every_language(locale):
     rendered = _preview_module().emails(locale)
+    # The letters to parents have a frame of their own (tests/test_family_letters.py).
+    del rendered["trial_invitation"], rendered["welcome"]
 
     assert set(rendered) == {
         "account_invitation",
