@@ -22,6 +22,7 @@ import pytest
 
 from stoa import aws, config
 from stoa.aws import Kind
+from stoa.models.billing import PurchasablePlanId
 from stoa.services import one_off_email, password_change_code_service
 
 SNAPSHOT = Path(__file__).parent / "fixtures" / "one_off_email_requests_685.json"
@@ -67,6 +68,14 @@ def _send_teacher_invitation(locale):
     )
 
 
+def _send_trial_invitation(locale):
+    one_off_email.send_trial_invitation_email("parent@example.test", locale=locale)
+
+
+def _send_welcome(locale, package_id):
+    one_off_email.send_welcome_email("parent@example.test", package_id=package_id, locale=locale)
+
+
 CASES = {
     **{f"password_code.{locale}": (_send_code, (locale,)) for locale in LOCALES},
     **{
@@ -75,6 +84,12 @@ CASES = {
         for role in ROLES
     },
     **{f"teacher_invitation.{locale}": (_send_teacher_invitation, (locale,)) for locale in LOCALES},
+    **{f"trial_invitation.{locale}": (_send_trial_invitation, (locale,)) for locale in LOCALES},
+    **{
+        f"welcome.{locale}.{package.value}": (_send_welcome, (locale, package.value))
+        for locale in LOCALES
+        for package in PurchasablePlanId
+    },
 }
 
 
@@ -135,6 +150,7 @@ def test_one_off_emails_reach_nothing_of_notifications():
     assert _stoa_imports("one_off_email") == {
         "stoa.config",
         "stoa.services.email_layout",
+        "stoa.services.email_letter",
         "stoa.services.locale_service",
         "stoa.services.message_catalog",
         "stoa.services.ses_email",

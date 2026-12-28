@@ -537,6 +537,10 @@ def classify_admin_route(method: str, path: str) -> AdminRoutePolicy:
         capability = "admin_identity_manager" if method != "GET" else "student_support_lookup"
         op_action = AuthorizationAction.MANAGE_PRIVILEGE if method != "GET" else AuthorizationAction.LOOKUP
         return _policy(capability, AuthorizationPurpose.ACCOUNT_OPERATIONS, op_action, "user_id")
+    if path == "/admin/trial-invitations":
+        # Writing to somebody in STOA's name: the authority that sends invitations.
+        return _policy("admin_identity_manager", AuthorizationPurpose.ACCOUNT_OPERATIONS,
+                       AuthorizationAction.MANAGE_PRIVILEGE)
     if path.startswith("/admin/teacher-support/allowances"):
         # Reading how many teacher-support cases a student has is support
         # lookup; changing it is its own authority, because it spends nothing

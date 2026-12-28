@@ -1,4 +1,4 @@
-"""One-off emails: activation links and codes, sent once each time they are asked for (#685).
+"""One-off emails: activation links, codes and letters to parents, sent when asked for (#685).
 
 These are not notifications. The recipient cannot turn them off, they carry no
 unsubscribe line, and nothing checks whether one went out before: every request
@@ -11,7 +11,13 @@ from typing import Callable
 from urllib.parse import quote
 
 from stoa import config
-from stoa.services import email_layout, locale_service, message_catalog, ses_email
+from stoa.services import (
+    email_layout,
+    email_letter,
+    locale_service,
+    message_catalog,
+    ses_email,
+)
 
 
 def _lang(locale: str | None) -> str:
@@ -214,3 +220,100 @@ def account_invitation_locale(locale: str | None) -> str | None:
 def account_invitation_delivery(locale: str | None) -> Callable[..., None]:
     """How an administrator's invitation is mailed, by the console and by an agent (#384)."""
     return partial(send_account_invitation_email, locale=account_invitation_locale(locale))
+
+
+# -- the letters to parents --------------------------------------------------------------
+
+# The website's trial form, per language. The QR code of the same language holds
+# the same address.
+TRIAL_FORM_URLS = {
+    "de": "https://stoaedu.ch/lernplattform-kontakt.html",
+    "en": "https://stoaedu.ch/en/lernplattform-kontakt.html",
+    "fr": "https://stoaedu.ch/fr/lernplattform-kontakt.html",
+    "it": "https://stoaedu.ch/it/lernplattform-kontakt.html",
+}
+
+
+def _parents_block(lang: str) -> tuple[email_letter.Block, ...]:
+    return (
+        email_letter.Heading(message_catalog.text("email.letter.parents_title", lang)),
+        email_letter.Text(message_catalog.text("email.letter.parents_text", lang)),
+    )
+
+
+def trial_invitation_message(*, locale: str | None = None) -> email_layout.Rendered:
+    """The letter inviting parents without an account to try STOA for free."""
+    lang = _lang(locale)
+
+    def copy(key: str, **values: object) -> str:
+        return message_catalog.text(f"email.trial_invitation.{key}", lang, **values)
+
+    focus = copy("focus")
+    return email_letter.render(
+        subject=copy("title"),
+        title=copy("title"),
+        blocks=(
+            email_letter.Text(copy("intro")),
+            email_letter.Heading(copy("what_title")),
+            email_letter.Text(copy("what_text", focus=focus), strong=focus),
+            email_letter.Heading(copy("how_title")),
+            email_letter.Steps(tuple(email_letter.Text(copy(f"how_{n}")) for n in (1, 2, 3))),
+            *_parents_block(lang),
+            email_letter.Facts(
+                tuple(
+                    (copy(f"{fact}_label"), copy(fact))
+                    for fact in ("subjects", "languages", "access")
+                )
+            ),
+            email_letter.Heading(copy("start_title")),
+            email_letter.Text(copy("start_text")),
+            email_letter.ActionWithQr(
+                copy("action"), TRIAL_FORM_URLS[lang], f"qr-trial-form-{lang}.png"
+            ),
+        ),
+        locale=lang,
+    )
+
+
+def welcome_message(*, package_id: str, locale: str | None = None) -> email_layout.Rendered:
+    """The letter welcoming parents after their first payment, naming what they bought."""
+    lang = _lang(locale)
+    app_url = config.settings().app_base_url.rstrip("/")
+    app_name = app_url.split("://", 1)[-1]
+
+    def copy(key: str, **values: object) -> str:
+        return message_catalog.text(f"email.welcome.{key}", lang, **values)
+
+    return email_letter.render(
+        subject=copy("title"),
+        title=copy("title"),
+        blocks=(
+            email_letter.Text(copy("intro")),
+            email_letter.Heading(copy("package_title")),
+            email_letter.Text(copy("package_text")),
+            email_letter.Highlight(copy(f"package.{package_id}")),
+            email_letter.Heading(copy("start_title")),
+            email_letter.Steps(
+                (
+                    email_letter.Text(copy("start_1", app=app_name), strong=app_name),
+                    *(email_letter.Text(copy(f"start_{n}")) for n in (2, 3, 4, 5)),
+                )
+            ),
+            email_letter.ActionWithQr(copy("action"), f"{app_url}/", "qr-app.png"),
+            *_parents_block(lang),
+            email_letter.Heading(copy("tip_title")),
+            email_letter.Text(copy("tip_text")),
+            email_letter.Heading(copy("questions_title")),
+            email_letter.Text(copy("questions_text")),
+        ),
+        locale=lang,
+    )
+
+
+def send_trial_invitation_email(recipient: str, *, locale: str | None = None) -> None:
+    """Invite one address to the free trial. No account is opened."""
+    send_one_off_email(recipient, trial_invitation_message(locale=locale))
+
+
+def send_welcome_email(recipient: str, *, package_id: str, locale: str | None = None) -> None:
+    send_one_off_email(recipient, welcome_message(package_id=package_id, locale=locale))

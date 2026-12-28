@@ -118,6 +118,7 @@ def test_write_tools_say_so_and_ask_for_a_rehearsal_first() -> None:
         "find_accounts": (True, False),
         "get_account": (True, False),
         "invite_account": (False, False),
+        "send_trial_invitation": (False, False),
         "reissue_invitation": (False, True),
         "revoke_invitation": (False, True),
         "delete_account": (False, True),

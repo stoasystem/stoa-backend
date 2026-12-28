@@ -26,7 +26,7 @@ from test_account_admin_endpoints import (
 
 from stoa.db import table as db_table
 from stoa.db.repositories import account_deletion_repo
-from stoa.services import usage_period
+from stoa.services import one_off_email, usage_period
 from stoa.services.usage_period import (
     PaidBy,
     PeriodSource,
@@ -40,6 +40,13 @@ from stoa.services.usage_period import (
 from rule_violation_helpers import assert_violation
 
 admin_table = _account_admin_table
+
+
+@pytest.fixture(autouse=True)
+def _no_mail(monkeypatch: pytest.MonkeyPatch) -> None:
+    """The welcome after a first payment is tested in test_family_letters.py."""
+    monkeypatch.setattr(one_off_email, "send_welcome_email", lambda *_args, **_kwargs: None)
+
 
 STUDENT = "student-1"
 PARENT = "parent-1"
@@ -217,6 +224,8 @@ def _extend(
         body["paymentReference"] = reference
     if note is not None:
         body["note"] = note
+    if source == "paid":
+        body["packageId"] = "student"
     return client.post(f"/admin/users/{user_id}/usage-period/extensions", json=body)
 
 
@@ -240,6 +249,7 @@ def test_an_account_without_a_period_reads_as_none(admin_table: AccountAdminTabl
         "state": "none",
         "version": 1,
         "effective": {"endsOn": None, "state": "none", "paidBy": None, "parentId": None},
+        "packageRequired": False,
         "records": [],
         "nextPageToken": None,
     }
@@ -270,6 +280,7 @@ def test_a_paid_extension_moves_the_profile_and_keeps_one_record(
         "note": "Q1 school term",
         "reason": None,
         "subscriptionTier": "basic",
+        "packageId": "student",
     }
     profile = admin_table.rows[(f"USER#{STUDENT}", "PROFILE")]
     assert profile["usage_period_ends_at"] == expected

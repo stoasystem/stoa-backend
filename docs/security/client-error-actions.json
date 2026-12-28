@@ -3444,6 +3444,19 @@
         "retryable": false
       }
     },
+    "trial_invitation_delivery_failed": {
+      "action": "retry_later",
+      "domain": "account",
+      "http_status": 503,
+      "message_key": "error.trial_invitation_delivery_failed",
+      "public_fields": [],
+      "retry": {
+        "idempotent_only": false,
+        "max_attempts": 0,
+        "retry_after_seconds": null,
+        "retryable": false
+      }
+    },
     "upload_chunk_conflict": {
       "action": "select_file",
       "domain": "attachment",
@@ -3613,6 +3626,19 @@
       "public_fields": [
         "conversationId"
       ],
+      "retry": {
+        "idempotent_only": false,
+        "max_attempts": 0,
+        "retry_after_seconds": null,
+        "retryable": false
+      }
+    },
+    "usage_period_package_required": {
+      "action": "correct_input",
+      "domain": "account",
+      "http_status": 422,
+      "message_key": "error.usage_period_package_required",
+      "public_fields": [],
       "retry": {
         "idempotent_only": false,
         "max_attempts": 0,

@@ -86,6 +86,9 @@ class AccountErrorCode(StrEnum):
     # student or a parent holds one, and a write names the version it read.
     USAGE_PERIOD_ROLE_INVALID = "usage_period_role_invalid"
     USAGE_PERIOD_VERSION_CONFLICT = "usage_period_version_conflict"
+    # A parent's first payment names what was bought, for the welcome email.
+    USAGE_PERIOD_PACKAGE_REQUIRED = "usage_period_package_required"
+    TRIAL_INVITATION_DELIVERY_FAILED = "trial_invitation_delivery_failed"
     CURSOR_INVALID = "cursor_invalid"
     PAGE_TOKEN_INVALID = "page_token_invalid"
     REPORT_NOT_FOUND = "report_not_found"
@@ -197,6 +200,8 @@ ACCOUNT_ERROR_REGISTRY: dict[AccountErrorCode, RuleContract] = {
     _C.ALLOWANCE_VERSION_CONFLICT: _conflict(),
     _C.USAGE_PERIOD_ROLE_INVALID: _invalid(),
     _C.USAGE_PERIOD_VERSION_CONFLICT: _conflict(),
+    _C.USAGE_PERIOD_PACKAGE_REQUIRED: _invalid(),
+    _C.TRIAL_INVITATION_DELIVERY_FAILED: _unavailable(),
     _C.CURSOR_INVALID: _invalid(),
     _C.PAGE_TOKEN_INVALID: RuleContract(400, _A.CORRECT_INPUT),
     _C.REPORT_NOT_FOUND: _not_found(),

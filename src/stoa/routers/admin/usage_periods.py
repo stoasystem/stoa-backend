@@ -7,9 +7,10 @@ from fastapi import APIRouter, Depends, Query
 from pydantic import BaseModel, ConfigDict, Field, model_validator
 
 from stoa.db import table as db_table
+from stoa.models.billing import PurchasablePlanId
 from stoa.security.admin_authorization import admin_operation
 from stoa.security.identity import Actor
-from stoa.services import usage_period
+from stoa.services import family_letters, usage_period
 from stoa.routers.admin.users import _record_account_admin_event
 
 
@@ -31,6 +32,9 @@ class UsagePeriodExtensionRequest(BaseModel):
         default=None, max_length=usage_period.PAYMENT_REFERENCE_MAX_LENGTH
     )
     note: str | None = Field(default=None, max_length=1000)
+    # The package paid for: required on a parent's first payment, which mails the
+    # welcome letter naming it.
+    packageId: PurchasablePlanId | None = None
     expectedVersion: int = Field(ge=0)
 
     @model_validator(mode="after")
@@ -41,6 +45,8 @@ class UsagePeriodExtensionRequest(BaseModel):
                 raise ValueError("a paid extension is counted in months")
             if not (self.paymentReference or "").strip():
                 raise ValueError("a paid extension names its offline payment")
+        elif self.packageId is not None:
+            raise ValueError("a gifted extension names no package")
         return self
 
 
@@ -73,6 +79,7 @@ def _usage_period_record(record: usage_period.PeriodRecord) -> dict[str, object]
         "note": record.note,
         "reason": record.reason,
         "subscriptionTier": record.subscription_tier,
+        "packageId": record.package_id,
     }
 
 
@@ -135,6 +142,9 @@ def read_usage_period(
     del actor
     table = db_table.table()
     period = usage_period.read_account(user_id, table=table)
+    first_payment_due = usage_period.first_payment_due(
+        {"user_id": user_id, "role": period.role}, table=table
+    )
     effective = (
         _usage_period_effective(usage_period.effective_for_student(user_id, table=table))
         if period.role == "student"
@@ -146,6 +156,8 @@ def read_usage_period(
     return {
         **_usage_period_account(period),
         "effective": effective,
+        # The next paid extension must name its package, and mails the welcome letter.
+        "packageRequired": first_payment_due,
         "records": [_usage_period_record(record) for record in records],
         "nextPageToken": next_token,
     }
@@ -161,7 +173,11 @@ def extend_usage_period(
 
     The write carries the version the console read: two administrators extending
     the same account at once cannot both add their months (`usage_period_version_conflict`).
+
+    A parent's first paid extension names its `packageId` and mails the welcome
+    letter; `welcomeEmail` says `sent` or `failed`, and is null when none was due.
     """
+    table = db_table.table()
     change = usage_period.extend(
         user_id,
         actor_id=actor.user_id,
@@ -171,15 +187,17 @@ def extend_usage_period(
         payment_reference=body.paymentReference,
         note=body.note,
         expected_version=body.expectedVersion,
-        table=db_table.table(),
+        package_id=body.packageId,
+        table=table,
     )
-    return _usage_period_change(
+    answer = _usage_period_change(
         actor,
         change,
         event_type="usage_period_extended",
         action="extend_usage_period",
         reason_code=f"{body.source.value}:{body.amount}:{body.unit.value}",
     )
+    return {**answer, "welcomeEmail": family_letters.welcome_after(change, table=table)}
 
 
 @router.put("/users/{user_id}/usage-period")

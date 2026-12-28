@@ -111,6 +111,7 @@ def test_the_operation_list_is_exactly_this() -> None:
         "find_accounts": catalog.Effect.READ,
         "get_account": catalog.Effect.READ,
         "invite_account": catalog.Effect.WRITE,
+        "send_trial_invitation": catalog.Effect.WRITE,
         "reissue_invitation": catalog.Effect.WRITE,
         "revoke_invitation": catalog.Effect.WRITE,
         "delete_account": catalog.Effect.WRITE,

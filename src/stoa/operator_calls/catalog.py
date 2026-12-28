@@ -124,6 +124,12 @@ class InviteAccountArguments(_Arguments):
     dryRun: bool = Field(strict=True, description=DRY_RUN_DESCRIPTION)
 
 
+class SendTrialInvitationArguments(_Arguments):
+    email: str = Field(min_length=3, max_length=320)
+    locale: EmailLocale = Field(default="de", description="Language of the letter.")
+    dryRun: bool = Field(strict=True, description=DRY_RUN_DESCRIPTION)
+
+
 class _InvitationKey(_Arguments):
     invitationId: str | None = Field(
         default=None, min_length=1, max_length=128, description=_INVITATION_ID_DESCRIPTION
@@ -231,6 +237,8 @@ _EXPECTED_VERSION_DESCRIPTION = (
 # `PAYMENT_REFERENCE_MAX_LENGTH`); a test holds the two together.
 PeriodUnit = Literal["months", "days"]
 PeriodSource = Literal["paid", "gifted"]
+# `models.billing.PurchasablePlanId`, held together by the same test.
+PackageId = Literal["student", "teacher_supported", "online_classroom"]
 
 
 class GetUsagePeriodArguments(_Arguments):
@@ -276,6 +284,14 @@ class ExtendUsagePeriodArguments(_Arguments):
         default=None,
         max_length=1000,
         description="Optional note kept on the record; name no person and no address.",
+    )
+    packageId: PackageId | None = Field(
+        default=None,
+        description=(
+            "The package paid for. Required on a parent's first paid extension, which "
+            "emails the parent a welcome letter naming it. Never on a gift. It is kept "
+            "on the record only and does not change the student's plan."
+        ),
     )
     expectedVersion: int | None = Field(
         default=None, ge=0, description=_EXPECTED_VERSION_DESCRIPTION
@@ -557,6 +573,22 @@ OPERATIONS: tuple[OperationSpec, ...] = (
         arguments=InviteAccountArguments,
     ),
     OperationSpec(
+        name="send_trial_invitation",
+        effect=Effect.WRITE,
+        title="Invite parents to try STOA",
+        description=(
+            "Changes data. Before calling, confirm with the person: show them the email "
+            "address and language, run with dryRun=true first, and only call with "
+            "dryRun=false once they have said yes to that answer. Emails one address the "
+            "letter inviting parents to try STOA for free, with a link to the website's "
+            "request form. Opens no account and carries no activation link: use "
+            "invite_account for that. Refused when the address already holds a parent "
+            "account. Every real run sends another email. Every call, dry runs included, "
+            "is recorded in the audit trail, without the address."
+        ),
+        arguments=SendTrialInvitationArguments,
+    ),
+    OperationSpec(
         name="reissue_invitation",
         effect=Effect.WRITE,
         title="Reissue a STOA invitation",
@@ -705,7 +737,9 @@ OPERATIONS: tuple[OperationSpec, ...] = (
             "student's or parent's usage period by months or days, counted from today "
             "or the current end, whichever is later, as the admin console does. A paid "
             "extension is counted in months and names its offline payment; a gift may "
-            "be days. A parent's period reaches each child it is currently linked to, "
+            "be days. A parent's first paid extension also names packageId, and the "
+            "real run then emails the parent the welcome letter; `welcomeEmail` answers "
+            "sent, failed or null when none was due. A parent's period reaches each child it is currently linked to, "
             "unless the child's own or another parent's period ends later. A dry run "
             "answers with the period before and after and each student's effective "
             "period before and after; the real run also with the record it kept. Every "

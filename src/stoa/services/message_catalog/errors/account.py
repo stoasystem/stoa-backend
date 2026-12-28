@@ -347,6 +347,18 @@ TEXT: dict[str, dict[str, str]] = {
         "fr": "La période d'utilisation a été modifiée entre-temps. Rechargez la page et réessayez.",
         "it": "Nel frattempo il periodo di utilizzo è stato modificato. Ricarica la pagina e riprova.",
     },
+    "error.usage_period_package_required": {
+        "de": "Wähle das gekaufte Paket: Bei der ersten Zahlung nennt die Willkommens-E-Mail es den Eltern.",
+        "en": "Choose the package bought: the welcome email after a first payment names it to the parents.",
+        "fr": "Choisissez la formule achetée : l'e-mail de bienvenue après un premier paiement l'indique aux parents.",
+        "it": "Scegli il pacchetto acquistato: l'e-mail di benvenuto dopo il primo pagamento lo indica ai genitori.",
+    },
+    "error.trial_invitation_delivery_failed": {
+        "de": "Die Einladung konnte nicht gesendet werden. Versuche es später erneut.",
+        "en": "The invitation could not be sent. Try again later.",
+        "fr": "L'invitation n'a pas pu être envoyée. Réessayez plus tard.",
+        "it": "Non è stato possibile inviare l'invito. Riprova più tardi.",
+    },
     "error.cursor_invalid": {
         "de": "Diese Seitenmarke ist ungültig. Lade die Liste von vorne.",
         "en": "This page cursor is not valid. Load the list from the start.",

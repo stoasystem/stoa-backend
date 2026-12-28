@@ -34,7 +34,8 @@ from stoa.operator_calls.catalog import (
     SetUsagePeriodArguments,
 )
 from stoa.operator_calls.outcome import OperatorCallRefused, Outcome
-from stoa.services import current_relationship, usage_period
+from stoa.models.billing import PurchasablePlanId
+from stoa.services import current_relationship, family_letters, usage_period
 from stoa.services.account_errors import AccountErrorCode, AccountViolation
 
 
@@ -70,6 +71,7 @@ def _record(record: usage_period.PeriodRecord) -> dict[str, object]:
         "note": record.note,
         "reason": record.reason,
         "subscriptionTier": record.subscription_tier,
+        "packageId": record.package_id,
     }
 
 
@@ -219,6 +221,8 @@ def _change(
     write: Callable[[str, int], usage_period.PeriodChange],
     event_type: str,
     reason_code: str,
+    paid_package: PurchasablePlanId | None = None,
+    paid: bool = False,
 ) -> Outcome:
     """What extend and set share: check, rehearse or write, and answer before and after."""
     dry = arguments.dryRun
@@ -256,6 +260,17 @@ def _change(
             "The account is being deleted or cannot be written.",
         ) from exc
 
+    # The service refuses this too; said here so a dry run refuses alike.
+    welcomes = paid and usage_period.first_payment_due(
+        {**profile, "user_id": account_id}, table=table
+    )
+    if welcomes and paid_package is None:
+        raise refuse(
+            AccountErrorCode.USAGE_PERIOD_PACKAGE_REQUIRED.value,
+            "This is the parent's first payment: name the package bought as packageId "
+            "(student, teacher_supported or online_classroom) for the welcome email.",
+        )
+
     new_end = new_end_of(profile, today)
     students = _students(account_id, profile, new_end=new_end, changing=True, table=table)
     reached = [str(item["accountNumber"] or item["userId"]) for item in students if item["changes"]]
@@ -277,6 +292,12 @@ def _change(
                         f"Students whose effective period changes: {', '.join(reached)}. "
                         if reached
                         else "No student's effective period changes. "
+                    )
+                    + (
+                        "Would email the parent the welcome letter naming the package "
+                        f"{paid_package}. "
+                        if welcomes
+                        else ""
                     )
                     + f"Pass expectedVersion={before.version} to do it. Nothing was changed."
                 ),
@@ -308,6 +329,7 @@ def _change(
         reason_code=reason_code,
         evidence=evidence,
     )
+    welcome = family_letters.welcome_after(change, table=table)
     return Outcome(
         {
             "dryRun": False,
@@ -319,7 +341,17 @@ def _change(
                     if reached
                     else "No student's effective period changed."
                 )
+                + (
+                    {
+                        "sent": " Emailed the parent the welcome letter.",
+                        "failed": " The welcome letter could not be sent; tell the parent "
+                        "yourself, since later payments send none.",
+                    }[welcome]
+                    if welcome
+                    else ""
+                )
             ),
+            "welcomeEmail": welcome,
             "accountNumber": number,
             "userId": account_id,
             "role": before.role,
@@ -353,6 +385,9 @@ def extend_usage_period(arguments: ExtendUsagePeriodArguments) -> Outcome:
             raise _invalid("unit: a paid extension is counted in months.")
         if reference is None:
             raise _invalid("paymentReference: a paid extension names its offline payment.")
+    elif arguments.packageId is not None:
+        raise _invalid("packageId: a gifted extension names no package.")
+    package = PurchasablePlanId(arguments.packageId) if arguments.packageId else None
 
     def write(account_id: str, version: int) -> usage_period.PeriodChange:
         return usage_period.extend(
@@ -364,6 +399,7 @@ def extend_usage_period(arguments: ExtendUsagePeriodArguments) -> Outcome:
             payment_reference=reference,
             note=arguments.note,
             expected_version=version,
+            package_id=package,
             table=db_table.table(),
         )
 
@@ -376,6 +412,8 @@ def extend_usage_period(arguments: ExtendUsagePeriodArguments) -> Outcome:
         write=write,
         event_type="usage_period_extended",
         reason_code=f"{source.value}:{arguments.amount}:{unit.value}",
+        paid_package=package,
+        paid=source is usage_period.PeriodSource.PAID,
     )
 
 

@@ -17,7 +17,7 @@ from test_operator_calls import (
 )
 
 from stoa.operator_calls import catalog
-from stoa.services import usage_period
+from stoa.services import one_off_email, usage_period
 
 
 PAYMENT = "Invoice 2026-114"
@@ -56,6 +56,8 @@ def _extend(number: str, *, dry: bool, **fields: Any) -> dict:
         "dryRun": dry,
     }
     arguments.update(fields)
+    if arguments["source"] == "paid":
+        arguments.setdefault("packageId", "student")
     return _call("extend_usage_period", arguments)
 
 
@@ -68,6 +70,12 @@ def _set(number: str, ends_on: str, *, dry: bool, **fields: Any) -> dict:
     }
     arguments.update(fields)
     return _call("set_usage_period", arguments)
+
+
+@pytest.fixture(autouse=True)
+def _no_mail(monkeypatch: pytest.MonkeyPatch) -> None:
+    """The welcome after a first payment is tested in test_family_letters.py."""
+    monkeypatch.setattr(one_off_email, "send_welcome_email", lambda *_args, **_kwargs: None)
 
 
 @pytest.fixture
