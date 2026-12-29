@@ -3166,6 +3166,22 @@
     "family": "admin",
     "identifiers": [],
     "method": "POST",
+    "path": "/admin/trial-invitations",
+    "sensitive": true
+  },
+  {
+    "authorization": [
+      {
+        "action": "manage_privilege",
+        "capability": "admin_identity_manager",
+        "purpose": "account_operations",
+        "resource_type": "operator_resource"
+      }
+    ],
+    "classification": "admin-capability",
+    "family": "admin",
+    "identifiers": [],
+    "method": "POST",
     "path": "/admin/users",
     "sensitive": true
   },

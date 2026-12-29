@@ -16,7 +16,7 @@ from stoa.db import owner_registry
 from stoa.db import table as db_table
 from stoa import config
 from stoa.config import Settings
-from stoa.db.repositories import report_repo
+from stoa.db.repositories import asked_knowledge_repo, report_repo
 from stoa.deps import get_actor, get_authorization_audit_sink
 from stoa.routers import parents
 from stoa.routers.admin import _common as admin_router
@@ -226,9 +226,9 @@ def test_parent_legacy_identifier_routes_are_removed():
 def test_parent_child_authorization_outage_prevents_data_reads(monkeypatch):
     reads = []
     monkeypatch.setattr(
-        parents.question_repo,
-        "list_by_student",
-        lambda *_args, **_kwargs: reads.append("question") or {"Items": []},
+        parents.student_history,
+        "read_beside",
+        lambda *_args, **_kwargs: reads.append("history"),
     )
     response = TestClient(
         _app_for_user(
@@ -885,42 +885,57 @@ def test_latest_report_for_child_pages_and_filters(monkeypatch):
     ]
 
 
+def _seed_questions(table, *rows) -> None:
+    """The retired flow's question rows, on the child's index as they are stored."""
+    table.seed(*({"entity_type": "question", "student_id": "child-1", **row} for row in rows))
+
+
+def _seed_asked(table, records) -> None:
+    """What the child's Ask answers named, as `asked_knowledge_repo` stores it."""
+    table.seed(
+        *(
+            {
+                **asked_knowledge_repo.record_key("conv-asked", f"{number:03d}"),
+                "student_id": "child-1",
+                **record,
+                "entity_type": asked_knowledge_repo.ENTITY_TYPE,
+            }
+            for number, record in enumerate(records)
+        )
+    )
+
+
 def test_parent_child_summary_aggregates_real_data(monkeypatch, fake_table):
-    monkeypatch.setattr(
-        parents.question_repo,
-        "list_by_student",
-        lambda child_id, limit=20, last_key=None: {
-            "Items": [
-                {
-                    "PK": "QUESTION#q-1",
-                    "SK": "META",
-                    "question_id": "q-1",
-                    "status": "ai_answered",
-                    "prompt": "How do fractions work?",
-                    "subject": "math",
-                    "knowledge_points": ["fractions", "algebra"],
-                    "created_at": "2026-06-02T10:00:00+00:00",
-                },
-                {
-                    "PK": "QUESTION#q-2",
-                    "SK": "META",
-                    "question_id": "q-2",
-                    "status": "escalated",
-                    "prompt": "Need help",
-                    "subject": "math",
-                    "knowledge_points": ["fractions"],
-                    "created_at": "2026-06-02T11:00:00+00:00",
-                },
-                {
-                    "PK": "QUESTION#q-old",
-                    "SK": "META",
-                    "question_id": "q-old",
-                    "status": "ai_answered",
-                    "prompt": "Old question",
-                    "knowledge_points": ["old-topic"],
-                    "created_at": "2026-05-20T10:00:00+00:00",
-                },
-            ]
+    _seed_questions(
+        fake_table,
+        {
+            "PK": "QUESTION#q-1",
+            "SK": "META",
+            "question_id": "q-1",
+            "status": "ai_answered",
+            "prompt": "How do fractions work?",
+            "subject": "math",
+            "knowledge_points": ["fractions", "algebra"],
+            "created_at": "2026-06-02T10:00:00+00:00",
+        },
+        {
+            "PK": "QUESTION#q-2",
+            "SK": "META",
+            "question_id": "q-2",
+            "status": "escalated",
+            "prompt": "Need help",
+            "subject": "math",
+            "knowledge_points": ["fractions"],
+            "created_at": "2026-06-02T11:00:00+00:00",
+        },
+        {
+            "PK": "QUESTION#q-old",
+            "SK": "META",
+            "question_id": "q-old",
+            "status": "ai_answered",
+            "prompt": "Old question",
+            "knowledge_points": ["old-topic"],
+            "created_at": "2026-05-20T10:00:00+00:00",
         },
     )
     asked = fake_evidence.install(
@@ -984,7 +999,6 @@ def test_parent_child_summary_aggregates_real_data(monkeypatch, fake_table):
 
 
 def test_parent_child_summary_empty_state(monkeypatch):
-    monkeypatch.setattr(parents.question_repo, "list_by_student", lambda child_id, limit=20, last_key=None: {"Items": []})
     fake_evidence.install(monkeypatch)
     monkeypatch.setattr(parents, "_latest_report_for_child", lambda parent_id, child_id: None)
 
@@ -1004,27 +1018,22 @@ def test_parent_child_summary_empty_state(monkeypatch):
     }
 
 
-def test_parent_child_summary_weak_topics_are_not_the_latest_report_s_again(monkeypatch):
+def test_parent_child_summary_weak_topics_are_not_the_latest_report_s_again(monkeypatch, fake_table):
     """The dashboard counts the evidence once, by the one rule (#674): what the
     latest weekly report stored among its weak points is not added back, so a
     subject an older report stored (#631) cannot come back either. A mistake
     weighs two, a named point one."""
-    monkeypatch.setattr(
-        parents.question_repo,
-        "list_by_student",
-        lambda child_id, limit=20, last_key=None: {
-            "Items": [
-                {
-                    "PK": "QUESTION#q-1",
-                    "SK": "META",
-                    "question_id": "q-1",
-                    "status": "ai_answered",
-                    "subject": "math",
-                    "knowledge_points": ["fractions"],
-                    "created_at": "2026-06-02T10:00:00+00:00",
-                }
-            ]
-        },
+    _seed_questions(
+        fake_table,
+        {
+            "PK": "QUESTION#q-1",
+            "SK": "META",
+            "question_id": "q-1",
+            "status": "ai_answered",
+            "subject": "math",
+            "knowledge_points": ["fractions"],
+            "created_at": "2026-06-02T10:00:00+00:00",
+        }
     )
     fake_evidence.install(
         monkeypatch,
@@ -1058,20 +1067,16 @@ def test_parent_child_summary_weak_topics_are_not_the_latest_report_s_again(monk
 
 
 @pytest.mark.parametrize("student", weak_topic_students.STUDENTS, ids=lambda student: student.key)
-def test_parent_child_summary_weak_topics_are_the_learning_profile_s_first_ten(monkeypatch, student):
+def test_parent_child_summary_weak_topics_are_the_learning_profile_s_first_ten(
+    monkeypatch, fake_table, student
+):
     """The dashboard and the learning profile give the parent the same ten
     weak topics, in the same order, for each typical student (#674)."""
     questions = [
         {"PK": f"QUESTION#{row['question_id']}", "SK": "META", **row} for row in student.questions
     ]
-    monkeypatch.setattr(
-        parents.question_repo,
-        "list_by_student",
-        lambda child_id, limit=20, last_key=None: {"Items": questions},
-    )
-    monkeypatch.setattr(
-        parents.asked_knowledge_repo, "list_for_student", lambda child_id, **_kwargs: list(student.asked)
-    )
+    _seed_questions(fake_table, *questions)
+    _seed_asked(fake_table, student.asked)
     evidence = fake_evidence.evidence(
         "child-1",
         catalog=weak_topic_students.catalog(),
@@ -1105,7 +1110,7 @@ def test_parent_child_summary_rejects_unlinked_before_data_reads(monkeypatch):
     def fail(*args, **kwargs):
         raise AssertionError("child data reader should not run")
 
-    monkeypatch.setattr(parents.question_repo, "list_by_student", fail)
+    monkeypatch.setattr(parents.student_history, "read_beside", fail)
     monkeypatch.setattr(parents.student_evidence, "for_student", fail)
     monkeypatch.setattr(parents.student_activity, "counts", fail)
     monkeypatch.setattr(parents.student_activity, "recent", fail)
@@ -1131,21 +1136,16 @@ def test_parent_child_summary_rejects_non_parent_roles(role):
 
 
 def test_parent_child_history_returns_newest_first_with_limit(monkeypatch, fake_table):
-    monkeypatch.setattr(
-        parents.question_repo,
-        "list_by_student",
-        lambda child_id, limit=20, last_key=None: {
-            "Items": [
-                {
-                    "PK": "QUESTION#q-1",
-                    "SK": "META",
-                    "question_id": "q-1",
-                    "status": "ai_answered",
-                    "prompt": "Question",
-                    "created_at": "2026-06-02T10:00:00+00:00",
-                }
-            ]
-        },
+    _seed_questions(
+        fake_table,
+        {
+            "PK": "QUESTION#q-1",
+            "SK": "META",
+            "question_id": "q-1",
+            "status": "ai_answered",
+            "prompt": "Question",
+            "created_at": "2026-06-02T10:00:00+00:00",
+        }
     )
     fake_evidence.install(
         monkeypatch,
@@ -1173,7 +1173,6 @@ def test_parent_child_history_returns_newest_first_with_limit(monkeypatch, fake_
 
 
 def test_parent_child_history_names_finished_lessons_and_wrong_answers(monkeypatch):
-    monkeypatch.setattr(parents.question_repo, "list_by_student", lambda *_a, **_k: {"Items": []})
     fake_evidence.install(
         monkeypatch,
         fake_evidence.evidence(
@@ -1206,7 +1205,6 @@ def test_parent_child_history_names_finished_lessons_and_wrong_answers(monkeypat
 
 
 def test_parent_child_history_empty_state(monkeypatch):
-    monkeypatch.setattr(parents.question_repo, "list_by_student", lambda child_id, limit=20, last_key=None: {"Items": []})
     fake_evidence.install(monkeypatch)
     monkeypatch.setattr(parents.report_repo, "list_reports_for_parent", lambda parent_id, limit=25, last_key=None: {"Items": []})
 
@@ -1222,7 +1220,7 @@ def test_parent_child_history_rejects_unlinked_before_data_reads(monkeypatch):
     def fail(*args, **kwargs):
         raise AssertionError("history source should not run")
 
-    monkeypatch.setattr(parents.question_repo, "list_by_student", fail)
+    monkeypatch.setattr(parents.student_history, "read_beside", fail)
     monkeypatch.setattr(parents.student_evidence, "for_student", fail)
     monkeypatch.setattr(parents.student_activity, "counts", fail)
     monkeypatch.setattr(parents.student_activity, "recent", fail)
@@ -1460,7 +1458,6 @@ _STAR_CATALOG = {
 
 
 def _quiet_summary_sources(monkeypatch) -> None:
-    monkeypatch.setattr(parents.question_repo, "list_by_student", lambda child_id, limit=20, last_key=None: {"Items": []})
     monkeypatch.setattr(parents, "_latest_report_for_child", lambda parent_id, child_id: None)
 
 

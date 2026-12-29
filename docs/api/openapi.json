@@ -3244,6 +3244,16 @@
             ],
             "title": "Order"
           },
+          "passage": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/CurriculumExercisePassage"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
           "prompt": {
             "maxLength": 2000,
             "minLength": 1,
@@ -3293,6 +3303,30 @@
           "prompt"
         ],
         "title": "CurriculumExerciseDraftRequest",
+        "type": "object"
+      },
+      "CurriculumExercisePassage": {
+        "additionalProperties": false,
+        "description": "The reading text an exercise asks about (`exercise_passage`, #807).",
+        "properties": {
+          "text": {
+            "maxLength": 8000,
+            "minLength": 1,
+            "title": "Text",
+            "type": "string"
+          },
+          "title": {
+            "maxLength": 200,
+            "minLength": 1,
+            "title": "Title",
+            "type": "string"
+          }
+        },
+        "required": [
+          "title",
+          "text"
+        ],
+        "title": "CurriculumExercisePassage",
         "type": "object"
       },
       "CurriculumExerciseTranslation": {
@@ -4692,6 +4726,28 @@
           "accountActivationStatus"
         ],
         "title": "EmailVerificationResponse",
+        "type": "object"
+      },
+      "ExercisePassage": {
+        "additionalProperties": false,
+        "description": "The reading text an exercise asks about (`exercise_passage`, #807).\n\nIn the language it was written in, whatever the reader's; paragraphs are\nseparated by blank lines. The exercises of one set carry the same passage.",
+        "properties": {
+          "text": {
+            "minLength": 1,
+            "title": "Text",
+            "type": "string"
+          },
+          "title": {
+            "minLength": 1,
+            "title": "Title",
+            "type": "string"
+          }
+        },
+        "required": [
+          "title",
+          "text"
+        ],
+        "title": "ExercisePassage",
         "type": "object"
       },
       "FeatureDetailResponse": {
@@ -10014,6 +10070,16 @@
             ],
             "title": "Options"
           },
+          "passage": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/ExercisePassage"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
           "prompt": {
             "minLength": 1,
             "title": "Prompt",
@@ -10185,6 +10251,16 @@
               }
             ],
             "title": "Optionfigures"
+          },
+          "passage": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/ExercisePassage"
+              },
+              {
+                "type": "null"
+              }
+            ]
           },
           "prompt": {
             "minLength": 1,
@@ -10606,7 +10682,7 @@
         "type": "object"
       },
       "ProfileChoices": {
-        "description": "What each list-chosen profile field may be set to, in the order offered.\n\nThe client renders these instead of keeping its own copy\n(`learning_profile_service.PROFILE_CHOICES`); the write accepts a `code`\nfrom the field's list, or \"\" (the grade: not said; the answer style:\n`standard`).",
+        "description": "What each list-chosen profile field may be set to, in the order offered.\n\nThe client renders these instead of keeping its own copy\n(`learning_profile_service.PROFILE_CHOICES`); the write accepts a `code`\nfrom the field's list, or \"\" (the grade: not said; the answer style:\n`standard`; the interface mode: `auto`).",
         "properties": {
           "answerStyle": {
             "items": {
@@ -10621,11 +10697,19 @@
             },
             "title": "Grade",
             "type": "array"
+          },
+          "interfaceMode": {
+            "items": {
+              "$ref": "#/components/schemas/ProfileChoice"
+            },
+            "title": "Interfacemode",
+            "type": "array"
           }
         },
         "required": [
           "grade",
-          "answerStyle"
+          "answerStyle",
+          "interfaceMode"
         ],
         "title": "ProfileChoices",
         "type": "object"
@@ -12639,6 +12723,16 @@
             "title": "Options",
             "type": "array"
           },
+          "passage": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/ExercisePassage"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
           "prompt": {
             "default": "",
             "title": "Prompt",
@@ -13575,6 +13669,10 @@
             "title": "Id",
             "type": "string"
           },
+          "interfaceMode": {
+            "title": "Interfacemode",
+            "type": "string"
+          },
           "lighthouses": {
             "items": {
               "type": "string"
@@ -13632,6 +13730,7 @@
           "grade",
           "primarySubjects",
           "answerStyle",
+          "interfaceMode",
           "guardianStatus",
           "lighthouses",
           "createdAt",
@@ -15687,6 +15786,52 @@
         "title": "TeacherSupportStanding",
         "type": "object"
       },
+      "TrialInvitationRequest": {
+        "additionalProperties": false,
+        "properties": {
+          "email": {
+            "maxLength": 320,
+            "minLength": 3,
+            "title": "Email",
+            "type": "string"
+          },
+          "locale": {
+            "default": "de",
+            "enum": [
+              "de",
+              "en",
+              "fr",
+              "it"
+            ],
+            "title": "Locale",
+            "type": "string"
+          }
+        },
+        "required": [
+          "email"
+        ],
+        "title": "TrialInvitationRequest",
+        "type": "object"
+      },
+      "TrialInvitationResponse": {
+        "description": "The invitation went out, and in which language.",
+        "properties": {
+          "locale": {
+            "title": "Locale",
+            "type": "string"
+          },
+          "sent": {
+            "title": "Sent",
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "sent",
+          "locale"
+        ],
+        "title": "TrialInvitationResponse",
+        "type": "object"
+      },
       "UnauthenticatedResponse": {
         "additionalProperties": false,
         "description": "401: no usable bearer token.\n\nA request with no bearer header is refused by `HTTPBearer` itself with the\nsentence \"Not authenticated\"; a token that is malformed, expired or from\nthe wrong issuer is refused with the security body.",
@@ -15760,6 +15905,17 @@
               }
             ],
             "title": "Grade"
+          },
+          "interfaceMode": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Interfacemode"
           },
           "lighthouses": {
             "anyOf": [
@@ -16367,6 +16523,16 @@
               }
             ],
             "title": "Note"
+          },
+          "packageId": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/PurchasablePlanId"
+              },
+              {
+                "type": "null"
+              }
+            ]
           },
           "paymentReference": {
             "anyOf": [
@@ -25455,6 +25621,85 @@
         }
       }
     },
+    "/admin/trial-invitations": {
+      "post": {
+        "description": "Mail one parent without an account the invitation to try STOA for free.\n\nOpens no account and stores no address; an address that already holds a parent\naccount is refused (`account_exists`).",
+        "operationId": "send_trial_invitation_admin_trial_invitations_post",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/TrialInvitationRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/TrialInvitationResponse"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/UnauthenticatedResponse"
+                }
+              }
+            },
+            "description": "No usable bearer token"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          },
+          "default": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RuleViolationResponse"
+                }
+              }
+            },
+            "description": "A rule violation (`stoa.rule_violation`)"
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "summary": "Send Trial Invitation",
+        "tags": [
+          "admin"
+        ],
+        "x-stoa-authorization": {
+          "authorization": [
+            {
+              "action": "manage_privilege",
+              "capability": "admin_identity_manager",
+              "purpose": "account_operations",
+              "resource_type": "operator_resource"
+            }
+          ],
+          "classification": "admin-capability",
+          "identifiers": []
+        }
+      }
+    },
     "/admin/usage-periods": {
       "get": {
         "description": "Students and parents whose period ends within the window or ended in the last 30 days.\n\nA parent's row names the children it currently covers, so the administrator\nknows whom a lapse reaches.",
@@ -26955,7 +27200,7 @@
     },
     "/admin/users/{user_id}/usage-period/extensions": {
       "post": {
-        "description": "Extend by months or days, counted from today or the current end, whichever is later.\n\nThe write carries the version the console read: two administrators extending\nthe same account at once cannot both add their months (`usage_period_version_conflict`).",
+        "description": "Extend by months or days, counted from today or the current end, whichever is later.\n\nThe write carries the version the console read: two administrators extending\nthe same account at once cannot both add their months (`usage_period_version_conflict`).\n\nA parent's first paid extension names its `packageId` and mails the welcome\nletter; `welcomeEmail` says `sent` or `failed`, and is null when none was due.",
         "operationId": "extend_usage_period_admin_users__user_id__usage_period_extensions_post",
         "parameters": [
           {

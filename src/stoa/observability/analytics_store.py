@@ -22,7 +22,6 @@ import hmac
 import logging
 import uuid
 from datetime import UTC, datetime, timedelta
-from functools import lru_cache
 from typing import Any
 
 from stoa import config
@@ -44,18 +43,12 @@ def install(double: object | None) -> None:
     _installed = double
 
 
-@lru_cache
-def _real_table(name: str) -> object:
-    # The gateway's resource, a table of its own: the main table's gateway is not used.
-    return db_table._resource().Table(name)
-
-
 def table() -> object | None:
     """The statistics table, or `None` when none is configured."""
     if _installed is not None:
         return _installed
     name = config.settings().analytics_table_name.strip()
-    return _real_table(name) if name else None
+    return db_table.real_table(name) if name else None
 
 
 def pseudonym(user_id: str | None) -> str | None:

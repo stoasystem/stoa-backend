@@ -14,6 +14,7 @@ from stoa.services import (
     message_catalog,
     student_activity,
     student_evidence,
+    student_history,
     weak_topics,
 )
 
@@ -168,9 +169,16 @@ def supported_grade_codes() -> tuple[str, ...]:
 ANSWER_STYLE_CODES: tuple[str, ...] = ("standard", "concise", "encouraging", "vivid")
 DEFAULT_ANSWER_STYLE = "standard"
 
+# Which of the client's two interfaces a student sees (#803). Only the choice
+# lives here: `auto` leaves it to the student's year group, and which year
+# groups get which interface is the client's to decide, not the backend's.
+INTERFACE_MODE_CODES: tuple[str, ...] = ("auto", "simple", "full")
+DEFAULT_INTERFACE_MODE = "auto"
+
 PROFILE_CHOICES: dict[str, tuple[str, ...]] = {
     "grade": GRADE_LEVEL_CODES,
     "answer_style": ANSWER_STYLE_CODES,
+    "interface_mode": INTERFACE_MODE_CODES,
 }
 
 
@@ -217,6 +225,17 @@ def answer_style_code(value: object) -> str:
     if isinstance(value, str) and value in ANSWER_STYLE_CODES:
         return value
     return DEFAULT_ANSWER_STYLE
+
+
+def interface_mode_code(value: object) -> str:
+    """The interface a student chose: a code the platform knows, else `auto`.
+
+    A profile stored before the field existed, or holding a code later
+    withdrawn, reads as `auto`, never as an error.
+    """
+    if isinstance(value, str) and value in INTERFACE_MODE_CODES:
+        return value
+    return DEFAULT_INTERFACE_MODE
 
 
 def normalize_grade(grade: str | None) -> str:
@@ -276,6 +295,7 @@ def build_learning_profile(
     asked: list[dict[str, Any]] | None = None,
     locale: str = "de",
     weak: list[weak_topics.WeakTopic] | None = None,
+    history: student_history.StudentHistory | None = None,
 ) -> dict[str, Any]:
     """The student's activity per subject and their weak topics.
 
@@ -291,7 +311,8 @@ def build_learning_profile(
     named (`asked_knowledge_repo`, #143). The weak topics are
     `weak_topics.for_student`'s first ten, named in `locale`; nothing here
     counts them (#673). A caller that already has them from the same evidence
-    passes them as `weak`. A subject's `label` is the message catalog's
+    passes them as `weak`, and one that has read the student's history already
+    passes it as `history`, for the totals. A subject's `label` is the message catalog's
     `subject.<id>` in `locale` (#662).
 
     The questions of sessions opened for no subject that named no star of
@@ -305,7 +326,7 @@ def build_learning_profile(
         activity[subject_id] = _empty_subject_activity(subject_id, locale)
 
     period = student_activity.last_days(weak_topics.WINDOW.days, evidence.now)
-    counted = student_activity.counts(student_id, period, evidence=evidence)
+    counted = student_activity.counts(student_id, period, evidence=evidence, history=history)
     for subject_id, numbers in counted.by_subject.items():
         item = activity.setdefault(subject_id, _empty_subject_activity(subject_id, locale))
         item["questionCount"] = numbers.new_questions

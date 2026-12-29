@@ -54,7 +54,7 @@ def stub_memory_summary(monkeypatch: pytest.MonkeyPatch) -> None:
     """Keep AI memory personalisation out of message-command tests.
 
     `ask_question._answering.commit_message_command` enriches the AI prompt with the
-    student's weak topics, which costs three table reads, and with the stars on
+    student's weak topics, which costs several table reads, and with the stars on
     the student's map (#142), which costs more. Unstubbed, that turns every
     message-command test into a network round trip and can push a concurrent
     duplicate past its bounded replay wait. The map is left out as unreadable.
@@ -114,8 +114,10 @@ def _fresh_gateway_clients():
     # still be in place when this fixture is torn down.
     clears = (
         db_table.client.cache_clear,
-        db_table._real_table.cache_clear,
-        db_table._resource.cache_clear,
+        db_table._shared_table.cache_clear,
+        db_table._shared_resource.cache_clear,
+        # New threads too: a reading thread keeps the resource it built.
+        db_table._built_pool.cache_clear,
     )
     for clear in clears:
         clear()

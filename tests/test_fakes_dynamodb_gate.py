@@ -77,7 +77,6 @@ HAND_WRITTEN_DOUBLES: dict[str, str] = {
     "test_parent_link_paid_downstream.py::ConditionalTable": "repo",
     "test_parent_student_links.py::FakeLinkTable": "repo",
     "test_account_deletion_fence.py::_PagedPrivateTable": "script",
-    "test_account_deletion_fence.py::_Commands": "script",
     "test_moderation_content_purge.py::_Table": "script",
     "test_practice_receipt_snapshot.py::_LookupTable": "script",
     "test_practice_receipt_snapshot.py::_PagedTable": "script",
@@ -85,7 +84,6 @@ HAND_WRITTEN_DOUBLES: dict[str, str] = {
         "script: records the scan request and answers nothing; the assertion is "
         "about what was asked for, not about what comes back"
     ),
-    "test_account_deletion_completed_replay.py::_DeletionTable": "repo",
     "test_privileged_identity_reconciliation.py::CapabilityTable": "repo",
     "test_subscription_operations.py::FakeTable": "repo",
     "test_token_allowances.py::AtomicAllowanceTable": "repo",

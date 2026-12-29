@@ -20,7 +20,7 @@ How code in this repository is usually written. Moved from the old `.planning/co
 ## DynamoDB and time
 
 - One table, with `PK`/`SK` values composed by hand. Repositories build keys with `Key`/`Attr` and updates with explicit `UpdateExpression` strings, mapping reserved names through `ExpressionAttributeNames`.
-- Query by key or GSI where one exists; some admin aggregates still scan.
+- Query by key or GSI, never a scan: give rows that need listing a list on `GSI-Listing` (`stoa.db.listing_index`). `tests/test_no_new_table_scans.py` lists the scans that remain, each with its reason, and fails on a new one.
 - Timestamps are stored as ISO strings in UTC. Tests use injected or frozen clocks.
 
 ## Errors and public contracts

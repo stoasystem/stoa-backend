@@ -18,6 +18,7 @@ from stoa.services import (
     curriculum_translations,
     error_causes,
     exercise_localization,
+    exercise_passage,
     grid_drawing,
     lesson_sections,
     multi_select,
@@ -115,6 +116,7 @@ EXERCISE_FIELD_ALIASES = {
     "incorrectFeedback": "incorrect_feedback",
     "knowledge_point": "knowledge_point",
     "knowledgePoint": "knowledge_point",
+    "passage": "passage",
     "figure": "figure",
     "option_figures": "option_figures",
     "optionFigures": "option_figures",
@@ -429,6 +431,19 @@ def rollback(
 def archive(public_id: str, version_id: str, user: dict[str, Any], *, reason: str) -> dict[str, Any]:
     _require_capability(user, PUBLISHER_CAPABILITY)
     version = _existing_version(public_id, version_id)
+    pointer = curriculum_ops_repo.get_pointer(public_id) or {}
+    if pointer.get("published_version_id") == version_id:
+        # Archiving leaves what students read in place; `withdraw` takes it offline.
+        _audit(
+            public_id,
+            user,
+            "archive_refused",
+            "published",
+            "published",
+            version_id,
+            "live_version_blocks_archive",
+        )
+        raise RuleViolation(CurriculumErrorCode.LIVE_VERSION_BLOCKS_ARCHIVE)
     refs = curriculum_ops_repo.list_active_assignment_refs(public_id)
     if refs:
         _audit(
@@ -662,6 +677,11 @@ def _exercise_payloads(public_id: str, exercises: list[dict[str, Any]]) -> list[
         if drawn:
             # The checks judge; `correct_answer` writes out the first solution.
             item["answer_key"] = item["correct_answer"] = drawn
+        passage = exercise_passage.normalize(exercise.get(exercise_passage.FIELD))
+        if passage is not None:
+            item[exercise_passage.FIELD] = passage
+        else:
+            item.pop(exercise_passage.FIELD, None)
         figure = str(exercise.get("figure") or "").strip()
         if figure:
             item["figure"] = figure
@@ -922,6 +942,10 @@ def _validation_issues(
         issues.extend(
             _validation_issue(f"exercises[{index}].figure", issue)
             for issue in exercise_localization.figure_issues(exercise, options)
+        )
+        issues.extend(
+            _validation_issue(f"exercises[{index}].{exercise_passage.FIELD}", issue)
+            for issue in exercise_passage.issues(exercise)
         )
         issues.extend(
             _validation_issue(f"exercises[{index}].{field}", issue)

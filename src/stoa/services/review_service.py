@@ -17,6 +17,7 @@ from stoa.db.repositories import practice_repo, review_repo
 from stoa.models.practice import DEFAULT_CHALLENGE_TYPE
 from stoa.services import (
     exercise_localization,
+    exercise_passage,
     grid_drawing,
     message_catalog,
     review_scheduler,
@@ -152,6 +153,7 @@ def due_review(
                 "subjectId": _text(card.get("subject_id")) or _text(challenge.get("subject_id")),
                 "topicId": _text(card.get("topic_id")) or _text(challenge.get("topic_id")),
                 "prompt": _text(shown.get("prompt")),
+                **({"passage": passage} if (passage := exercise_passage.shown(challenge)) else {}),
                 "options": [str(option) for option in (shown.get("options") or [])],
                 **(
                     {"figure": grid_drawing.render(challenge), "grid": grid_drawing.client_grid(challenge)}
@@ -180,22 +182,24 @@ def due_review(
     }
 
 
-def review_summary(*, student_id: str, now: datetime | None = None) -> dict[str, Any]:
-    """How much is waiting, without the cost of loading the questions."""
-    moment = now or datetime.now(timezone.utc)
+def review_summary(
+    *, student_id: str, now: datetime | None = None, locale: str = "de"
+) -> dict[str, Any]:
+    """How much is waiting, without the cost of loading the questions.
+
+    Counted as the star map counts it (`StudentEvidence.review_schedule`), so
+    a reminder never calls for a review no star offers. `locale` changes none
+    of the numbers: it picks the catalog the student's star map has built.
+    """
+    evidence = student_evidence.for_student(student_id, locale=locale, now=now)
     try:
-        cards = review_repo.list_cards(student_id)
+        schedule = evidence.read_all(("review_due",)).review_schedule
     except Exception:  # noqa: BLE001
         logger.warning("Review summary unavailable", exc_info=True)
         return {"dueCount": 0, "scheduledCount": 0, "nextDueAt": ""}
 
-    stamp = moment.astimezone(timezone.utc).isoformat()
-    due = [card for card in cards if str(card.get("due_at", "")) <= stamp]
-    upcoming = sorted(
-        (str(card.get("due_at", "")) for card in cards if str(card.get("due_at", "")) > stamp)
-    )
     return {
-        "dueCount": len(due),
-        "scheduledCount": len(cards),
-        "nextDueAt": upcoming[0] if upcoming else "",
+        "dueCount": schedule.due,
+        "scheduledCount": schedule.scheduled,
+        "nextDueAt": schedule.next_due_at,
     }

@@ -294,8 +294,8 @@ def test_the_content_of_the_map_is_read_once_for_many_questions(
     _done(_send(client, "key-1", language="de"))
     _done(_send(client, "key-2", language="de", content="Und wie erweitere ich?"))
 
-    # The catalog is the same for everybody; the student's progress is not.
-    assert star_map.catalog == 1
+    # The curriculum is the same for everybody; the student's progress is not.
+    assert star_map.curriculum == 1
     assert star_map.states == 2
     assert len(_shown_stars(bedrock.bodies[1])) == 3
 

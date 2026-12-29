@@ -24,6 +24,7 @@ from stoa.db.repositories import practice_repo
 from stoa.services import (
     curriculum_names,
     exercise_localization,
+    exercise_passage,
     grid_drawing,
     lesson_sections,
     locale_service,
@@ -160,6 +161,7 @@ def build_challenge_preview(raw: Mapping[str, Any], locale: str = "de") -> dict[
             difficulty=raw.get("difficulty"),
             type=raw.get("type") or DEFAULT_CHALLENGE_TYPE,
             prompt=shown["prompt"],
+            passage=exercise_passage.shown(raw),
             options=shown.get("options"),
             figure=_figure(raw, shown),
             optionFigures=shown.get("option_figures"),
@@ -220,6 +222,7 @@ def build_exercise_preview(raw: Mapping[str, Any], locale: str = "de") -> dict[s
             topicId=raw["topic_id"],
             type=raw.get("type") or DEFAULT_CHALLENGE_TYPE,
             prompt=shown["prompt"],
+            passage=exercise_passage.shown(raw),
             choices=shown.get("options"),
             figure=_figure(raw, shown),
             optionFigures=shown.get("option_figures"),

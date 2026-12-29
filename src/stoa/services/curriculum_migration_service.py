@@ -1,4 +1,6 @@
-"""Manifest-driven curriculum content migration service."""
+"""Manifest-driven curriculum content migration service.
+
+An import only writes drafts; a row that asks to be published is refused (#785)."""
 
 from __future__ import annotations
 
@@ -10,7 +12,7 @@ from uuid import uuid4
 
 from stoa.db.repositories import curriculum_ops_repo
 from stoa.rule_violation import RuleViolation
-from stoa.services import curriculum_analytics_service, curriculum_cache, curriculum_ops_service
+from stoa.services import curriculum_ops_service
 from stoa.services.curriculum_errors import CurriculumErrorCode
 
 
@@ -134,6 +136,8 @@ def _normalize_row(row: dict[str, Any], index: int) -> dict[str, Any]:
         "expectedPublishedVersionId": row.get("expectedPublishedVersionId")
         or row.get("expected_published_version_id"),
         "targetVersionId": row.get("targetVersionId") or row.get("target_version_id"),
+        # Refused when true (`_analyze_row`), but part of the manifest's hash: without it
+        # every migration applied before #785 would get a new id.
         "publishIntent": publish_intent,
         "rollbackHint": row.get("rollbackHint") or row.get("rollback_hint"),
         "lesson": lesson,
@@ -159,9 +163,11 @@ def _analyze_row(row: dict[str, Any]) -> dict[str, Any]:
     validation_issues = curriculum_ops_service._validation_issues(  # noqa: SLF001
         row["lesson"],
         row["exercises"],
-        level="publish" if row["publishIntent"] else "review",
+        level="review",
     )
-    conflicts = []
+    conflicts: list[dict[str, Any]] = []
+    if row["publishIntent"]:
+        conflicts.append({"code": "publish_not_allowed"})
     expected = row.get("expectedPublishedVersionId")
     if expected is not None and expected != published_version_id:
         conflicts.append(
@@ -207,8 +213,8 @@ def _apply_row(row: dict[str, Any], user: dict[str, Any], now: str, migration_id
         "public_id": row["publicLessonId"],
         "version_id": version_id,
         "content_type": "lesson_bundle",
-        "state": "approved" if row["publishIntent"] else "draft",
-        "review_state": "approved" if row["publishIntent"] else None,
+        "state": "draft",
+        "review_state": None,
         "lesson": row["lesson"],
         "exercises": row["exercises"],
         "created_by": _actor_id(user),
@@ -220,47 +226,10 @@ def _apply_row(row: dict[str, Any], user: dict[str, Any], now: str, migration_id
     curriculum_ops_repo.put_version(version)
     _append_audit(row["publicLessonId"], user, "migration_apply", None, version["state"], version_id, migration_id)
 
-    pointer = None
-    manifest = None
-    if row["publishIntent"]:
-        try:
-            curriculum_ops_repo.assert_exercise_ids_available(version)
-        except curriculum_ops_repo.ExerciseIdConflictError as exc:
-            raise RuleViolation(CurriculumErrorCode.EXERCISE_ID_CONFLICT) from exc
-        manifest = _publish_manifest(row, version, user, now, migration_id)
-        curriculum_ops_repo.put_manifest(manifest)
-        try:
-            pointer = curriculum_ops_repo.set_published_pointer(
-                public_id=row["publicLessonId"],
-                version_id=version_id,
-                manifest_id=manifest["manifest_id"],
-                expected_published_version_id=row.get("expectedPublishedVersionId"),
-                actor_id=_actor_id(user),
-                updated_at=now,
-            )
-        except curriculum_ops_repo.StalePointerError as exc:
-            raise RuleViolation(CurriculumErrorCode.STALE_POINTER) from exc
-        published = {**version, "state": "published", "published_at": now}
-        curriculum_ops_repo.put_published_projection(published, manifest)
-        curriculum_cache.touch_catalog_stamp()
-        curriculum_ops_repo.put_version(published)
-        curriculum_analytics_service.record_publish_event(published, operation="migration_publish")
-        _append_audit(
-            row["publicLessonId"],
-            user,
-            "migration_publish",
-            "approved",
-            "published",
-            version_id,
-            migration_id,
-        )
-
     return {
         **_public_row(row),
         "status": "applied",
         "versionId": version_id,
-        "pointer": _pointer_response(pointer) if pointer else None,
-        "manifest": _manifest_response(manifest) if manifest else None,
         "rollback": {
             "previousPublishedVersionId": row.get("currentPublishedVersionId"),
             "newVersionId": version_id,
@@ -294,33 +263,6 @@ def _append_audit(
             "created_at": _now(),
         },
     )
-
-
-def _publish_manifest(
-    row: dict[str, Any],
-    version: dict[str, Any],
-    user: dict[str, Any],
-    now: str,
-    migration_id: str,
-) -> dict[str, Any]:
-    return {
-        "manifest_id": f"manifest_{uuid4().hex}",
-        "public_id": row["publicLessonId"],
-        "operation": "migration_publish",
-        "lesson_version_id": version["version_id"],
-        "exercise_version_ids": [
-            {
-                "exercise_id": item["exercise_id"],
-                "version_id": version["version_id"],
-                "order": item["order"],
-            }
-            for item in version.get("exercises") or []
-        ],
-        "previous_published_version_id": row.get("currentPublishedVersionId"),
-        "created_by": _actor_id(user),
-        "created_at": now,
-        "reason": migration_id,
-    }
 
 
 def _summary(rows: list[dict[str, Any]]) -> dict[str, int]:
@@ -399,28 +341,6 @@ def _version_id(row: dict[str, Any], migration_id: str) -> str:
 
 def _manifest_hash(manifest: dict[str, Any]) -> str:
     return hashlib.sha256(json.dumps(manifest, sort_keys=True, default=str).encode("utf-8")).hexdigest()
-
-
-def _pointer_response(pointer: dict[str, Any] | None) -> dict[str, Any] | None:
-    if not pointer:
-        return None
-    return {
-        "publicLessonId": pointer.get("public_id"),
-        "publishedVersionId": pointer.get("published_version_id"),
-        "manifestId": pointer.get("manifest_id"),
-        "updatedAt": pointer.get("updated_at"),
-    }
-
-
-def _manifest_response(manifest: dict[str, Any] | None) -> dict[str, Any] | None:
-    if not manifest:
-        return None
-    return {
-        "manifestId": manifest.get("manifest_id"),
-        "lessonVersionId": manifest.get("lesson_version_id"),
-        "previousPublishedVersionId": manifest.get("previous_published_version_id"),
-        "operation": manifest.get("operation"),
-    }
 
 
 def _actor_id(user: dict[str, Any]) -> str:

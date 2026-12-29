@@ -156,9 +156,14 @@ def test_the_prep_lists_the_lit_stars_mostly_answered_after_asking_ai(
         {"unitId": "u1", "title": "Kürzen", "independent": 1, "askedAi": 2},
         {"unitId": "u3", "title": "Teilen", "independent": 0, "askedAi": 1},
     ]
-    # One evidence for the whole prep, and the answers read once for it.
+    # One evidence for the whole prep; the answers are never read whole for it (#839).
     assert asked == [STUDENT]
-    assert evidence.source.reads.count("attempts") == 1
+    assert sorted(evidence.source.reads) == [
+        "attempt_rollups",
+        "progress",
+        "star_quiz_outcomes",
+        "wrong_answers",
+    ]
 
 
 def test_without_such_stars_the_prep_lists_none(

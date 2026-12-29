@@ -35,9 +35,10 @@ from stoa.operator_calls.catalog import (
     InviteAccountArguments,
     ReissueInvitationArguments,
     RevokeInvitationArguments,
+    SendTrialInvitationArguments,
 )
 from stoa.operator_calls.outcome import OperatorCallRefused, Outcome
-from stoa.services import account_provisioning_service, one_off_email
+from stoa.services import account_provisioning_service, family_letters, one_off_email
 from stoa.services.account_errors import AccountErrorCode, AccountViolation
 
 
@@ -159,6 +160,40 @@ def invite_account(arguments: InviteAccountArguments) -> Outcome:
         "account",
         user_id,
         f"account-invitation:{invitation_id}",
+    )
+
+
+# -- the trial letter --------------------------------------------------------------------
+
+
+def send_trial_invitation(arguments: SendTrialInvitationArguments) -> Outcome:
+    language = LANGUAGES[arguments.locale]
+    if arguments.dryRun:
+        address = family_letters.trial_address(arguments.email)
+        return Outcome(
+            {
+                "dryRun": True,
+                "summary": (
+                    f"Would send the {language} invitation to try STOA for free to "
+                    f"{address}. No account is opened. Nothing was sent."
+                ),
+                "email": address,
+                "emailLanguage": arguments.locale,
+            },
+            "email",
+            "",
+            f"would_send_trial_invitation:{arguments.locale}",
+        )
+    family_letters.invite_to_trial(arguments.email, locale=arguments.locale)
+    return Outcome(
+        {
+            "dryRun": False,
+            "summary": f"Sent the {language} invitation to try STOA for free.",
+            "emailLanguage": arguments.locale,
+        },
+        "email",
+        "",
+        f"trial_invitation:{arguments.locale}",
     )
 
 

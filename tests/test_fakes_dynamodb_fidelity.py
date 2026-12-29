@@ -925,8 +925,8 @@ def test_is_in_matches_any_of_the_listed_values() -> None:
     Read as `values[1:]`, the stored value was compared against a list and
     never matched: every `is_in` filter in this suite returned nothing, and
     `curriculum_ops_repo.list_active_assignment_refs` — which asks whether a
-    lesson still has live assignments — looked covered while being answered
-    "no" by the double no matter what the table held.
+    lesson still has live assignments, by such a filter until #805 — looked
+    covered while being answered "no" by the double no matter what the table held.
     """
     table = FakeTable()
     table.seed(

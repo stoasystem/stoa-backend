@@ -702,6 +702,8 @@ async def get_roadmap(
                 "topicId": topic_id,
                 "unitId": lesson.get("unit_id", ""),
                 "challengeCount": lesson.get("challenge_count", 3),
+                # As the catalog states it: only on a lesson that is one (#844).
+                **({"extension": True} if lesson.get("extension") else {}),
             })
         roadmap_units.append({
             "id": unit_raw["unit_id"],
@@ -975,15 +977,7 @@ async def get_mistakes(actor: Actor = Depends(_practice_read)):
     attempts = evidence.mistakes[:MISTAKES_PAGE]
     # Each mistake's knowledge point by its name in the student's language
     # (#662); the curriculum is read only when there is a mistake to name.
-    names = (
-        curriculum_names.for_reader(
-            evidence.content.locale,
-            catalog=evidence.content.catalog,
-            rows=evidence.content.named_rows,
-        )
-        if attempts
-        else None
-    )
+    names = evidence.content.names(evidence.content.locale) if attempts else None
     mistakes = []
     for attempt in attempts:
         try:
@@ -1017,7 +1011,7 @@ async def get_due_review(
 async def get_review_summary(actor: Actor = Depends(_practice_read)):
     """How much review is waiting, for badges and prompts."""
     return ReviewSummaryResponse.model_validate(
-        review_service.review_summary(student_id=actor.user_id)
+        review_service.review_summary(student_id=actor.user_id, locale=_actor_locale(actor))
     )
 
 

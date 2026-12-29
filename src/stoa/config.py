@@ -163,6 +163,9 @@ class Settings(BaseSettings):
     # AWS
     aws_region: str = "eu-central-2"
     aws_account_id: str = ""
+    # Set by Lambda, not by us: "snap-start" while a SnapStart snapshot is being
+    # made (#828). `stoa.startup` reads it.
+    aws_lambda_initialization_type: str = ""
 
     # DynamoDB
     dynamodb_table_name: str = "stoa-main"
@@ -536,6 +539,9 @@ class Settings(BaseSettings):
     # The logo at the top of every email (#374). Mail clients fetch it themselves,
     # so it must be a stable public HTTPS address.
     email_logo_url: str = "https://app.stoaedu.ch/email/stoa-logo.png"
+    # Where the images of the letters to parents live: the white logo and the QR
+    # codes (`services/email_letter.py`), public for the same reason.
+    email_assets_base_url: str = "https://app.stoaedu.ch/email"
     notification_push_provider: str = ""
     notification_push_provider_approved: bool = False
     notification_push_provider_api_key: str = ""

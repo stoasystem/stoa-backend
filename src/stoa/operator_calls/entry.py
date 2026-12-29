@@ -50,6 +50,7 @@ RUNNERS: Mapping[str, Runner] = {
     "find_accounts": accounts.find_accounts,
     "get_account": accounts.get_account,
     "invite_account": invitations.invite_account,
+    "send_trial_invitation": invitations.send_trial_invitation,
     "reissue_invitation": invitations.reissue_invitation,
     "revoke_invitation": invitations.revoke_invitation,
     "delete_account": deletions.delete_account,

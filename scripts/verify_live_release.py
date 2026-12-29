@@ -125,8 +125,25 @@ def read_alias(run: Runner, function: str, region: str) -> tuple[str, str, dict[
     return _require_str(payload, "version", what), _require_str(payload, "revision", what), weights
 
 
-def read_code(run: Runner, function: str, region: str) -> tuple[str, str, str]:
-    """Return (version, CodeSha256, download URL) read through the alias qualifier.
+def not_ready(state: object, snap_start: object) -> str | None:
+    """Why a version in this state cannot serve, or None when it can.
+
+    A SnapStart version is Pending until its snapshot is taken and Failed when
+    its code could not start (#828). Inactive is not a fault: Lambda puts an
+    idle version there and wakes it on the next call.
+    """
+    if state in ("Pending", "Failed"):
+        return f"version is {state}"
+    if isinstance(snap_start, dict) and snap_start.get("ApplyOn") == "PublishedVersions":
+        status = snap_start.get("OptimizationStatus")
+        if status != "On":
+            return f"version was published for SnapStart but its snapshot is {status}"
+    return None
+
+
+def read_code(run: Runner, function: str, region: str) -> tuple[str, str, str, str | None]:
+    """Return (version, CodeSha256, download URL, why it cannot serve or None),
+    read through the alias qualifier.
 
     The query leaves the function environment out on purpose: it holds keys.
     The URL is presigned and is never printed or recorded.
@@ -140,7 +157,8 @@ def read_code(run: Runner, function: str, region: str) -> tuple[str, str, str]:
             "--region", region,
             "--query",
             "{version: Configuration.Version, code_sha256: Configuration.CodeSha256,"
-            " location: Code.Location}",
+            " location: Code.Location, state: Configuration.State,"
+            " snap_start: Configuration.SnapStart}",
             "--output", "json",
         ],
     )
@@ -149,6 +167,7 @@ def read_code(run: Runner, function: str, region: str) -> tuple[str, str, str]:
         _require_str(payload, "version", what),
         _require_str(payload, "code_sha256", what),
         _require_str(payload, "location", what),
+        not_ready(payload.get("state"), payload.get("snap_start")),
     )
 
 
@@ -297,8 +316,10 @@ def verify_live_release(
                 )
                 if weights:
                     fail(f"{function}: alias also routes traffic to {sorted(weights)}")
-                code_version, sha, location = read_code(run, function, region)
+                code_version, sha, location, unready = read_code(run, function, region)
                 entry["code_sha256"] = sha
+                if unready:
+                    fail(f"{function}: {unready}")
                 if code_version != version:
                     fail(f"{function}: alias read {version}, code read {code_version}")
                 if sha not in packages:

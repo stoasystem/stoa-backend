@@ -31,7 +31,7 @@ from __future__ import annotations
 
 import logging
 import uuid
-from collections.abc import Mapping, Sequence
+from collections.abc import Iterable, Mapping, Sequence
 from dataclasses import dataclass
 from datetime import datetime, timedelta, timezone
 from enum import StrEnum
@@ -559,12 +559,19 @@ def for_student(student_id: str, *, table: Any | None = None) -> dict[str, dict[
         ),
         _SCAN_PAGE_LIMIT,
     ):
-        for item in page.items:
-            if _is_record(item) and item.get("student_id") == student_id:
-                found[str(item["conversation_id"])] = dict(item)
+        found.update(among(page.items, student_id))
         if page.last_key is None:
             return found
     raise HelpRequestUnavailable("student index page limit reached")
+
+
+def among(rows: Iterable[Mapping[str, Any]], student_id: str) -> dict[str, dict[str, Any]]:
+    """The student's requests among `rows`, keyed by conversation id."""
+    return {
+        str(row["conversation_id"]): dict(row)
+        for row in rows
+        if _is_record(row) and row.get("student_id") == student_id
+    }
 
 
 def with_requests(

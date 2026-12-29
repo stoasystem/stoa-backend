@@ -49,6 +49,7 @@ from stoa.services import (
     ask_answer,
     ask_question,
     attachment_service,
+    curriculum_cache,
     curriculum_service,
     knowledge_mastery_service,
     locale_service,
@@ -839,7 +840,7 @@ class _Reads:
     """How often each read the map is made of was made."""
 
     def __init__(self) -> None:
-        self.catalog = 0
+        self.curriculum = 0
         self.states = 0
 
 
@@ -848,17 +849,19 @@ def star_map(monkeypatch: pytest.MonkeyPatch) -> _Reads:
     """The map as its reads would return it for this student, counted."""
     reads = _Reads()
 
-    def catalog(**kwargs: Any) -> dict[str, Any]:
-        reads.catalog += 1
-        return _catalog(**kwargs)
+    read = curriculum_cache.read
+
+    def curriculum() -> curriculum_cache.Snapshot:
+        reads.curriculum += 1
+        return read()
 
     def states(evidence: Any) -> dict[str, knowledge_mastery_service.UnitMastery]:
         reads.states += 1
         return _states(evidence.student_id)
 
     monkeypatch.setattr(star_map_candidates, "for_student", _READ_THE_MAP)
-    monkeypatch.setattr(star_map_candidates, "_content", {})
-    monkeypatch.setattr(curriculum_service, "list_catalog", catalog)
+    monkeypatch.setattr(curriculum_cache, "read", curriculum)
+    monkeypatch.setattr(curriculum_service, "list_catalog", _catalog)
     monkeypatch.setattr(student_evidence, "indexed_lessons", lambda *_rows: {})
     monkeypatch.setattr(knowledge_mastery_service, "unit_states", states)
     return reads

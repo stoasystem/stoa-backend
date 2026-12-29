@@ -98,7 +98,7 @@ def test_another_multiple_or_another_question_stays_wrong() -> None:
     "answer",
     ["drei Viertel", "3 Viertel", "dreiviertel", "three quarters", "three-quarters",
      "three fourths", "trois quarts", "tre quarti", "3/4 des Kreises", "drei Viertel des Kreises",
-     "three quarters of the circle"],
+     "three quarters of the circle", "sechs Achtel"],
 )
 def test_a_fraction_in_words(answer: str) -> None:
     assert right(answer, PART)
@@ -106,7 +106,7 @@ def test_a_fraction_in_words(answer: str) -> None:
 
 
 @pytest.mark.parametrize(
-    "answer", ["zwei Viertel", "drei Achtel", "sechs Achtel", "drei", "Viertel", "3/4 der Schnur"]
+    "answer", ["zwei Viertel", "drei Achtel", "fünf Achtel", "drei", "Viertel", "3/4 der Schnur"]
 )
 def test_another_fraction_in_words_stays_wrong(answer: str) -> None:
     assert not right(answer, PART)
@@ -185,8 +185,12 @@ def test_another_order_or_an_or_that_is_not_listed_stays_wrong(answer: str) -> N
     assert not right(answer, EDGES)
 
 
-def test_and_where_the_author_lists_no_und_stays_wrong() -> None:
-    assert not right("16 and 8", row("Wie viele sind es? (durch ein Semikolon getrennt)", "16; 8"))
+def test_and_for_the_semicolon_a_prompt_asks_for() -> None:
+    asks = row("Wie viele sind es? (durch ein Semikolon getrennt)", "16; 8")
+    assert right("16 and 8", asks)
+    assert not right("8 and 16", asks)
+    assert not right("16 or 8", asks)
+    assert not right("16 and 8", row("Wie viele sind es?", "16; 8"))
 
 
 def test_or_counts_where_the_author_lists_oder() -> None:
@@ -232,7 +236,10 @@ def test_a_mixed_number_where_the_prompt_does_not_take_one() -> None:
     assert not right(
         "1 1/4", row("Gib das Ergebnis als unechten, vollständig gekürzten Bruch an.", "5/4")
     )
-    assert not right("1 1/4", row("Berechne $\\frac{1}{4}\\cdot 5$.", "5/4"))
+    assert not right("1 1/4", row("Gib das Ergebnis als Bruch an.", "5/4"))
+    assert not right("1 1/4", row("Berechne als Dezimalzahl.", "1.25"))
+    # Written down from the prompt.
+    assert not right("1 1/4", row("Wie viel sind $1\\frac{1}{4}$?", "5/4"))
 
 
 def test_options_are_judged_as_they_stand() -> None:

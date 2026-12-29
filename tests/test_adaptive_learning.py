@@ -10,6 +10,7 @@ import pytest
 import time_machine
 
 from rule_violation_helpers import assert_violation
+from stoa.db import table as db_table
 from stoa.deps import get_actor, get_authorization_audit_sink
 from stoa.routers import adaptive
 from stoa.security.authorization import (
@@ -24,7 +25,7 @@ from stoa.security.identity import (
     CapabilityGrant,
 )
 from stoa.security.declared_authorization import get_authorization_fact_repository
-from stoa.services import adaptive_learning_service
+from stoa.services import adaptive_learning_service, student_history
 from stoa.services.current_relationship import SOURCE_LINK, Standing, Verdict
 from audit_helpers import MemoryAuthorizationAuditSink
 from fakes import student_evidence as fake_evidence
@@ -229,25 +230,24 @@ def _install_memory_repo(monkeypatch):
     return assignments
 
 
+def _store_questions(*rows: dict) -> None:
+    """Question rows of the retired flow, where the student index finds them."""
+    db_table.table().seed(*rows)
+
+
 def _install_learning_sources(monkeypatch):
-    monkeypatch.setattr(
-        adaptive_learning_service.question_repo,
-        "list_by_student",
-        lambda student_id, limit=500, **_kwargs: {
-            "Items": [
-                {
-                    "PK": "QUESTION#question-1",
-                    "SK": "META",
-                    "question_id": "question-1",
-                    "student_id": student_id,
-                    "status": "ai_answered",
-                    "subject": "math",
-                    "knowledge_points": ["Linear equations"],
-                    "student_feedback": 2,
-                    "created_at": "2026-06-09T10:00:00+00:00",
-                }
-            ]
-        },
+    _store_questions(
+        {
+            "PK": "QUESTION#question-1",
+            "SK": "META",
+            "question_id": "question-1",
+            "student_id": "student-1",
+            "status": "ai_answered",
+            "subject": "math",
+            "knowledge_points": ["Linear equations"],
+            "student_feedback": 2,
+            "created_at": "2026-06-09T10:00:00+00:00",
+        }
     )
 
 
@@ -741,35 +741,29 @@ def test_assignment_automation_execute_creates_assignments_idempotently(monkeypa
 
 def test_assignment_automation_execute_returns_partial_batch_results(monkeypatch):
     assignments = _install_memory_repo(monkeypatch)
-    monkeypatch.setattr(
-        adaptive_learning_service.question_repo,
-        "list_by_student",
-        lambda student_id, limit=500, **_kwargs: {
-            "Items": [
-                {
-                    "PK": "QUESTION#question-linear",
-                    "SK": "META",
-                    "question_id": "question-linear",
-                    "student_id": student_id,
-                    "status": "ai_answered",
-                    "subject": "math",
-                    "knowledge_points": ["Linear equations"],
-                    "student_feedback": 2,
-                    "created_at": "2026-06-09T10:00:00+00:00",
-                },
-                {
-                    "PK": "QUESTION#question-fractions",
-                    "SK": "META",
-                    "question_id": "question-fractions",
-                    "student_id": student_id,
-                    "status": "ai_answered",
-                    "subject": "math",
-                    "knowledge_points": ["Fractions"],
-                    "student_feedback": 2,
-                    "created_at": "2026-06-09T11:00:00+00:00",
-                },
-            ]
+    _store_questions(
+        {
+            "PK": "QUESTION#question-linear",
+            "SK": "META",
+            "question_id": "question-linear",
+            "student_id": "student-1",
+            "status": "ai_answered",
+            "subject": "math",
+            "knowledge_points": ["Linear equations"],
+            "student_feedback": 2,
+            "created_at": "2026-06-09T10:00:00+00:00",
         },
+        {
+            "PK": "QUESTION#question-fractions",
+            "SK": "META",
+            "question_id": "question-fractions",
+            "student_id": "student-1",
+            "status": "ai_answered",
+            "subject": "math",
+            "knowledge_points": ["Fractions"],
+            "student_feedback": 2,
+            "created_at": "2026-06-09T11:00:00+00:00",
+        }
     )
     fake_evidence.install(monkeypatch)
     monkeypatch.setattr(adaptive_learning_service.curriculum_service, "topic_exercise_reader", lambda **kwargs: lambda *_a: [])
@@ -914,35 +908,29 @@ def test_assignment_automation_execute_rejects_stale_or_forged_candidates(monkey
 
 def test_assignment_automation_execute_preserves_subject_scope_and_parent_visibility(monkeypatch):
     assignments = _install_memory_repo(monkeypatch)
-    monkeypatch.setattr(
-        adaptive_learning_service.question_repo,
-        "list_by_student",
-        lambda student_id, limit=500, **_kwargs: {
-            "Items": [
-                {
-                    "PK": "QUESTION#question-math",
-                    "SK": "META",
-                    "question_id": "question-math",
-                    "student_id": student_id,
-                    "status": "ai_answered",
-                    "subject": "math",
-                    "knowledge_points": ["Linear equations"],
-                    "student_feedback": 2,
-                    "created_at": "2026-06-09T10:00:00+00:00",
-                },
-                {
-                    "PK": "QUESTION#question-german",
-                    "SK": "META",
-                    "question_id": "question-german",
-                    "student_id": student_id,
-                    "status": "ai_answered",
-                    "subject": "german",
-                    "knowledge_points": ["Grammar"],
-                    "student_feedback": 2,
-                    "created_at": "2026-06-09T11:00:00+00:00",
-                },
-            ]
+    _store_questions(
+        {
+            "PK": "QUESTION#question-math",
+            "SK": "META",
+            "question_id": "question-math",
+            "student_id": "student-1",
+            "status": "ai_answered",
+            "subject": "math",
+            "knowledge_points": ["Linear equations"],
+            "student_feedback": 2,
+            "created_at": "2026-06-09T10:00:00+00:00",
         },
+        {
+            "PK": "QUESTION#question-german",
+            "SK": "META",
+            "question_id": "question-german",
+            "student_id": "student-1",
+            "status": "ai_answered",
+            "subject": "german",
+            "knowledge_points": ["Grammar"],
+            "student_feedback": 2,
+            "created_at": "2026-06-09T11:00:00+00:00",
+        }
     )
     fake_evidence.install(monkeypatch)
     monkeypatch.setattr(adaptive_learning_service.curriculum_service, "topic_exercise_reader", lambda **kwargs: lambda *_a: [])
@@ -1343,9 +1331,7 @@ def test_curriculum_assignment_completion_updates_progress_once(monkeypatch):
 def test_adaptive_unassigned_teacher_is_hidden_before_service_reads(monkeypatch):
     service_reads = []
     monkeypatch.setattr(
-        adaptive_learning_service.question_repo,
-        "list_by_student",
-        lambda *_args, **_kwargs: service_reads.append("read") or {"Items": []},
+        student_history, "_walk", lambda *_args, **_kwargs: service_reads.append("read")
     )
 
     response = _app(

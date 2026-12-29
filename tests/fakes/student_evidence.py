@@ -68,6 +68,9 @@ class FactSource:
     def attempt_facts(self, student_id: str) -> list[dict[str, Any]]:
         return self._read("attempt_facts", "attempts")
 
+    def wrong_answers(self, student_id: str) -> list[dict[str, Any]]:
+        return self._read("wrong_answers", "attempts")
+
     def review_due(self, student_id: str) -> list[dict[str, Any]]:
         return self._read("review_due", "review_cards")
 
@@ -313,16 +316,25 @@ def install(monkeypatch: pytest.MonkeyPatch, *values: student_evidence.StudentEv
         locale: str = "de",
         content: student_evidence.Content | None = None,
         now: datetime | None = None,
+        marks_rollups: bool = True,
     ) -> student_evidence.StudentEvidence:
         asked.append(student_id)
         known = by_student.get(student_id)
         if known is None:
             return student_evidence.StudentEvidence(
-                student_id, content=fallback_content, source=FactSource({}), now=now
+                student_id,
+                content=fallback_content,
+                source=FactSource({}),
+                now=now,
+                marks_rollups=marks_rollups,
             )
         # A fresh value over the same rows, as each request gets its own.
         return student_evidence.StudentEvidence(
-            student_id, content=known.content, source=known.source, now=now or known.now
+            student_id,
+            content=known.content,
+            source=known.source,
+            now=now or known.now,
+            marks_rollups=marks_rollups,
         )
 
     monkeypatch.setattr(student_evidence, "for_student", for_student)

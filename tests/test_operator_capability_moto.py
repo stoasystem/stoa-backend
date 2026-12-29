@@ -11,6 +11,7 @@ from moto import mock_aws
 import pytest
 
 import operator_capability as script
+from stoa import aws
 from stoa.db.repositories import capability_repo
 from stoa.security.aws_operator_identity import require_sso_operator_session
 
@@ -71,7 +72,11 @@ def test_the_grant_transaction_signs_with_the_verified_operator_key(monkeypatch)
         transaction_keys.append(client._request_signer._credentials.access_key)
         return client
 
+    def refuse(_build):
+        raise AssertionError("the grant asked for a client of the ambient session")
+
     monkeypatch.setattr(boto3, "client", capture)
+    monkeypatch.setattr(aws, "from_session", refuse)
     assert issue(table) == "issued"
     assert table.meta.client._request_signer._credentials.access_key == "VERIFIED_OPERATOR_KEY"
     assert table._client._request_signer._credentials.access_key == "VERIFIED_OPERATOR_KEY"

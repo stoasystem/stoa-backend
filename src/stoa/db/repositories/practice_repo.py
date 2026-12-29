@@ -520,15 +520,15 @@ def topic_challenges(topic_id: str, *, page_size: int | None = None) -> Iterator
     raise ValueError("challenge pagination exceeded the bounded page limit")
 
 
-def get_subjects(*, table: Any | None = None) -> list[dict]:
-    table = table or db_table.table()
+def get_subjects() -> list[dict]:
+    table = db_table.table()
     return _query_all_challenge_pages(
         table, KeyConditionExpression=(Key("PK").eq("PRACTICE") & Key("SK").begins_with("SUBJECT#"))
     )
 
 
-def get_topics(subject_id: str | None = None, *, table: Any | None = None) -> list[dict]:
-    table = table or db_table.table()
+def get_topics(subject_id: str | None = None) -> list[dict]:
+    table = db_table.table()
     items = _query_all_challenge_pages(
         table, KeyConditionExpression=(Key("PK").eq("PRACTICE") & Key("SK").begins_with("TOPIC#"))
     )
@@ -544,14 +544,14 @@ def get_topic(topic_id: str) -> dict | None:
 
 
 def get_lessons(
-    topic_id: str | None = None, unit_id: str | None = None, *, table: Any | None = None
+    topic_id: str | None = None, unit_id: str | None = None
 ) -> list[dict]:
     """Every lesson row, or one topic's, read through its shelf (#513)."""
     if topic_id:
         items = _topic_shelf_rows("LESSON", topic_id)
     else:
         items = _query_all_challenge_pages(
-            table or db_table.table(),
+            db_table.table(),
             KeyConditionExpression=(Key("PK").eq("PRACTICE") & Key("SK").begins_with("LESSON#")),
         )
     if unit_id:
@@ -565,8 +565,8 @@ def get_lesson(lesson_id: str) -> dict | None:
     return _optional_item(resp.get("Item"))
 
 
-def get_challenges(lesson_id: str, *, table: Any | None = None) -> list[dict]:
-    table = table or db_table.table()
+def get_challenges(lesson_id: str) -> list[dict]:
+    table = db_table.table()
     items = _query_all_challenge_pages(
         table,
         KeyConditionExpression=(
@@ -642,9 +642,9 @@ def get_units(topic_id: str) -> list[dict]:
     return _topic_shelf_rows("UNIT", topic_id)
 
 
-def get_all_units(*, table: Any | None = None) -> list[dict]:
+def get_all_units() -> list[dict]:
     """Every unit row, in key order; `get_units` is one topic's of these."""
-    table = table or db_table.table()
+    table = db_table.table()
     return _query_all_challenge_pages(
         table, KeyConditionExpression=(Key("PK").eq("PRACTICE") & Key("SK").begins_with("UNIT#"))
     )
@@ -654,9 +654,9 @@ def get_all_units(*, table: Any | None = None) -> list[dict]:
 
 
 def get_progress(
-    user_id: str, subject_id: str | None = None, *, table: Any | None = None
+    user_id: str, subject_id: str | None = None
 ) -> list[dict]:
-    table = table or db_table.table()
+    table = db_table.table()
     items = _query_all_challenge_pages(
         table,
         KeyConditionExpression=(
@@ -876,7 +876,7 @@ def get_attempt(student_id: str, attempt_id: str) -> dict | None:
     return _optional_item(response.get("Item"))
 
 
-def list_attempts(student_id: str, *, table: Any | None = None) -> list[dict]:
+def list_attempts(student_id: str) -> list[dict]:
     """Every answer this student has given, from every page, strongly consistent.
 
     One read of the partition for everything the student evidence derives from
@@ -885,7 +885,7 @@ def list_attempts(student_id: str, *, table: Any | None = None) -> list[dict]:
     out stars the student earned, and do so more the more they practise; a
     stale one would miss the answer saved a moment before the page was asked.
     """
-    table = table or db_table.table()
+    table = db_table.table()
     return _query_all_challenge_pages(
         table,
         KeyConditionExpression=(
@@ -1008,6 +1008,38 @@ def list_attempt_facts(student_id: str, *, table: Any | None = None) -> list[dic
         KeyConditionExpression=(
             Key("PK").eq(f"ATTEMPTS#{student_id}") & Key("SK").begins_with("ATTEMPT#")
         ),
+        ProjectionExpression=", ".join(names),
+        ExpressionAttributeNames=names,
+        ConsistentRead=True,
+    )
+
+
+#: What the error-cause tally reads off an answer that was not right (#839).
+WRONG_ANSWER_FIELDS = (
+    "PK",
+    "SK",
+    "attempt_id",
+    "correct",
+    "self_reported",
+    "error_cause",
+    "created_at",
+)
+
+
+def list_wrong_answers(student_id: str, *, table: Any | None = None) -> list[dict]:
+    """The answers `list_attempts` reads that were not right, with only `WRONG_ANSWER_FIELDS`.
+
+    The table still reads every answer, so the capacity is the same; the right
+    ones and the exercise snapshots are not carried back.
+    """
+    table = table or db_table.table()
+    names = {f"#f{index}": name for index, name in enumerate(WRONG_ANSWER_FIELDS)}
+    return _query_all_challenge_pages(
+        table,
+        KeyConditionExpression=(
+            Key("PK").eq(f"ATTEMPTS#{student_id}") & Key("SK").begins_with("ATTEMPT#")
+        ),
+        FilterExpression=Attr("correct").not_exists() | Attr("correct").ne(True),
         ProjectionExpression=", ".join(names),
         ExpressionAttributeNames=names,
         ConsistentRead=True,
@@ -1195,7 +1227,7 @@ def record_study_day(
     return item
 
 
-def list_activity(student_id: str, *, table: Any | None = None) -> list[dict]:
+def list_activity(student_id: str) -> list[dict]:
     """Every row of what this student did - study days and lightings - from every page.
 
     One query for both: the lighting ledger and its lightings share a
@@ -1203,7 +1235,7 @@ def list_activity(student_id: str, *, table: Any | None = None) -> list[dict]:
     may be celebrated, so reading them apart would let the two answers come
     from different moments.
     """
-    target = table or db_table.table()
+    target = db_table.table()
     return _query_all_challenge_pages(
         target, KeyConditionExpression=Key("PK").eq(activity_partition(student_id))
     )
@@ -1689,13 +1721,13 @@ def get_star_quiz_pass(
 STAR_QUIZ_OUTCOME_PREFIX = "STARQUIZ_"
 
 
-def list_star_quiz_outcomes(student_id: str, *, table: Any | None = None) -> list[dict]:
+def list_star_quiz_outcomes(student_id: str) -> list[dict]:
     """Every star quiz pass, loss and cooldown row of this student, from every page.
 
     The papers themselves (`PAPER#`) are left out: what they hold is the
     quiz in progress, not what it decided.
     """
-    target = table or db_table.table()
+    target = db_table.table()
     return _query_all_challenge_pages(
         target,
         KeyConditionExpression=(

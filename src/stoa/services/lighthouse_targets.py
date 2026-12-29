@@ -17,7 +17,9 @@ map draws, so whatever a student can pick can be stored.
 
 A write is checked against the set as it stands then. A lighthouse already
 stored is read back as stored: a target that later disappears is the client's
-to show as gone, and a profile read never waits on the curriculum.
+to show as gone, and a profile read never waits on the curriculum. A chapter
+that became a zone of its own is the exception: `MOVED` names its new id, on
+reading and on writing, so a student who had chosen it keeps their lighthouse.
 """
 
 from __future__ import annotations
@@ -33,6 +35,12 @@ MAX_LIGHTHOUSES = 2
 #: The field a refusal names, as the client sent it.
 FIELD = "lighthouses"
 
+#: Targets that went on under another id: a horizon chapter whose subject matter
+#: got stars, and with them a zone (integral calculus, #807).
+MOVED: dict[str, str] = {
+    "horizon-math-integral-calculus": "math-integral",
+}
+
 
 def _constellation_area_ids() -> frozenset[str]:
     return frozenset(zone["id"] for zone in constellation_zones.zones())
@@ -47,6 +55,11 @@ def known_ids() -> frozenset[str]:
     return _constellation_area_ids() | _horizon_chapter_ids()
 
 
+def _current(ids: Iterable[str]) -> list[str]:
+    """The ids under the names they have now, each once, in order."""
+    return list(dict.fromkeys(MOVED.get(item, item) for item in ids))
+
+
 def to_store(sent: Iterable[str]) -> list[str]:
     """The lighthouses a profile write stores, in the order sent.
 
@@ -55,7 +68,7 @@ def to_store(sent: Iterable[str]) -> list[str]:
     id that names no target with `lighthouse_target_unknown`; either way
     nothing in the request is written.
     """
-    ids = list(dict.fromkeys(item.strip() for item in sent))
+    ids = _current(item.strip() for item in sent)
     if len(ids) > MAX_LIGHTHOUSES:
         raise AccountViolation(
             AccountErrorCode.LIGHTHOUSE_LIMIT_EXCEEDED,
@@ -74,4 +87,4 @@ def stored(value: object) -> list[str]:
     """The lighthouses a profile row holds; none when it holds no readable list."""
     if not isinstance(value, list):
         return []
-    return [item for item in value if isinstance(item, str) and item][:MAX_LIGHTHOUSES]
+    return _current(item for item in value if isinstance(item, str) and item)[:MAX_LIGHTHOUSES]

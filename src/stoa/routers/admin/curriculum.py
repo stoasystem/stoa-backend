@@ -18,6 +18,7 @@ from stoa.services import (
     curriculum_analytics_service,
     curriculum_migration_service,
     curriculum_ops_service,
+    exercise_passage,
     grid_drawing,
     multi_select,
 )
@@ -44,6 +45,15 @@ _ExerciseOption = Annotated[str, Field(min_length=1, max_length=500)]
 _AcceptedAnswer = Annotated[
     str, Field(min_length=1, max_length=answer_judging.MAX_ACCEPTED_ANSWER_LENGTH)
 ]
+
+
+class CurriculumExercisePassage(BaseModel):
+    """The reading text an exercise asks about (`exercise_passage`, #807)."""
+
+    model_config = ConfigDict(extra="forbid")
+
+    title: str = Field(..., min_length=1, max_length=exercise_passage.MAX_TITLE_LENGTH)
+    text: str = Field(..., min_length=1, max_length=exercise_passage.MAX_TEXT_LENGTH)
 
 
 class CurriculumExerciseTranslation(BaseModel):
@@ -119,6 +129,8 @@ class CurriculumExerciseDraftRequest(BaseModel):
     correct_feedback: str | None = Field(default=None, alias="correctFeedback", max_length=500)
     incorrect_feedback: str | None = Field(default=None, alias="incorrectFeedback", max_length=500)
     knowledge_point: str | None = Field(default=None, alias="knowledgePoint", max_length=200)
+    # Not translated: every reader gets it in the language it was written in.
+    passage: CurriculumExercisePassage | None = None
     figure: str | None = Field(default=None, max_length=32_000)
     option_figures: list[str | None] = Field(
         default_factory=list, alias="optionFigures", max_length=multi_select.MAX_OPTIONS

@@ -354,6 +354,29 @@ def test_archived_and_preview_units_and_lessons_leave_the_roadmap(monkeypatch, s
     assert unit_ids == [unit["id"] for unit in kept]
 
 
+def test_the_roadmap_marks_the_extension_lessons_the_catalog_marks(monkeypatch):
+    """So a chapter opens from its roadmap, without the whole catalog (#844)."""
+    table = _seeded_table(monkeypatch)
+    topic_id = _live_topic(table)
+    marked = next(
+        row for (_pk, sk), row in sorted(table.rows.items())
+        if sk.startswith("LESSON#") and row.get("topic_id") == topic_id
+    )
+    marked["extension"] = True
+    client = _roadmap_client()
+
+    catalog = client.get("/practice/curriculum/catalog").json()["lessons"]
+    units = client.get(f"/practice/math/{topic_id}/roadmap").json()["units"]
+
+    def marks(lessons):
+        return {lesson["id"]: lesson.get("extension") for lesson in lessons if lesson["topicId"] == topic_id}
+
+    roadmap = marks(lesson for unit in units for lesson in unit["lessons"])
+    assert roadmap == marks(catalog)
+    assert roadmap.pop(marked["lesson_id"]) is True
+    assert roadmap and set(roadmap.values()) == {None}
+
+
 # ── What clients read never says `mathematics` ──────────────────────────────
 
 

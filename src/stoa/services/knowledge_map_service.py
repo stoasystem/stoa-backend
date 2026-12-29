@@ -27,7 +27,7 @@ import hashlib
 import logging
 import math
 from datetime import datetime, timezone
-from collections.abc import Callable, Mapping, Sequence
+from collections.abc import Callable, Iterable, Mapping, Sequence
 from typing import Any
 
 from stoa.db.repositories import practice_repo
@@ -319,8 +319,13 @@ def build_map(
     student_grade: str | None = None,
     wrong_answers_by_unit: Mapping[str, int] | None = None,
     star_quiz_lost: frozenset[str] | None = None,
+    unit_names: Mapping[str, str] | None = None,
 ) -> dict[str, Any]:
     """One sky from facts already read. Pure; no I/O.
+
+    ``unit_names`` names the stars a small star may point at, by unit id. Give
+    it with a catalog of only some units: what is missing may be in a star the
+    sky does not hold. Without it the catalog's own units are named.
 
     ``wrong_answers_by_unit`` is how many of each star's exercises were last
     answered wrong; ``star_quiz_lost`` the stars whose quiz was ever lost. A
@@ -376,7 +381,7 @@ def build_map(
         topics,
         [item for item in catalog.get("lessons") or () if isinstance(item, Mapping)],
     )
-    unit_names = {str(unit.get("id") or ""): str(unit.get("title") or "") for unit in units}
+    names = _unit_names(units) if unit_names is None else unit_names
     stars: list[dict[str, Any]] = []
     for unit in sorted(
         units,
@@ -422,7 +427,7 @@ def build_map(
                 "recommendation": None,
                 "x": round(x, 5),
                 "y": round(y, 5),
-                "skills": _skills_of(unit_id, skill_states or {}, locale, unit_names),
+                "skills": _skills_of(unit_id, skill_states or {}, locale, names),
                 "chapter": {
                     "lessonCount": judged.lesson_count,
                     "lessonsDone": judged.lessons_done,
@@ -505,6 +510,10 @@ def build_map(
         },
         "source": "derived_mastery",
     }
+
+
+def _unit_names(units: Iterable[Mapping[str, Any]]) -> dict[str, str]:
+    return {str(unit.get("id") or ""): str(unit.get("title") or "") for unit in units}
 
 
 def _subject_index(nebulae: Sequence[Mapping[str, Any]]) -> dict[str, str]:
@@ -730,6 +739,7 @@ def neighbourhood(
         star_quiz_retry_at=evidence.star_quiz_retry_at,
         star_quiz_lost=evidence.star_quiz_lost,
         wrong_answers_by_unit=_wrong_answers(evidence),
+        unit_names=_unit_names(evidence.content.units),
     )
     done = evidence.completed_lesson_ids
     stars = []

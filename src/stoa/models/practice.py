@@ -41,6 +41,17 @@ class _PracticeContract(BaseModel):
     model_config = ConfigDict(extra="forbid", populate_by_name=True)
 
 
+class ExercisePassage(_PracticeContract):
+    """The reading text an exercise asks about (`exercise_passage`, #807).
+
+    In the language it was written in, whatever the reader's; paragraphs are
+    separated by blank lines. The exercises of one set carry the same passage.
+    """
+
+    title: NonEmptyText
+    text: NonEmptyText
+
+
 class GridPoint(_PracticeContract):
     """A labelled point on a grid; a coordinate is a multiple of the grid's step."""
 
@@ -97,6 +108,7 @@ class PracticeChallengePreview(_PracticeContract):
     challenge_id: NonEmptyText = Field(alias="challengeId")
     lesson_id: NonEmptyText = Field(alias="lessonId")
     prompt: NonEmptyText
+    passage: ExercisePassage | None = None
     type: NonEmptyText = Field(description=TYPE_DESCRIPTION)
     choices: list[str] | None = Field(
         default=None,
@@ -153,6 +165,7 @@ class PracticeExercisePreview(_PracticeContract):
     topic_id: NonEmptyText = Field(alias="topicId")
     type: NonEmptyText = Field(description=TYPE_DESCRIPTION)
     prompt: NonEmptyText
+    passage: ExercisePassage | None = None
     choices: list[str] | None = None
     figure: str | None = Field(default=None, description=FIGURE_DESCRIPTION)
     option_figures: list[str] | None = Field(default=None, alias="optionFigures")
@@ -360,6 +373,7 @@ class ReviewCard(_PracticeContract):
     subject_id: str = Field(default="", alias="subjectId")
     topic_id: str = Field(default="", alias="topicId")
     prompt: str = ""
+    passage: ExercisePassage | None = None
     options: list[str] = Field(default_factory=list)
     figure: str | None = Field(default=None, description=FIGURE_DESCRIPTION)
     option_figures: list[str] | None = Field(default=None, alias="optionFigures")

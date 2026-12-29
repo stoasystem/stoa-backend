@@ -78,6 +78,9 @@ class IssueCode(StrEnum):
     FIGURE_ATTRIBUTE_NOT_ALLOWED = "figure_attribute_not_allowed"
     FIGURE_REFERENCE_OUTSIDE = "figure_reference_outside"
     OPTION_FIGURES_MISMATCH = "option_figures_mismatch"
+    # The reading text an exercise asks about (`exercise_passage`, #807).
+    PASSAGE_FIELD_MISSING = "passage_field_missing"
+    PASSAGE_TOO_LONG = "passage_too_long"
     # A translation (`exercise_localization`).
     TRANSLATIONS_NOT_A_MAP = "translations_not_a_map"
     TRANSLATION_LOCALE_UNSUPPORTED = "translation_locale_unsupported"

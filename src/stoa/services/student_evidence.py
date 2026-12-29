@@ -20,8 +20,8 @@ caller's and is named where it is made (`RECENT_MISTAKES`, the review page's
 `limit`), never a page boundary that happened to fall somewhere.
 
 The catalog and the lesson index (`Content`) are the half every student shares.
-They are built once per value too, or handed in by a caller that keeps them
-longer (`star_map_candidates`).
+They are built once per value too, from the curriculum the container keeps
+(`curriculum_cache`), or handed in by the caller.
 
 Tests build the value from facts (`tests/fakes/student_evidence.py`) rather
 than standing up a table: the derivations below then run on rows made from
@@ -39,9 +39,11 @@ from types import MappingProxyType
 from typing import Any, Protocol
 from zoneinfo import ZoneInfo
 
+from stoa.db import table as db_table
 from stoa.db.repositories import practice_repo, review_repo
 from stoa.services import (
     curriculum_cache,
+    curriculum_names,
     curriculum_service,
     error_causes,
     knowledge_mastery_service,
@@ -123,6 +125,7 @@ class Content:
         named_rows: Sequence[Mapping[str, Any]] | None = None,
     ) -> None:
         self.locale = locale
+        self._handed_in = catalog is not None or named_rows is not None
         self._catalog = catalog
         self._indexed = indexed
         self._named_rows = tuple(named_rows) if named_rows is not None else None
@@ -170,6 +173,26 @@ class Content:
             self._named_rows = (*kept.topics, *kept.units, *kept.lessons)
         return self._named_rows
 
+    def names(self, locale: str) -> curriculum_names.Names:
+        """The names of the whole curriculum for a reader of `locale`.
+
+        Those of the kept curriculum are worked out once per language and kept
+        with it: every row's spellings in every language are looked up for them
+        (#832). A catalog handed in, or one in another language, has its own.
+        """
+        if self._handed_in or locale != self.locale:
+            return curriculum_names.for_reader(locale, catalog=self.catalog, rows=self.named_rows)
+        kept, rows = self._kept(), self.named_rows
+        found = kept.built.get(("names", locale))
+        if found is not None:
+            return found
+        # A copy of their own, asked for first: `once` holds the snapshot's lock.
+        catalog = curriculum_service.list_catalog(locale=locale, snapshot=kept)
+        return kept.once(
+            ("names", locale),
+            lambda: curriculum_names.for_reader(locale, catalog=catalog, rows=rows).settled(),
+        )
+
     def rows(self, key: str) -> list[Mapping[str, Any]]:
         return [item for item in self.catalog.get(key) or () if isinstance(item, Mapping)]
 
@@ -209,8 +232,8 @@ class Source(Protocol):
     """The five student partitions the evidence is made of, each read whole.
 
     And the lighter reads of two of them a page can ask for instead: the
-    answer rollups and the answers' facts (`ATTEMPTS#`), the cards' due times
-    (`REVIEW#`).
+    answer rollups, the answers' facts and the wrong answers (`ATTEMPTS#`), the
+    cards' due times (`REVIEW#`).
     """
 
     def progress(self, student_id: str) -> list[dict[str, Any]]: ...
@@ -220,40 +243,40 @@ class Source(Protocol):
     def review_cards(self, student_id: str) -> list[dict[str, Any]]: ...
     def attempt_rollups(self, student_id: str) -> list[dict[str, Any]]: ...
     def attempt_facts(self, student_id: str) -> list[dict[str, Any]]: ...
+    def wrong_answers(self, student_id: str) -> list[dict[str, Any]]: ...
     def review_due(self, student_id: str) -> list[dict[str, Any]]: ...
     def mark_attempt_rollups_complete(self, student_id: str) -> None: ...
 
 
 class _Repositories:
-    """The table, through the repositories; every page of every partition.
-
-    Read on a worker thread (`StudentEvidence.read_all`), each through that
-    thread's own table.
-    """
+    """The table, through the repositories; every page of every partition."""
 
     def progress(self, student_id: str) -> list[dict[str, Any]]:
-        return curriculum_cache.with_table(practice_repo.get_progress, student_id)
+        return practice_repo.get_progress(student_id)
 
     def attempts(self, student_id: str) -> list[dict[str, Any]]:
-        return curriculum_cache.with_table(practice_repo.list_attempts, student_id)
+        return practice_repo.list_attempts(student_id)
 
     def activity(self, student_id: str) -> list[dict[str, Any]]:
-        return curriculum_cache.with_table(practice_repo.list_activity, student_id)
+        return practice_repo.list_activity(student_id)
 
     def star_quiz_outcomes(self, student_id: str) -> list[dict[str, Any]]:
-        return curriculum_cache.with_table(practice_repo.list_star_quiz_outcomes, student_id)
+        return practice_repo.list_star_quiz_outcomes(student_id)
 
     def review_cards(self, student_id: str) -> list[dict[str, Any]]:
-        return curriculum_cache.with_table(review_repo.list_cards, student_id)
+        return review_repo.list_cards(student_id)
 
     def attempt_rollups(self, student_id: str) -> list[dict[str, Any]]:
-        return curriculum_cache.with_table(practice_repo.list_attempt_rollups, student_id)
+        return practice_repo.list_attempt_rollups(student_id)
 
     def attempt_facts(self, student_id: str) -> list[dict[str, Any]]:
-        return curriculum_cache.with_table(practice_repo.list_attempt_facts, student_id)
+        return practice_repo.list_attempt_facts(student_id)
+
+    def wrong_answers(self, student_id: str) -> list[dict[str, Any]]:
+        return practice_repo.list_wrong_answers(student_id)
 
     def review_due(self, student_id: str) -> list[dict[str, Any]]:
-        return curriculum_cache.with_table(review_repo.list_card_dues, student_id)
+        return review_repo.list_card_dues(student_id)
 
     def mark_attempt_rollups_complete(self, student_id: str) -> None:
         practice_repo.mark_attempt_rollups_complete(student_id)
@@ -470,6 +493,11 @@ def _newest_first(attempt: Mapping[str, Any]) -> tuple[str, str]:
     return (str(attempt.get("created_at") or ""), str(attempt.get("attempt_id") or ""))
 
 
+def _wrong_newest_first(attempts: Iterable[dict[str, Any]]) -> tuple[dict[str, Any], ...]:
+    wrong = (attempt for attempt in attempts if not attempt.get("correct"))
+    return tuple(sorted(wrong, key=_newest_first, reverse=True))
+
+
 #: How many of the newest checked wrong answers the error-cause tally reads (#452).
 RECENT_ERROR_CAUSE_ANSWERS = 20
 
@@ -543,6 +571,16 @@ def _within(raw: object, start: datetime, end: datetime) -> bool:
 # ── the value ──────────────────────────────────────────────────────────────
 
 
+@dataclass(frozen=True, slots=True)
+class ReviewSchedule:
+    """A student's review cards that count on a star, as three numbers."""
+
+    due: int
+    scheduled: int
+    #: When the next card not yet due is, as stored; empty when none is waiting.
+    next_due_at: str
+
+
 class _Failed:
     """A read that failed, kept so asking again does not read again."""
 
@@ -568,8 +606,10 @@ class StudentEvidence:
         content: Content,
         source: Source = REPOSITORIES,
         now: datetime | None = None,
+        marks_rollups: bool = True,
     ) -> None:
         self.student_id = student_id
+        self._marks_rollups = marks_rollups
         self.content = content
         self.now = (now or datetime.now(UTC)).astimezone(UTC)
         self.source = source
@@ -601,7 +641,7 @@ class StudentEvidence:
         asked for, exactly as a partition read on first use.
         """
         wanted = [partition for partition in partitions if partition not in self._partitions]
-        outcomes = curriculum_cache.run_all(
+        outcomes = db_table.side_by_side(
             [self.content.built, *((lambda p=partition: self._read(p)) for partition in wanted)]
         )
         for partition, outcome in zip(wanted, outcomes[1:], strict=True):
@@ -730,7 +770,8 @@ class StudentEvidence:
             if attempt_rollups_complete(rollups):
                 return ("rollups", rollups)
             facts = self._rows("attempt_facts")
-            self._complete_rollups(rollups, facts)
+            if self._marks_rollups:
+                self._complete_rollups(rollups, facts)
             return ("attempts", facts)
 
         return self._once("answers", build)
@@ -875,16 +916,7 @@ class StudentEvidence:
         All of them, self-reported ones too, as the mistake pages always showed
         them; a caller that shows a few takes the first few and says how many.
         """
-        return self._once(
-            "mistakes",
-            lambda: tuple(
-                sorted(
-                    (attempt for attempt in self._rows("attempts") if not attempt.get("correct")),
-                    key=_newest_first,
-                    reverse=True,
-                )
-            ),
-        )
+        return self._once("mistakes", lambda: _wrong_newest_first(self._rows("attempts")))
 
     @property
     def last_answered_right(self) -> Mapping[str, datetime]:
@@ -918,10 +950,17 @@ class StudentEvidence:
         the cause its receipt records. One recorded before causes were, or
         with no whole cause, is unclassified. A tie goes to the cause seen
         most recently.
+
+        From the wrong answers alone when the page read them (`wrong_answers`
+        in `read_all`), unless every answer was read whole already.
         """
 
         def build() -> tuple[ErrorCauseCount, ...]:
-            checked = [item for item in self.mistakes if _judged(item)]
+            if "wrong_answers" in self._partitions and "attempts" not in self._partitions:
+                wrong = _wrong_newest_first(self._rows("wrong_answers"))
+            else:
+                wrong = self.mistakes
+            checked = [item for item in wrong if _judged(item)]
             counts: Counter[tuple[str, tuple[tuple[str, str], ...]]] = Counter()
             last_seen: dict[tuple[str, tuple[tuple[str, str], ...]], int] = {}
             for position, attempt in enumerate(checked[:RECENT_ERROR_CAUSE_ANSWERS]):
@@ -1147,24 +1186,46 @@ class StudentEvidence:
     def review_due_by_unit(self) -> dict[str, int]:
         """How many cards are due in each unit, by `card_unit`.
 
-        From the cards' due times alone (`review_due`) unless the cards were
-        read whole already.
+        From the cards' due times alone (`_card_times`).
         """
 
         def build() -> dict[str, int]:
             counts: dict[str, int] = {}
-            due = (
-                self.due_cards
-                if "review_cards" in self._partitions
-                else self._once("due_times", lambda: self._due(self._rows("review_due")))
-            )
-            for card in due:
+            for card in self._due(self._card_times()):
                 unit_id = self.card_unit(card)
                 if unit_id:
                     counts[unit_id] = counts.get(unit_id, 0) + 1
             return counts
 
         return self._once("review_due_by_unit", build)
+
+    @property
+    def review_schedule(self) -> ReviewSchedule:
+        """What the review reminder says: the stars' due counts added up, by one rule (#838).
+
+        A card that counts in no unit (`card_unit`), or in one the catalog does
+        not show, has no star to send the student to, so it is not in these
+        numbers either. It is kept, and counts again once its star is back.
+        """
+
+        def build() -> ReviewSchedule:
+            stars = {str(unit["id"]) for unit in self.content.units if unit.get("id")}
+            times = [
+                str(card.get("due_at", ""))
+                for card in self._card_times()
+                if self.card_unit(card) in stars
+            ]
+            return ReviewSchedule(
+                due=sum(due for unit, due in self.review_due_by_unit.items() if unit in stars),
+                scheduled=len(times),
+                next_due_at=min((at for at in times if at > self.now.isoformat()), default=""),
+            )
+
+        return self._once("review_schedule", build)
+
+    def _card_times(self) -> list[dict[str, Any]]:
+        """Every card, for its due time and its lesson: `review_due`, unless read whole already."""
+        return self._rows("review_cards" if "review_cards" in self._partitions else "review_due")
 
 
 def for_student(
@@ -1173,10 +1234,16 @@ def for_student(
     locale: str = "de",
     content: Content | None = None,
     now: datetime | None = None,
+    marks_rollups: bool = True,
 ) -> StudentEvidence:
-    """The evidence of one student for one request. Reads nothing yet."""
+    """The evidence of one student for one request. Reads nothing yet.
+
+    Without `marks_rollups` it writes nothing either: a page opened by someone
+    else leaves the student's rows alone (`StudentEvidence._complete_rollups`).
+    """
     return StudentEvidence(
         student_id,
         content=content if content is not None else Content(locale=locale),
         now=now,
+        marks_rollups=marks_rollups,
     )

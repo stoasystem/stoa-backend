@@ -25,6 +25,7 @@ from test_adaptive_learning import (  # noqa: F401 - the autouse fixtures
     _evidence_read_on_the_same_day,
     _install_learning_sources,
     _install_memory_repo,
+    _store_questions,
 )
 
 LOCALES = ("de", "en", "fr", "it")
@@ -89,28 +90,24 @@ def _sources(monkeypatch, *, drafts: list[dict] | None = None) -> None:
 
 def _two_topics(monkeypatch) -> None:
     """Questions on two topics; the reviewed draft is on the first."""
-    monkeypatch.setattr(
-        adaptive_learning_service.question_repo,
-        "list_by_student",
-        lambda student_id, limit=500, **_kwargs: {
-            "Items": [
-                {
-                    "PK": f"QUESTION#question-{name}",
-                    "SK": "META",
-                    "question_id": f"question-{name}",
-                    "student_id": student_id,
-                    "status": "ai_answered",
-                    "subject": "math",
-                    "knowledge_points": [point],
-                    "student_feedback": 2,
-                    "created_at": created_at,
-                }
-                for name, point, created_at in (
-                    ("linear", "Linear equations", "2026-06-09T10:00:00+00:00"),
-                    ("fractions", "Fractions", "2026-06-09T11:00:00+00:00"),
-                )
-            ]
-        },
+    _store_questions(
+        *(
+            {
+                "PK": f"QUESTION#question-{name}",
+                "SK": "META",
+                "question_id": f"question-{name}",
+                "student_id": "student-1",
+                "status": "ai_answered",
+                "subject": "math",
+                "knowledge_points": [point],
+                "student_feedback": 2,
+                "created_at": created_at,
+            }
+            for name, point, created_at in (
+                ("linear", "Linear equations", "2026-06-09T10:00:00+00:00"),
+                ("fractions", "Fractions", "2026-06-09T11:00:00+00:00"),
+            )
+        )
     )
     fake_evidence.install(monkeypatch)
 

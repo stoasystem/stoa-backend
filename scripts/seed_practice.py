@@ -149,33 +149,9 @@ RETIRED_CHALLENGES = frozenset(
 )
 RETIRED_LESSONS = frozenset({"geometrie-l2", "geometrie-l4"})
 
-#: The nineteen first stars of mathematics, each merged into the knowledge base's
-#: star with the same content (#753). Their lessons hang under that star now and
-#: their rows are written archived, with no prerequisite. Where a star's lessons
-#: went to two stars, this is the one that took most of them; the lessons
-#: themselves say where each went (here, and scripts/merge_placeholder_stars.py
-#: for the ones the curriculum workflow published).
-MERGED_STARS: dict[str, str] = {
-    "brueche-u1": "brueche-brueche-kuerzen-addieren-und-subtrahieren",
-    "brueche-u2": "brueche-brueche-multiplizieren-und-dividieren",
-    "daten-u1": "daten-mittelwert-median-und-modalwert",
-    "daten-u2": "daten-zaehlprinzipien-und-variationen",
-    "geometrie-u1": "geometrie-umfang-und-flaeche-ebener-figuren",
-    "geometrie-u2": "geometrie-volumen-und-oberflaeche-von-koerpern",
-    "geometrie-u3": "geometrie-lage-richtung-und-koordinaten",
-    "geometrie-u4": "geometrie-koerper-ansichten-und-netze",
-    "gleichungen-u1": "gleichungen-lineare-gleichungen-loesen",
-    "gleichungen-u2": "gleichungen-sachaufgaben-mit-gleichungen",
-    "groessen-u1": "groessen-gewicht-hohlmasse-und-geld",
-    "groessen-u2": "groessen-gewicht-hohlmasse-und-geld",
-    "groessen-u3": "groessen-zeit-uhrzeit-und-zeitdauer",
-    "prozentrechnung-u1": "prozentrechnung-prozente-und-prozentrechnung",
-    "prozentrechnung-u2": "prozentrechnung-verhaeltnisse-und-proportionalitaet",
-    "zahlen-u1": "zahlen-rechnen-mit-dezimalzahlen",
-    "zahlen-u2": "zahlen-stellenwerte-und-zahlensysteme",
-    "zahlen-u3": "zahlen-teilbarkeit-primzahlen-ggt-kgv",
-    "zahlen-u4": "zahlen-muster-und-knobelaufgaben",
-}
+#: The nineteen first stars, each merged into a knowledge base star (#753); their
+#: rows are written archived, with no prerequisite. Readers use the same table.
+MERGED_STARS = knowledge_base_catalog.MERGED_STARS
 
 
 # Writings a pupil may type that the judge does not read as the key on its own:
@@ -188,7 +164,7 @@ ACCEPTED_ANSWERS: dict[str, list[str]] = {
     "gleichungen-l1-c2": ["x=14"],
     "gleichungen-l2-c1": ["x=7"],
     "gleichungen-l2-c2": ["x=7"],
-    "gleichungen-l3-c1": ["17=x-8", "17+8=x", "8+17=x", "x=17+8", "x=8+17"],
+    "gleichungen-l3-c1": ["17=x-8", "17+8=x", "8+17=x", "x=17+8", "x=8+17", "x-17=8", "8=x-17"],
     "gleichungen-l3-c2": ["x=6"],
     "gleichungen-l4-c1": ["x=8"],
     "gleichungen-l4-c2": ["12 Jahre", "12 Jahre alt"],
@@ -197,7 +173,7 @@ ACCEPTED_ANSWERS: dict[str, list[str]] = {
     "geometrie-l1-c3": ["30 cm²", "30 cm2", "30 cm^2"],
     "geometrie-l3-c1": ["72 cm³", "72 cm3", "72 cm^3"],
     "geometrie-l3-c2": ["125 cm³", "125 cm3", "125 cm^3"],
-    "geometrie-l5-c1": ["16.2 m²", "16.2 m2", "16.2 m^2"],
+    "geometrie-l5-c1": ["14.4 m²", "14.4 m2", "14.4 m^2"],
     "geometrie-l5-c2": ["144 cm²", "144 cm2", "144 cm^2"],
     "prozentrechnung-l1-c2": ["40%", "40 Prozent"],
     "prozentrechnung-l2-c1": ["CHF 34", "34 CHF", "34 Fr.", "Fr. 34", "34 Franken"],
@@ -652,11 +628,11 @@ def _geometrie_data():
             "Super! Die Leiter reicht 4 m hoch.", "Hypotenuse = 5 m, eine Kathete = 3 m → andere Kathete = ?"),
         # l5 — Flächen im Alltag (c3, the circle, is retired)
         _input(f"{tid}-l5", tid, sid, gl, tt, "geometrie-umfang-und-flaeche-ebener-figuren", 1,
-            "Ein rechteckiges Zimmer ist 4.5 m lang und 3.6 m breit. Wie viele Quadratmeter Teppich braucht man für den ganzen Boden?",
-            "16.2",
-            "Fläche = 4.5 × 3.6 = 16.2 m².",
-            "A = 4.5 × 3.6 = 16.2 m².",
-            "Richtig! 16.2 m².", "Fläche Rechteck = Länge × Breite."),
+            "Ein rechteckiges Zimmer ist 4.5 m lang und 3.2 m breit. Wie viele Quadratmeter Teppich braucht man für den ganzen Boden?",
+            "14.4",
+            "Fläche = 4.5 × 3.2 = 14.4 m².",
+            "A = 4.5 × 3.2 = 14.4 m².",
+            "Richtig! 14.4 m².", "Fläche Rechteck = Länge × Breite."),
         _input(f"{tid}-l5", tid, sid, gl, tt, "geometrie-umfang-und-flaeche-ebener-figuren", 2,
             "Ein Quadrat hat den Umfang 48 cm. Berechne die Fläche des Quadrats in cm².",
             "144",

@@ -79,7 +79,7 @@ An exercise whose key is a list of solutions (both roots of a quadratic
 equation) may say so with `answers_unordered`. Then an answer that lists the
 same solutions as the key, or as one of its `accepted_answers`, counts in any
 order and with any of the separators `;`, `,`, `/` and the words `und`, `and`,
-`et`, `e`, `oder`, `or`, `ou`, `o`: `2 oder -1/2`, `x=-1/2, x=2` and `-0.5 / 2`
+`et`, `e`, `oder`, `or`, `ou`, `o`, `oppure`: `2 oder -1/2`, `x=-1/2, x=2` and `-0.5 / 2`
 all count for the key `2; -1/2` with `2; -0.5` listed. Each solution may be named
 by a variable (`x=`, `x1=`, `x_2=`; the letter is checked likewise), each is judged
 on its own as any answer is (`zwei` is `2`), and `±2` is the two solutions `2` and
@@ -96,9 +96,13 @@ between two digits of the answer separates values too: `(4,3)` is that point
 and `-1,2,12` that list. Anywhere else `2,5` is still the decimal 2.5.
 
 An answer that starts with an article (`eine Erklärung`, `the answer`, `l'eau`)
-also counts when the same words without the article are listed: the author who
-lists the bare noun does not ask for its article. A key that keeps the article
-(`die Erklärung` alone) still wants that article: `der Erklärung` stays wrong. A
+also counts when the same noun without the article is listed: the author who
+lists the bare noun does not ask for its article. An article that is written has
+to be right all the same: where the noun is listed with one as well (`die Museen`
+beside `Museen`), `das Museen` is wrong, and only the article of the same gender
+counts beside it (`ein Refrain` for `der Refrain`). A German article goes with a
+noun only, which German writes with a capital: `das dass` is not `dass`. A key
+that keeps the article (`die Erklärung` alone) still wants it. A
 term of a number and letters is compared without spaces (`3 a b` is `3ab`);
 `3(a*b)` and `3·a·b` are other writings the author lists.
 
@@ -108,11 +112,27 @@ prompt asks for: the counted noun or the unit (`5 Personen`, `13 Zentimeter`,
 plain one (`5·10^3` for `5000`). `asked_form` has the rules (stoa-backend#772).
 It also takes the answer said in words where the prompt asks for it (`keine` for 0,
 `drei Viertel`, `etwa 1900`, `das Zweifache`, `1 1/4` for `5/4`); `worded_form` has
-those rules.
+those rules. What is written around the value (`= 4`, `L={1; 2}`, `2 t = 2000 kg`,
+`noch 45 Sekunden`, `Ecken: 8; Kanten: 12`) is left out by `written_form`.
+A formula, π as 3.14, an angle function or a `Δ` in the working (`P=W/t=2500 W`,
+`9π=28.26`, `tan 45°=1`, `ΔR=4 Ω`) is left out by `formula_form` (#772).
+The size `|F|` of a vector, the greatest value `h_max=20` of `$h=-5t^2+20t$` and the `y_S` of a
+vertex are read by `letter_form` (#772).
+The value of a function (`K(10)=650`), an integral as `F(2)-F(0)=8` and what else an author works
+out on the way are read by `value_form` (#772); `F` is not `f` there.
+A result rounded as the prompt asks (`5·sin(60°)=4.3 m`, `4.33≈4.3`) is read by `rounded_form`.
 
-It does not make different values equal. `4/6` is not `2/3`: several exercises ask
-for the reduced fraction, so which equivalent forms count is the author's call,
-written down as `accepted_answers` (a mixed number, a decimal, a value with its
+A fraction that is exactly equal to a decimal key counts (`1/2` for `0.5`) unless the
+prompt asks for the decimal, for a rounded value or a time of day
+(`written_form.takes_equal_fraction`; decided in stoa-backend#772). The prefix of a unit
+keeps its case: `3 MA` is not `3 mA`.
+
+A fraction that is equal to the author's counts too (`2/12` for `1/6`), unless a prompt asks for
+the reduced or the expanded fraction or has it picked out of several
+(`written_form.equal_fractions`; decided in stoa-backend#772).
+
+Otherwise it does not make different writings of a value equal: which other forms count is the
+author's call, written down as `accepted_answers` (a mixed number, a decimal, a value with its
 unit). Before this, the prompts wrote `π ≈ 3,14` while the keys said `31.4`, and a
 student who answered in the prompt's own notation was marked wrong.
 """
@@ -125,14 +145,14 @@ import re
 import unicodedata
 from typing import Any
 
-from stoa.services import asked_form, asked_name, worded_form
+from stoa.services import asked_form, asked_name, event_form, formula_form, letter_form, question_form, rounded_form, solution_form, value_form, worded_form, working_form, written_form
 
 #: How many alternative answers one exercise may list, and how long each may be.
 MAX_ACCEPTED_ANSWERS = 20
 MAX_ACCEPTED_ANSWER_LENGTH = 200
 
 _SAME_SIGNS = str.maketrans(
-    {"−": "-", "⁄": "/", "∕": "/", "’": "'", "‘": "'", "ʼ": "'", "′": "'", "×": "·", "*": "·", "ß": "ss", "Δ": "△", "∆": "△"}
+    {"−": "-", "⁄": "/", "∕": "/", "’": "'", "‘": "'", "ʼ": "'", "′": "'", "×": "·", "*": "·", "⋅": "·", "∙": "·", "•": "·", "ß": "ss", "Δ": "△", "∆": "△"}
 )
 # A superscript is a power (`10⁻²⁹` is `10^-29`, `x²` is `x^2`), except on a unit
 # of length or time, where the plain digit is how a keyboard writes it (`cm³` is
@@ -141,7 +161,7 @@ _SAME_SIGNS = str.maketrans(
 _SUPERSCRIPT_DIGITS = str.maketrans("⁰¹²³⁴⁵⁶⁷⁸⁹⁻⁺", "0123456789-+")
 _UNIT = r"(?<![^\W\d_])(?:[kcdmµμ]?m|s)"
 _SUPERSCRIPT_ON_UNIT = re.compile(rf"({_UNIT})\s*([²³])")
-_SUPERSCRIPT_POWER = re.compile(r"(?<=[\w)])\s*([⁰¹²³⁴⁵⁶⁷⁸⁹⁻⁺]+)")
+_SUPERSCRIPT_POWER = re.compile(r"(?<=[\w)'’′|])\s*([⁰¹²³⁴⁵⁶⁷⁸⁹⁻⁺]+)")
 # A root typed without a √ key (`sqrt(3)`, `sqrt 3`), a root sign with spaces, a
 # bracket around a single number or letter under it (`√(3)` is `√3`), and a times
 # sign before it (`3*√3` is `3√3`).
@@ -190,8 +210,12 @@ def _canonical_number(match: re.Match[str]) -> str:
     except InvalidOperation:
         return match.group(0)
     if value == value.to_integral_value():
-        return str(value.quantize(Decimal(1)))
+        return str(int(value))  # `quantize` fails above 28 digits
     return format(value.normalize(), "f")
+
+
+# `35½` is 35 and a half; NFKC alone would make it `351/2`.
+_FRACTION_AFTER_NUMBER = re.compile(r"(?<=\d)(?=[¼½¾⅐-⅞])")
 
 
 def normalize_answer(value: object) -> str:
@@ -202,6 +226,7 @@ def normalize_answer(value: object) -> str:
     text = _SUPERSCRIPT_POWER.sub(
         lambda match: "^" + match.group(1).translate(_SUPERSCRIPT_DIGITS), text
     )
+    text = _FRACTION_AFTER_NUMBER.sub(" ", text)
     text = unicodedata.normalize("NFKC", text).translate(_SAME_SIGNS).lower()
     text = _WHITESPACE.sub(" ", text).strip()
     text = _DASH_SIGN.sub(r"\1-", _WHOLE_PRICE.sub(r"\1", text))
@@ -281,6 +306,20 @@ _NUMBER_WORDS: dict[str, int] = {
 }
 
 
+_ENGLISH_NUMBERS = frozenset(
+    "zero one two three four five six seven eight nine ten eleven twelve thirteen fourteen fifteen"
+    " sixteen seventeen eighteen nineteen twenty".split()
+)
+
+
+def _in_another_language(submitted: str, prompt: str) -> bool:
+    """`drei`, `trois km` where the prompt asks for an English number word."""
+    return "englisches zahlwort" in prompt.lower() and any(
+        word in _NUMBER_WORDS and word not in _ENGLISH_NUMBERS
+        for word in re.findall(r"[^\W\d_]+", normalize_answer(submitted))
+    )
+
+
 def _number_word(answer: str) -> str | None:
     """The digits of a normalized answer that is one number word, else `None`."""
     number = _NUMBER_WORDS.get(answer.replace(" ", "").replace("-", ""))
@@ -356,9 +395,65 @@ _ARTICLE = re.compile(
 )
 
 
-def _without_article(answer: str) -> str | None:
+_GERMAN_ARTICLES = frozenset("der die das den dem des ein eine einen einem einer eines".split())
+# Also `der ggT`, and what stands for a noun: `der vierte`.
+_GERMAN_NOUN = re.compile(
+    r"(?<![^\W\d_])(?:[A-ZÄÖÜ][a-zäöüß]|[a-z]{2}[A-Z]\b"
+    r"|(?:erst|zweit|dritt|viert|fünft|sechst|siebt|acht|neunt|zehnt|letzt)e[rnsm]?$)"
+)
+# The other article a noun of one gender takes. `die Museen` has no `eine`, so a noun
+# listed with `die` takes it only by an ending that no plural has.
+_SAME_GENDER = {"der": {"ein"}, "das": {"ein"}, "ein": {"der", "das"}, "eine": {"die"}}
+_FEMININE = re.compile(r"(?:ung|heit|keit|schaft|ion|tät|erin|probe|form)$")
+
+
+def _split_article(answer: str) -> tuple[str, str] | None:
+    """The leading article of a normalized answer and the words after it."""
     match = _ARTICLE.fullmatch(answer)
-    return None if match is None else match.group(1)
+    return None if match is None else (answer[: match.start(1)].strip(), match.group(1))
+
+
+def _head(raw: str) -> str:
+    """The noun of a German phrase, its last word with a capital (`das lyrische Ich`)."""
+    nouns = re.findall(r"(?<![^\W\d_])[A-ZÄÖÜ][\w-]+", raw)
+    return nouns[-1].lower() if nouns else ""
+
+
+def _noun_with_article(answer: str, listed: Iterable[Any], *, german: bool) -> bool:
+    """Whether an answer is a listed noun with an article that goes with it."""
+    split = _split_article(answer)
+    if split is None:
+        return False
+    article, noun = split
+    raws = [raw for raw in listed if isinstance(raw, str)]
+    bare = [raw for raw in raws if normalize_answer(raw) == noun]
+    if not bare:
+        return False
+    if any(normalize_answer(raw).startswith(f"{answer} ") for raw in raws):
+        return True  # `ein rechtwinkliges` of `ein rechtwinkliges Dreieck`
+    # `des` is French too: `des robots`.
+    if german or article in _GERMAN_ARTICLES - {"des"}:
+        bare = [raw for raw in bare if _GERMAN_NOUN.search(raw)]
+        if not bare:
+            return False
+    if article not in _GERMAN_ARTICLES:
+        return True
+    with_article = [
+        (known[0], known[1], _head(raw))
+        for raw in raws
+        if (known := _split_article(normalize_answer(raw))) and known[0] in _GERMAN_ARTICLES
+    ]
+    heads = set(map(_head, bare))
+    articles = {known for known, words, _noun in with_article if words == noun} or {
+        known for known, _words, head in with_article if head in heads
+    }
+    if not articles or article in articles:
+        return True
+    if articles & {"der", "die", "das"} and article in {"der", "die", "das"}:
+        return False
+    return any(article in _SAME_GENDER.get(known, ()) for known in articles) or (
+        article == "eine" and "die" in articles and _FEMININE.search(noun) is not None
+    )
 
 
 # A plus sign that is a number's sign, not an addition: at the start, or after an
@@ -373,6 +468,7 @@ def judge(
     *,
     unnamed: Callable[[str], str | None] = _unnamed,
     degrees: bool = True,
+    german: bool = False,
 ) -> bool:
     """Compare a submission with the key and every listed alternative.
 
@@ -381,17 +477,19 @@ def judge(
     matches a key written that way. An answer whose values are each named by a
     variable (`x=20; y=30`) also matches the key of the bare values, and a
     `name=value` answer is compared with the name's spaces and `_` left out on
-    both sides. An answer with a leading article also matches a writing
+    both sides. An answer with a leading article also matches the noun
     without one, and a term (`3 a b`) is compared without its spaces (see the
     module docstring).
 
     `judge_challenge`, which knows the prompt, passes an `unnamed` that leaves out only a
-    name that can be the asked one, and `degrees` false where no angle is asked for.
+    name that can be the asked one, `degrees` false where no angle is asked for, and
+    `german` for the exercises of German, whose keys are German words.
     """
     answer = _normalized(submitted)
     if not answer:
         return False
-    keys = [_normalized(key) for key in (correct_answer, *accepted_answers)]
+    listed = (correct_answer, *accepted_answers)
+    keys = [_normalized(key) for key in listed]
     if answer in keys:
         return True
     if not isinstance(submitted, str):
@@ -413,8 +511,7 @@ def judge(
     bare = unnamed(answer)
     if bare is not None and bare in keys:
         return True
-    noun = _without_article(answer)
-    if noun is not None and noun in keys:
+    if _noun_with_article(answer, listed, german=german):
         return True
     term = _term(answer)
     if term is not None and term in {_term(key) for key in keys}:
@@ -451,7 +548,7 @@ def answers_unordered(challenge: Mapping[str, Any]) -> bool:
 # space next to it.
 _SOLUTION_SEPARATOR = re.compile(
     r"\s*(?:[;；]|[,，](?!\d))\s*"
-    r"|\s+(?:und|and|et|e|oder|or|ou|o)\s+",
+    r"|\s+(?:und|and|et|e|oder|or|ou|oppure|o)\s+",
     re.IGNORECASE,
 )
 _SOLUTION_SLASH = re.compile(r"\s+/\s*|\s*/\s+")
@@ -531,6 +628,23 @@ def _without_comma_thousands(value: object) -> object:
     return _COMMA_THOUSANDS.sub(lambda match: match.group(0).replace(",", ""), value)
 
 
+_WHOLE_POINT = re.compile(r"\(\s*-?\d+\s*[/|;,]\s*-?\d+\s*\)")
+
+
+def _is_no_point(submitted: str, key: str) -> bool:
+    """Whether an answer gives one number for a point of two whole ones: `(13/9)` is no
+    fraction, so not `1 4/9`, and `(13, 9)` not `(13.9)`."""
+    if re.fullmatch(r"-?\d+ ?; ?-?\d+", key.strip()):
+        return re.fullmatch(r"[^\d;|]*\d+\.\d+\D*", submitted) is not None  # `4.3` for `4; 3`
+    return _WHOLE_POINT.fullmatch(key.strip()) is not None and (
+        re.search(r"\d\s+\d+\s*/\s*\d", submitted) is not None
+        or len(re.findall(r"\d+(?:\.\d+)?", submitted)) == 1
+    )
+
+
+# Words with the mark of a command, no factorial.
+_EXCLAIMED = re.compile(r"[^\W\d_]{2,}(?: [^\W\d_]+)* ?!")
+
 #: How often what a reading of an answer leaves is read again.
 _MAX_READINGS = 3
 
@@ -563,16 +677,53 @@ def judge_challenge(
     )
 
     names = asked_name.names_as_written(submitted) if typed else frozenset()
+    points = asked_name.points_in(map(normalize_answer, (key, *alternatives))) if typed else frozenset()
+    german = challenge.get("subject_id") == "german"
+    if typed and asked_form.another_prefix(submitted, (*map(str, (key, *alternatives)), *prompts)):
+        return False  # `3 MA` for 3 mA
+    if typed and challenge.get("subject_id") == "physics" and asked_form.another_unit(
+        submitted, (*map(str, (key, *alternatives)), *prompts)
+    ):
+        return False  # `200 Nm` for 200 nm
+    if typed and asked_name.adds_bars(normalize_answer(submitted), asked):
+        return False  # `|x|=5` for `$x$`
+    if typed and _in_another_language(submitted, asked):
+        return False  # `drei` for `three`
+    if typed and _is_no_point(submitted, str(key)):
+        return False  # `1 4/9` for the point `(13/9)`
+    if typed and solution_form.is_another(submitted, str(key), asked):
+        return False  # `3.050` for three significant figures, `a=(1;1)` for `$a+b$`
+    if typed and solution_form.is_worth_another(normalize_answer(submitted), normalize_answer(key), asked):
+        return False  # `1+1=2√2`
+    if typed and solution_form.is_on_the_other_axis(normalize_answer(submitted), by_author, asked):
+        return False  # `x=2` for `y=2`
+    if typed and solution_form.names_another_length(submitted, asked, locale):
+        return False  # `h=16 cm` for a width
+    if typed and not unordered and solution_form.names_two_alike(normalize_answer(submitted), normalize_answer(key), by_author, asked):
+        return False  # `m=-3; m=-1` for `$m$` and a coordinate
+    if typed and solution_form.gives_a_length_in_degrees(normalize_answer(submitted), asked):
+        return False  # `7°; 40` for a length and an angle
+    if typed and value_form.names_the_other_function(submitted, asked):
+        return False  # `F(2)=1` for `$f(2)$`
+    if typed and formula_form.names_its_place(normalize_answer(submitted), asked):
+        return False  # `n=2n+1` for the `n`th term
 
     def unnamed(answer: str) -> str | None:
-        return asked_name.unnamed(answer, asked, by_author, names) if typed else _unnamed(answer)
+        if not typed:
+            return _unnamed(answer)
+        return asked_name.unnamed(answer, asked, by_author, names, points)
 
     def right(answer: Any) -> bool:
-        return judge(answer, key, alternatives, unnamed=unnamed, degrees=degrees) or (
+        return judge(answer, key, alternatives, unnamed=unnamed, degrees=degrees, german=german) or (
             unordered
-            and (not typed or asked_name.allows(answer, asked, by_author, names))
+            and (not typed or asked_name.allows(answer, asked, by_author, names, points))
             and judge_unordered(answer, (key, *alternatives), degrees=degrees)
         )
+
+    if typed and (rest := solution_form.after_steps(submitted, prompts, normalize_answer)) is not None and judge_challenge(
+        rest, challenge, locale=locale
+    ):
+        return True  # `2·4=8; U=3·8=24`
 
     written = [submitted]
     if locale == "en":
@@ -583,7 +734,35 @@ def judge_challenge(
         return True
     if not typed:
         return False
+    if german and re.search(r"\bimperativ\b|!", asked, re.IGNORECASE) and _EXCLAIMED.fullmatch(submitted.strip()):
+        written.append(submitted.strip().rstrip("!"))  # `kommt!`
+        if right(written[-1]):
+            return True
+    several = written_form.of_several_numbers(submitted, prompts) + written_form.by_places(submitted, prompts)
+    several += solution_form.named_point(submitted)
+    several += written_form.with_binomials(submitted, asked) + written_form.by_number(submitted, asked)
+    if challenge.get("subject_id") in {"german", "english"}:
+        several += written_form.in_the_gap(submitted, asked)
+    if locale == "it" and (half := re.fullmatch(r"\s*2\s?p\s*=(.*)", submitted)) and (
+        asked_name.takes_half_perimeter(asked)
+        and any(re.search(r"perimetro|\bi suoi \d lati\b", prompt, re.IGNORECASE) for prompt in prompts)  # no `circonferenza`
+    ):
+        several.append(f"p={half.group(1)}")  # `2p = 26`, the perimeter
+    several += letter_form.without_bars(submitted, asked)
+    several += value_form.without_name(submitted, (str(key), *alternatives), asked, str(challenge.get("explanation") or ""))
+    if weight := written_form.as_weight(submitted, asked, locale):
+        several.append(weight)
+    if locale in {"en", "it"} and "scheitelpunkt" in asked.lower() and not re.search(r"\b[SV]\b", asked):
+        several += [f"S{vertex.group(1)}" for vertex in [re.fullmatch(r"\s*V(\s*=?\s*\(.*)", submitted)] if vertex]
+    if "|" in submitted and "ntervall" not in asked and any(
+        re.fullmatch(r"\([^();|]+;[^();|]+\)", normalize_answer(form)) for form in (key, *alternatives)
+    ):
+        several.append(submitted.replace("|", ";"))  # `(3|5)` for a point the author writes `(3; 5)`
+    if any(map(right, several)):
+        return True
+    written += several
     figure = challenge.get("figure")
+    decimal = written_form.takes_equal_fraction(normalize_answer(key), prompts)
     # What one reading leaves (`um 6 kinder`: `6 kinder`: `6`) is read again.
     seen = set(map(normalize_answer, written))
     unread = list(seen)
@@ -593,7 +772,18 @@ def judge_challenge(
             for answer in unread
             for reading in (
                 *worded_form.readings(answer, prompts),
-                *asked_name.readings(answer, asked, names),
+                *written_form.readings(answer, prompts),
+                *formula_form.readings(answer, prompts, names),
+                *rounded_form.readings(answer, prompts, str(key)),
+                *solution_form.readings(answer, prompts, by_author, names, str(key)),
+                *(written_form.fractions_as_decimals(answer) if decimal else ()),
+                *written_form.equal_fractions(answer, normalize_answer(key), prompts),
+                *letter_form.readings(answer, asked),
+                *value_form.readings(answer, asked),
+                *question_form.readings(answer, prompts),
+                *working_form.readings(answer, prompts),
+                *event_form.readings(answer, prompts),
+                *asked_name.readings(answer, asked, names, points),
                 *asked_form.readings(answer, prompts, figure),
             )
         ]

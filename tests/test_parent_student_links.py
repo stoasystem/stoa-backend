@@ -213,7 +213,6 @@ def _parent_app(parent_id: str) -> FastAPI:
 
 @pytest.fixture
 def quiet_learning_reads(monkeypatch: pytest.MonkeyPatch) -> None:
-    monkeypatch.setattr(parents.question_repo, "list_by_student", lambda *_a, **_k: {"Items": []})
     fake_evidence.install(monkeypatch)
 
 

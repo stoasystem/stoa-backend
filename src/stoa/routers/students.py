@@ -12,7 +12,6 @@ from starlette.concurrency import run_in_threadpool
 from stoa.db import table as db_table
 from stoa.deps import get_actor
 from stoa.db.repositories import (
-    asked_knowledge_repo,
     parent_link_repo,
     question_repo,
     user_repo,
@@ -39,6 +38,7 @@ from stoa.services import (
     locale_service,
     parent_link_service,
     student_evidence,
+    student_history,
     voice_audio,
     voice_questions,
     voice_transcription,
@@ -70,13 +70,14 @@ class ProfileChoices(BaseModel):
     The client renders these instead of keeping its own copy
     (`learning_profile_service.PROFILE_CHOICES`); the write accepts a `code`
     from the field's list, or "" (the grade: not said; the answer style:
-    `standard`).
+    `standard`; the interface mode: `auto`).
     """
 
     grade: list[ProfileChoice]
     # Declared as `answer_style` (`PROFILE_CHOICES`), sent as `answerStyle`
     # like the profile field it is the list for.
     answerStyle: list[ProfileChoice] = Field(validation_alias="answer_style")
+    interfaceMode: list[ProfileChoice] = Field(validation_alias="interface_mode")
 
 
 class StudentProfileResponse(BaseModel):
@@ -95,6 +96,10 @@ class StudentProfileResponse(BaseModel):
     # `choices.answerStyle`, `standard` when none was chosen. The student's own
     # profile only: no parent, teacher or admin view carries or sets it.
     answerStyle: str
+    # Which interface the student chose (#803): a code from
+    # `choices.interfaceMode`, `auto` when none was chosen. The choice as made:
+    # what `auto` means for a year group is worked out by the client.
+    interfaceMode: str
     guardianStatus: str
     # The far goals the student chose (#755): at most two ids, each a
     # constellation area or a horizon chapter (`lighthouse_targets`). The
@@ -112,6 +117,8 @@ class UpdateStudentProfileRequest(BaseModel):
     name: str | None = None
     # A code from `choices.answerStyle`, or "" for `standard`.
     answerStyle: str | None = None
+    # A code from `choices.interfaceMode`, or "" for `auto`.
+    interfaceMode: str | None = None
     # The whole list of lighthouses, replacing the stored one; [] clears it.
     # More than two, or an id naming no target, is refused and nothing written.
     lighthouses: list[str] | None = None
@@ -208,6 +215,7 @@ def _student_profile_response(
             profile, "preferred_locale", correlation_id
         ),
         answerStyle=learning_profile_service.answer_style_code(profile.get("answer_style")),
+        interfaceMode=learning_profile_service.interface_mode_code(profile.get("interface_mode")),
         guardianStatus=_guardian_status(profile),
         lighthouses=lighthouse_targets.stored(profile.get("lighthouses")),
         createdAt=_required_profile_text(profile, "created_at", correlation_id),
@@ -373,6 +381,22 @@ def _answer_style_to_store(sent: str) -> str:
     return code or learning_profile_service.DEFAULT_ANSWER_STYLE
 
 
+def _interface_mode_to_store(sent: str) -> str:
+    """The interface mode a profile write stores: a code from `choices.interfaceMode`.
+
+    "" (or whitespace) is the student going back to `auto`, and is stored as
+    that code. Anything outside the list is refused, and nothing in the request
+    is written.
+    """
+    try:
+        code = learning_profile_service.normalize_choice("interface_mode", sent)
+    except ValueError:
+        raise AccountViolation(
+            AccountErrorCode.PROFILE_CHOICE_UNKNOWN, fields=["interfaceMode"]
+        ) from None
+    return code or learning_profile_service.DEFAULT_INTERFACE_MODE
+
+
 @router.get("/me/profile", response_model=StudentProfileResponse)
 async def get_my_profile(
     actor: Actor = Depends(_own_account_read),
@@ -411,6 +435,10 @@ async def update_my_profile(
     if body.answerStyle is not None:
         update_expr_parts.append("answer_style = :as")
         expr_values[":as"] = _answer_style_to_store(body.answerStyle)
+
+    if body.interfaceMode is not None:
+        update_expr_parts.append("interface_mode = :im")
+        expr_values[":im"] = _interface_mode_to_store(body.interfaceMode)
 
     if body.lighthouses is not None:
         update_expr_parts.append("lighthouses = :lh")
@@ -546,19 +574,17 @@ async def get_learning_profile(
     """Return subject-level activity and topic seeds for a student."""
     student_id = authorized.ref.student_id
 
-    questions = _question_rows(
-        question_repo.list_questions_by_student(student_id, limit=500).get("Items", []),
-        correlation_id,
-    )
     # In the language of whoever reads it: the student, a parent or a teacher.
     evidence = student_evidence.for_student(
         student_id, locale=locale_service.reader_locale(actor.user_id)
     )
+    history = student_history.read_beside(evidence)
     return learning_profile_service.build_learning_profile(
         student_id=student_id,
-        questions=questions,
+        questions=_question_rows(history.questions(), correlation_id),
         evidence=evidence,
-        asked=asked_knowledge_repo.list_for_student(student_id),
+        asked=history.asked(),
+        history=history,
         locale=evidence.content.locale,
     )
 

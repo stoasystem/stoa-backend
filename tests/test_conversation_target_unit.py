@@ -124,8 +124,6 @@ def sky(monkeypatch: pytest.MonkeyPatch) -> list[str]:
         return _states(evidence.student_id)
 
     monkeypatch.setattr(star_map_candidates, "for_student", _READ_THE_MAP)
-    # The catalog is cached per language; a cache left by another test is not this map.
-    monkeypatch.setattr(star_map_candidates, "_content", {})
     monkeypatch.setattr(curriculum_service, "list_catalog", _catalog)
     monkeypatch.setattr(student_evidence, "indexed_lessons", lambda *_rows: {})
     monkeypatch.setattr(knowledge_mastery_service, "unit_states", states)

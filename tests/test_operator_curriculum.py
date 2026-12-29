@@ -24,7 +24,7 @@ from test_operator_calls import (
     _sts_xml,
 )
 
-from stoa.db.repositories import curriculum_ops_repo, practice_repo
+from stoa.db.repositories import adaptive_learning_repo, curriculum_ops_repo, practice_repo
 from stoa.operator_calls import caller_identity, catalog, curriculum, entry
 from stoa.services import curriculum_analytics_service, curriculum_ops_service
 
@@ -518,6 +518,39 @@ def test_a_publish_stops_where_another_version_went_live_meanwhile(
     assert again["replacements"] == []
 
 
+def test_a_draft_not_ready_or_sent_back_stays_and_says_why(table) -> None:
+    unexplained = {**_exercise(NEW_1), "explanation": ""}
+    migration = _ok(_apply(_manifest(_lesson(NEW_1, exercises=[unexplained]), _lesson(NEW_2))))
+    versions = {row["publicLessonId"]: row["versionId"] for row in migration["rows"]}
+    curriculum_ops_service.submit_review(NEW_2, versions[NEW_2], CONSOLE)
+    curriculum_ops_service.request_changes(NEW_2, versions[NEW_2], CONSOLE, "Prompt unklar")
+
+    plan = _ok(_publish(migration["migrationId"], dry=True))
+
+    assert plan["toPublish"] == 0
+    assert {row["publicLessonId"]: row["skipReason"] for row in plan["rows"]} == {
+        NEW_1: "validation issues: exercises[0].explanation",
+        NEW_2: "a reviewer asked for changes",
+    }
+
+
+def test_a_publish_goes_on_from_the_step_a_draft_had_reached(table) -> None:
+    migration = _ok(_apply(_manifest(_lesson(NEW_1), _lesson(NEW_2))))
+    versions = {row["publicLessonId"]: row["versionId"] for row in migration["rows"]}
+    for public_id in (NEW_1, NEW_2):
+        curriculum_ops_service.submit_review(public_id, versions[public_id], CONSOLE)
+    curriculum_ops_service.approve(NEW_2, versions[NEW_2], CONSOLE)
+
+    plan = _ok(_publish(migration["migrationId"], dry=True))
+    assert {row["publicLessonId"]: row["steps"] for row in plan["rows"]} == {
+        NEW_1: ["approve", "publish"],
+        NEW_2: ["publish"],
+    }
+
+    assert _ok(_confirmed_publish(migration["migrationId"]))["published"] == [NEW_1, NEW_2]
+    assert _live(NEW_1) == versions[NEW_1] and _live(NEW_2) == versions[NEW_2]
+
+
 def test_a_long_publish_pauses_within_the_time_limit(table, monkeypatch: pytest.MonkeyPatch) -> None:
     manifest, _ = _batch()
     migration_id = _ok(_apply(manifest))["migrationId"]
@@ -661,16 +694,22 @@ def test_the_live_version_and_unknown_versions_are_not_archived(table) -> None:
     assert curriculum_ops_repo.get_version(LIVE, live)["state"] == "published"
 
 
-def test_active_assignments_are_named_by_the_dry_run_and_refuse_the_archive(table) -> None:
-    _console_publish(LIVE)
-    draft = _old_draft(LIVE)
-    table.rows[("ASSIGNMENT#a1", "META")] = {
+def _assign_live_lesson(table) -> None:
+    row = {
         "PK": "ASSIGNMENT#a1",
         "SK": "META",
         "entity_type": "learning_assignment",
         "lesson_id": LIVE,
         "status": "assigned",
+        "created_at": "2026-12-24T10:00:00Z",
     }
+    table.rows[("ASSIGNMENT#a1", "META")] = {**row, **adaptive_learning_repo.listing_fields(row)}
+
+
+def test_active_assignments_are_named_by_the_dry_run_and_refuse_the_archive(table) -> None:
+    _console_publish(LIVE)
+    draft = _old_draft(LIVE)
+    _assign_live_lesson(table)
 
     plan = _ok(_archive(LIVE, draft, dry=True))
     assert plan["wouldBeRefused"]["code"] == "active_assignments_block_archive"
@@ -750,13 +789,7 @@ def test_a_withdrawn_lessons_exercise_ids_can_be_used_again(table) -> None:
 
 def test_active_assignments_refuse_taking_a_lesson_offline(table) -> None:
     live = _console_publish(LIVE)
-    table.rows[("ASSIGNMENT#a1", "META")] = {
-        "PK": "ASSIGNMENT#a1",
-        "SK": "META",
-        "entity_type": "learning_assignment",
-        "lesson_id": LIVE,
-        "status": "assigned",
-    }
+    _assign_live_lesson(table)
 
     plan = _ok(_withdraw(LIVE, dry=True))
     assert plan["wouldBeRefused"]["code"] == "active_assignments_block_archive"

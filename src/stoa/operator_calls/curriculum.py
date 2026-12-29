@@ -69,7 +69,7 @@ OPERATOR_USER: dict[str, Any] = {
 PUBLISH_TIME_BUDGET_SECONDS = 18.0
 _clock = time.monotonic
 
-#: What each state still needs to be live, in order (`scripts/publish_curriculum_drafts.py`).
+#: What each state still needs to be live, in order.
 REMAINING_STEPS: dict[str, tuple[str, ...]] = {
     "draft": ("submit-review", "approve", "publish"),
     "in_review": ("approve", "publish"),
@@ -520,9 +520,7 @@ def _plan(candidates: Iterable[_Candidate]) -> list[_PlanRow]:
 
 
 def confirmation_code(rows: Iterable[_PlanRow]) -> str:
-    """Names exactly the versions that would move and the steps each would take.
-
-    The same digest as `scripts/publish_curriculum_drafts.py`, so the two agree."""
+    """Names exactly the versions that would move and the steps each would take."""
     moving = [
         [
             row.candidate.public_id,

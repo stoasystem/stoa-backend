@@ -76,7 +76,11 @@ def emails(locale: str) -> dict[str, tuple[str, str]]:
         kind=EmailKind.WEEKLY_REPORT,
         locale=locale,
     )
+    trial = one_off_email.trial_invitation_message(locale=locale)
+    welcome = one_off_email.welcome_message(package_id="teacher_supported", locale=locale)
     return {
+        "trial_invitation": (trial.subject, trial.html),
+        "welcome": (welcome.subject, welcome.html),
         "account_invitation": (invitation.subject, invitation.html),
         "teacher_activation": (teacher.subject, teacher.html),
         "password_code": (code.subject, code.html),

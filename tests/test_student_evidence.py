@@ -229,7 +229,6 @@ def test_the_neighbourhood_queries_each_student_partition_at_most_once(monkeypat
 def test_the_ask_candidates_read_only_lessons_answers_and_star_quizzes(monkeypatch) -> None:
     """A star's three states need three facts; nothing else of the student is read."""
     table = _table(monkeypatch)
-    monkeypatch.setattr(star_map_candidates, "_content", {})
 
     candidates = star_map_candidates.for_student(STUDENT, locale="de")
 
@@ -404,10 +403,6 @@ def test_one_adaptive_memory_summary_reads_progress_once(monkeypatch) -> None:
     )
     db_table.install(table)
     service = adaptive_learning_service
-    monkeypatch.setattr(
-        service.question_repo, "list_questions_by_student", lambda *_a, **_k: {"Items": []}
-    )
-    monkeypatch.setattr(service.asked_knowledge_repo, "list_for_student", lambda *_a, **_k: [])
     monkeypatch.setattr(service.adaptive_learning_repo, "list_assignments", lambda *_a, **_k: [])
     monkeypatch.setattr(service.curriculum_service, "topic_exercise_reader", lambda **_k: lambda *_a: [])
 

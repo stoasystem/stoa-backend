@@ -333,8 +333,12 @@ def test_a_stray_step_of_punctuation_is_never_streamed(pieces: int) -> None:
 def test_the_partial_input_reads_no_step_of_punctuation() -> None:
     text = json.dumps(CUT_REPLY, ensure_ascii=False)
     after_stray = text[: text.index(CUT_STEPS[3]) - 1]
+    after_next = text[: text.index(CUT_STEPS[4]) - 1]
 
-    assert ask_answer.completed_steps(after_stray) == WORDED_STEPS[:2]
+    # The step now ends with its closed quotation, so the text after it could
+    # still be the rest of the sentence: it is shown once that text is known.
+    assert ask_answer.completed_steps(after_stray) == WORDED_STEPS[:1]
+    assert ask_answer.completed_steps(after_next) == WORDED_STEPS[:3]
     assert ask_answer.completed_steps(text) == WORDED_STEPS
 
 
@@ -527,3 +531,122 @@ def test_every_text_list_is_rejoined() -> None:
     assert content["hints"] == ["Denk an „aufhalten“; das hilft.", "Noch ein Tipp."]
     assert content["similar_exercises"] == ["Erkläre «Welle», dann «Teilchen»."]
     assert content["quick_replies"] == ["Was heisst „Dualismus“?"]
+
+
+# ── A sentence cut in two right after its quotation ──────────────────────────
+#
+# Stored in production on 2026-12-25: the model closed the quotation with the
+# right mark and wrote a straight " after it as well. The step ends with a
+# closed quotation, and the rest of the sentence came back as the next step.
+
+CLOSED_SPLIT_STEPS = [
+    "Licht kommt in kleinen Päckchen.",
+    "Man nennt sie **Quanten** (von lateinisch „quantum“",
+    " = wie viel).",
+    "Ein Päckchen Licht heisst „Photon“",
+    "Je höher die Frequenz, desto mehr Energie hat es.",
+    "Man sagt auch „Lichtteilchen“",
+]
+CLOSED_JOINED_STEPS = [
+    CLOSED_SPLIT_STEPS[0],
+    "Man nennt sie **Quanten** (von lateinisch „quantum“ = wie viel).",
+    *CLOSED_SPLIT_STEPS[3:],
+]
+CLOSED_SPLIT_REPLY: dict[str, Any] = {
+    **QUOTED_REPLY,
+    "steps": CLOSED_SPLIT_STEPS,
+    "hints": [
+        "Stell dir ein Elektron wie einen Nebel vor: Erst wenn du es „anschaust“",
+        " (misst), entscheidet es sich, wo es genau ist.",
+    ],
+}
+
+
+def test_a_sentence_cut_right_after_its_quotation_is_one_text_again() -> None:
+    content = _invoke(FakeModel(CLOSED_SPLIT_REPLY)).content
+
+    assert content["steps"] == CLOSED_JOINED_STEPS
+    assert content["hints"] == [
+        "Stell dir ein Elektron wie einen Nebel vor: Erst wenn du es „anschaust“ (misst), "
+        "entscheidet es sich, wo es genau ist."
+    ]
+
+
+@pytest.mark.parametrize("pieces", [1, 2, 7, 40, 400])
+def test_a_sentence_cut_right_after_its_quotation_is_streamed_as_one_step(pieces: int) -> None:
+    model = FakeModel(CLOSED_SPLIT_REPLY)
+    model.pieces = pieces
+    reported: list[tuple[int, str]] = []
+
+    _invoke(model, reported=reported)
+
+    assert reported == list(enumerate(CLOSED_JOINED_STEPS))
+
+
+@pytest.mark.parametrize(
+    "steps",
+    [
+        CUT_STEPS,
+        SPLIT_STEPS,
+        CLOSED_SPLIT_STEPS,
+        ["Von „quantum“", " , ", " = wie viel, also «Menge»", ", kurz „q“", ".", "Fertig."],
+        ["Von „quantum“", "", " – ", " = wie viel.", "Man sagt „q“", "…", " Fertig."],
+    ],
+)
+def test_no_step_shown_from_a_partial_input_changes_later(steps: list[str]) -> None:
+    reply = {**QUOTED_REPLY, "steps": steps}
+    final = _invoke(FakeModel(reply)).content["steps"]
+    text = json.dumps(reply, ensure_ascii=False)
+
+    for length in range(len(text) + 1):
+        shown = ask_answer.completed_steps(text[:length])
+        assert shown == final[: len(shown)]
+    assert shown == final
+    # Read back from the store, the same steps are counted.
+    assert ask_answer.StructuredAnswer(kind="answer", steps=final).steps == final
+
+
+@pytest.mark.parametrize(
+    ("pieces", "joined"),
+    [
+        (["Von „quantum“", ", also Menge."], "Von „quantum“, also Menge."),
+        (["Von „quantum“", " Menge auf Deutsch."], "Von „quantum“ Menge auf Deutsch."),
+        (["Du dis « diviser »", " : partager."], "Du dis « diviser » : partager."),
+        (["Si dice «dividere»", ", cioè spartire."], "Si dice «dividere», cioè spartire."),
+        (["We call it “the slope”", ", which is 2."], "We call it “the slope”, which is 2."),
+        # A leftover without words adds only the marks that end the sentence.
+        (["Man sagt „Photon“", " , "], "Man sagt „Photon“"),
+        (["Man sagt „Photon“", " – "], "Man sagt „Photon“"),
+        (["(Man sagt „Photon“", ")."], "(Man sagt „Photon“)."),
+        # Cut more than once, after a closed and inside an open quotation.
+        (
+            ["Erst „Welle“", ", dann „Teilchen“", " , ", " und «beides", " zugleich."],
+            "Erst „Welle“, dann „Teilchen“ und «beides» zugleich.",
+        ),
+    ],
+)
+def test_the_rest_of_the_sentence_is_joined_without_a_second_mark(
+    pieces: list[str], joined: str
+) -> None:
+    reply = {**QUOTED_REPLY, "steps": ["Los geht's.", *pieces, "Fertig."]}
+
+    assert _invoke(FakeModel(reply)).content["steps"] == ["Los geht's.", joined, "Fertig."]
+
+
+@pytest.mark.parametrize(
+    "steps",
+    [
+        ["Man nennt das „kürzen“", "Teile beide Zahlen durch 2."],
+        ["Man nennt das „kürzen“", "$6/8 = 3/4$ ist gekürzt."],
+        ["Man nennt das „kürzen“", "**Dann** teilst du."],
+        ["Man nennt das „kürzen“", "„Erweitern“ ist das Gegenteil."],
+        # A small letter alone may begin a step of its own.
+        ["Man nennt das „kürzen“", "x ist dann 3."],
+        ["On dit «simplifier»", "a) Divise par 2."],
+        ["We call it “the slope”", "y grows by 2."],
+        # The quotation is not the end of the text.
+        ["Man nennt das „kürzen“.", " Teile durch 2."],
+    ],
+)
+def test_separate_steps_after_a_closed_quotation_are_not_joined(steps: list[str]) -> None:
+    assert _invoke(FakeModel({**QUOTED_REPLY, "steps": steps})).content["steps"] == steps

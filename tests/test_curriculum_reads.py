@@ -25,7 +25,13 @@ again when they began to carry the constellation zones (#753): `zones` and
 `zoneDependencies` are new, every other field is as it was; and again when
 they began to carry the horizon chapters (#754): `horizonChapters` is new, and
 empty. And again when the big zones were cut finer (2026-12-22): only `zones`,
-`zoneDependencies` and `horizonChapters` differ.
+`zoneDependencies` and `horizonChapters` differ. And again when the last zone
+loops went (2026-12-24): six stars changed zone and two stars lost a
+prerequisite, so only `zones`, `zoneDependencies`, `prerequisites` and those two
+stars' own prerequisites differ. The star maps and the two catalogs were recorded
+again for the three calculus stars (#807): three more units, their five
+prerequisites, the zone `math-integral` with its two dependencies, and integral
+calculus no longer among `horizonChapters`; nothing else changed.
 
 To record them again: `STOA_RECORD_CURRICULUM_READS=1 pytest
 tests/test_curriculum_reads.py -k responses_are_the_ones_main_gave`.
@@ -50,7 +56,7 @@ from fakes.published_curriculum import ReadCountingTable, curriculum_rows
 from stoa.db import table as db_table
 from stoa.db.repositories import asked_knowledge_repo, practice_repo
 from stoa.deps import get_actor, get_authorization_audit_sink
-from stoa.routers import parents, practice, students
+from stoa.routers import adaptive, parents, practice, students
 from stoa.security.authorization import AuthorizedResource, ResourceRef, ResourceType
 from stoa.security.identity import CanonicalRole
 
@@ -145,6 +151,7 @@ def _client(who: str) -> TestClient:
     app.include_router(practice.router, prefix="/practice")
     app.include_router(students.router, prefix="/students")
     app.include_router(parents.router, prefix="/parents")
+    app.include_router(adaptive.router, prefix="/adaptive")
     actor = {
         "student": lambda: _actor(),
         "teacher": lambda: _actor(role=CanonicalRole.TEACHER, user_id="teacher-1"),
@@ -159,6 +166,7 @@ def _client(who: str) -> TestClient:
             value={"user_id": STUDENT, "role": "student", "grade": "Grade 6", "name": "Mia"},
         )
         app.dependency_overrides[parents._parent_child_read] = lambda: child
+        app.dependency_overrides[adaptive._parent_progress] = lambda: child
     if who == "teacher":
         _let_the_teacher_read(app)
     return TestClient(app, raise_server_exceptions=False)

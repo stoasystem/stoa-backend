@@ -62,6 +62,7 @@ class FakeLambda:
         self.moves_on_reread: dict[str, tuple[str, str]] = {}
         self.weights: dict[str, Any] = {}
         self.weights_on_reread: dict[str, Any] = {}
+        self.states: dict[str, dict[str, Any]] = {}
         self.fail_on: set[tuple[str, str]] = set()
         self.calls: list[list[str]] = []
 
@@ -94,6 +95,9 @@ class FakeLambda:
                     "version": self.code_versions.get(function, self.aliases[function][0]),
                     "code_sha256": self.reported_sha.get(function, live.code_sha256(package)),
                     "location": self.location(function),
+                    "state": "Active",
+                    "snap_start": {"ApplyOn": "None", "OptimizationStatus": "Off"},
+                    **self.states.get(function, {}),
                 }
             )
         raise AssertionError(f"unexpected call {args}")
@@ -135,6 +139,41 @@ def test_a_consistent_release_of_this_build_is_verified(build: tuple[Path, bytes
         assert entry["alias_revision_id"] == entry["reread_alias_revision_id"]
         assert entry["code_sha256"] == live.code_sha256(package)
         assert entry["source_git_sha"] == SHA
+
+
+SNAPSHOT_TAKEN = {"ApplyOn": "PublishedVersions", "OptimizationStatus": "On"}
+
+
+@pytest.mark.parametrize(
+    ("state", "reason"),
+    [
+        ({"state": "Pending"}, "stoa-api: version is Pending"),
+        ({"state": "Failed", "snap_start": SNAPSHOT_TAKEN}, "stoa-api: version is Failed"),
+        (
+            {"snap_start": {"ApplyOn": "PublishedVersions", "OptimizationStatus": "Off"}},
+            "stoa-api: version was published for SnapStart but its snapshot is Off",
+        ),
+    ],
+)
+def test_a_version_that_cannot_serve_yet_fails(
+    build: tuple[Path, bytes], state: dict[str, Any], reason: str
+) -> None:
+    dist, package = build
+    fake = FakeLambda(_all(package))
+    fake.states["stoa-api"] = state
+    record = _check(fake, local_dist=dist)
+    assert record["errors"] == [reason]
+    assert record["result"] == "failed"
+
+
+@pytest.mark.parametrize("state", [{"snap_start": SNAPSHOT_TAKEN}, {"state": "Inactive"}])
+def test_a_ready_snapshot_or_an_idle_version_is_verified(
+    build: tuple[Path, bytes], state: dict[str, Any]
+) -> None:
+    dist, package = build
+    fake = FakeLambda(_all(package))
+    fake.states["stoa-api"] = state
+    assert _check(fake, local_dist=dist)["errors"] == []
 
 
 def test_each_distinct_package_is_downloaded_once(build: tuple[Path, bytes]) -> None:

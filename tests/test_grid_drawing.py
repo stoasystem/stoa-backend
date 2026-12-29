@@ -36,7 +36,7 @@ from stoa.services import (
 )
 from stoa.services.curriculum_issues import Issue, IssueCode
 from stoa.services.quiz import _exercise_preview as quiz_exercise_preview
-from test_curriculum_publish_projection import install_seeded_table
+from test_curriculum_publish_projection import install_seeded_table, publish_import
 
 SAMPLES = json.loads(
     (Path(__file__).parent / "fixtures" / "grid_drawing_samples_594.json").read_text(encoding="utf-8")
@@ -65,7 +65,7 @@ def published(monkeypatch: pytest.MonkeyPatch):
     applied = curriculum_migration_service.apply_migration(
         planned["migrationId"], deepcopy(SAMPLES), planned["confirmationToken"], OPERATOR
     )
-    assert applied["rows"][0]["pointer"]["publishedVersionId"] == applied["rows"][0]["versionId"]
+    publish_import(applied)
     return table
 
 

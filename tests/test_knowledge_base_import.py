@@ -839,7 +839,6 @@ def _publish_all(made: list[dict[str, Any]]) -> None:
             preview["migrationId"], manifest, preview["confirmationToken"], OPERATOR
         )
         for row in applied["rows"]:
-            assert row["pointer"] is None
             public_id, version_id = row["publicLessonId"], row["versionId"]
             curriculum_ops_service.submit_review(public_id, version_id, OPERATOR)
             curriculum_ops_service.approve(public_id, version_id, OPERATOR)
@@ -1025,6 +1024,32 @@ def test_the_neighbourhood_sends_the_star_its_prerequisites_and_its_practice(
     assert knowledge_map_service.neighbourhood(
         student_evidence.for_student("student-1"), subject_id="mathematics"
     )["focus"]
+
+
+def test_the_neighbourhood_names_missing_knowledge_in_a_star_it_does_not_send(
+    imported: list[dict[str, Any]], monkeypatch: pytest.MonkeyPatch
+) -> None:
+    _go_live(imported)
+    monkeypatch.setattr(knowledge_map_service, "MAX_NEIGHBOURHOOD", 1)
+
+    around = knowledge_map_service.neighbourhood(
+        student_evidence.for_student("student-1", locale="fr"),
+        subject_id="mathematics",
+        around="brueche-brueche-addieren",
+    )
+    sky = knowledge_map_service.knowledge_map(
+        student_evidence.for_student("student-1", locale="fr"), subject_id="mathematics"
+    )
+
+    assert [star["unitId"] for star in around["stars"]] == ["brueche-brueche-addieren"]
+    skills = around["stars"][0]["skills"]
+    assert {
+        (missing["unitId"], missing["name"])
+        for skill in skills
+        for missing in skill.get("missingPrerequisites", ())
+    } == {("brueche-bruchbegriff", "Ce qu'est une fraction")}
+    on_the_map = next(s for s in sky["stars"] if s["unitId"] == "brueche-brueche-addieren")
+    assert skills == on_the_map["skills"]
 
 
 def test_the_neighbourhood_reads_prerequisites_only_from_the_unit_rows(

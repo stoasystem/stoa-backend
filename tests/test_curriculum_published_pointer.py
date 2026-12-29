@@ -23,9 +23,11 @@ from fastapi.testclient import TestClient
 
 from actor_helpers import install_actor_overrides
 from fakes.dynamodb import FakeTable
-from stoa.db.repositories import curriculum_ops_repo
+from rule_violation_helpers import assert_violation
+from stoa.db.repositories import curriculum_ops_repo, practice_repo
 from stoa.routers import admin
 from stoa.services import curriculum_ops_service
+from stoa.services.curriculum_errors import CurriculumErrorCode
 from test_curriculum_publish_projection import (
     LESSON_ID,
     OPERATOR,
@@ -40,6 +42,13 @@ from test_curriculum_publish_projection import (
 @pytest.fixture
 def table(monkeypatch: pytest.MonkeyPatch) -> FakeTable:
     return install_seeded_table(monkeypatch)
+
+
+def _client() -> TestClient:
+    app = FastAPI()
+    app.include_router(admin.router, prefix="/admin")
+    install_actor_overrides(app, OPERATOR)
+    return TestClient(app)
 
 
 def _states(**query: Any) -> dict[str, str]:
@@ -151,10 +160,7 @@ def test_a_published_row_with_no_pointer_is_left_as_stored(table: FakeTable) -> 
 def test_the_routes_return_the_pointer(table: FakeTable) -> None:
     first = _publish(_payload(_exercise(1)))
     second = _publish(_payload(_exercise(1), _exercise(2)), expected=first)
-    app = FastAPI()
-    app.include_router(admin.router, prefix="/admin")
-    install_actor_overrides(app, OPERATOR)
-    client = TestClient(app)
+    client = _client()
 
     worklist = client.get("/admin/curriculum/worklist")
     preview = client.get(
@@ -169,3 +175,27 @@ def test_the_routes_return_the_pointer(table: FakeTable) -> None:
     assert preview.status_code == 200
     assert preview.json()["state"] == "superseded"
     assert preview.json()["publishedVersionId"] == second
+
+
+def test_the_live_version_is_not_archived_and_students_keep_reading_it(table: FakeTable) -> None:
+    first = _publish(_payload(_exercise(1)))
+    client = _client()
+    body = {"versionId": first, "reason": "cleanup"}
+
+    refused = client.post(f"/admin/curriculum/lessons/{LESSON_ID}/archive", json=body)
+
+    assert_violation(refused, CurriculumErrorCode.LIVE_VERSION_BLOCKS_ARCHIVE)
+    assert curriculum_ops_repo.get_version(LESSON_ID, first)["state"] == "published"
+    assert practice_repo.get_challenge(f"{LESSON_ID}-q01") is not None
+    [event] = [
+        event
+        for event in curriculum_ops_repo.list_audit_events(LESSON_ID)
+        if event["operation"] == "archive_refused"
+    ]
+    assert (event["version_id"], event["reason"]) == (first, "live_version_blocks_archive")
+
+    # Once another version is live, this one is no longer read and can go.
+    _publish(_payload(_exercise(2)), expected=first)
+    archived = client.post(f"/admin/curriculum/lessons/{LESSON_ID}/archive", json=body)
+    assert archived.status_code == 200
+    assert _states()[first] == "archived"

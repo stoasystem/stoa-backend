@@ -121,6 +121,23 @@ def student_record_pages(student_id: str, *, page_size: int | None) -> Iterator[
     )
 
 
+#: For a filter over index rows of every kind: leaves out the messages no
+#: assistant wrote, and nothing else.
+NO_MESSAGE_BUT_ANSWERS = Attr("entity_type").ne("conversation_message") | Attr("role").eq("assistant")
+
+
+def is_record(row: Mapping[str, Any]) -> bool:
+    """Whether an index row is a session's record: `student_record_pages`' filter."""
+    return row.get("entity_type") == "conversation"
+
+
+def is_record_or_answer(row: Mapping[str, Any]) -> bool:
+    """Whether an index row is a record or an assistant message: `student_rows_between`'s filter."""
+    return is_record(row) or (
+        row.get("entity_type") == "conversation_message" and row.get("role") == "assistant"
+    )
+
+
 def student_rows_between(student_id: str, low: str, high: str) -> Iterator[dict[str, Any]]:
     """The student's records and assistant messages created between `low` and `high`.
 

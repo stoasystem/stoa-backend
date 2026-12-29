@@ -22,6 +22,7 @@ This module holds:
 - the nebulae and subjects, and the coarse stars the translation files each
   upstream knowledge point under (`grouping_units`), which the structuring step
   splits into the final stars;
+- the retired stars of mathematics and the star each was merged into (`MERGED_STARS`);
 - the question types of each subject;
 - the final stars, read from `knowledge_base_stars.json`, and the skill and
   practice-set titles, read from `knowledge_base_skills.json`. The import script
@@ -218,6 +219,35 @@ ZAP_UNITS: dict[str, str] = {
     "groessen-u3": "Zeit, Geschwindigkeit und Weg (auch Uhrzeit, Kalender)",
     "daten-u1": "Durchschnitt und Diagramme",
     "daten-u2": "Kombinatorik",
+}
+
+#: The nineteen first stars of mathematics, each merged into the knowledge base's
+#: star with the same content (#753). Their lessons hang under that star now and
+#: the seed writes their rows archived. Where a star's lessons went to two stars,
+#: this is the one that took most of them; the lessons themselves say where each
+#: went (scripts/seed_practice.py, and scripts/merge_placeholder_stars.py for the
+#: ones the curriculum workflow published). Answers and Ask records written before
+#: still spell the old star, so `curriculum_names.resolve` reads this too.
+MERGED_STARS: dict[str, str] = {
+    "brueche-u1": "brueche-brueche-kuerzen-addieren-und-subtrahieren",
+    "brueche-u2": "brueche-brueche-multiplizieren-und-dividieren",
+    "daten-u1": "daten-mittelwert-median-und-modalwert",
+    "daten-u2": "daten-zaehlprinzipien-und-variationen",
+    "geometrie-u1": "geometrie-umfang-und-flaeche-ebener-figuren",
+    "geometrie-u2": "geometrie-volumen-und-oberflaeche-von-koerpern",
+    "geometrie-u3": "geometrie-lage-richtung-und-koordinaten",
+    "geometrie-u4": "geometrie-koerper-ansichten-und-netze",
+    "gleichungen-u1": "gleichungen-lineare-gleichungen-loesen",
+    "gleichungen-u2": "gleichungen-sachaufgaben-mit-gleichungen",
+    "groessen-u1": "groessen-gewicht-hohlmasse-und-geld",
+    "groessen-u2": "groessen-gewicht-hohlmasse-und-geld",
+    "groessen-u3": "groessen-zeit-uhrzeit-und-zeitdauer",
+    "prozentrechnung-u1": "prozentrechnung-prozente-und-prozentrechnung",
+    "prozentrechnung-u2": "prozentrechnung-verhaeltnisse-und-proportionalitaet",
+    "zahlen-u1": "zahlen-rechnen-mit-dezimalzahlen",
+    "zahlen-u2": "zahlen-stellenwerte-und-zahlensysteme",
+    "zahlen-u3": "zahlen-teilbarkeit-primzahlen-ggt-kgv",
+    "zahlen-u4": "zahlen-muster-und-knobelaufgaben",
 }
 
 
