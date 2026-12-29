@@ -239,3 +239,52 @@ def test_a_draft_explanation_cannot_be_asked_from(table, model) -> None:  # noqa
 
     assert response.status_code == 422
     assert model.requests == []
+
+
+def test_a_retry_of_a_taken_message_is_answered_after_the_explanation_is_withdrawn(
+    table, model, published  # noqa: F811 - the fixtures
+) -> None:
+    payload = {
+        "content": "warum zieht man 3 ab?",
+        "idempotencyKey": "explanation-retry-1",
+        "explanationContext": {"unitId": UNIT, "partId": "example"},
+    }
+    first = _question_client().post(f"/conversations/{CONV}/messages", json=payload)
+    assert first.status_code == 200, first.text
+    explanations.withdraw(UNIT, expected_version_id=published, reason="check")
+
+    retry = _question_client().post(f"/conversations/{CONV}/messages", json=payload)
+
+    assert retry.status_code == 200, retry.text
+    assert retry.json() == first.json()
+    assert len(model.requests) == 1
+    # A new message naming the withdrawn explanation is still refused.
+    fresh = {**payload, "idempotencyKey": "explanation-retry-2"}
+    assert _question_client().post(f"/conversations/{CONV}/messages", json=fresh).status_code == 422
+
+
+def test_ask_is_told_what_a_fraction_and_a_line_graph_show() -> None:
+    document = {
+        "unitId": UNIT,
+        "form": "page",
+        "parts": [
+            {
+                "id": "shapes",
+                "blocks": [
+                    {"type": "fraction", "parts": 4, "shaded": 3, "shape": "circle",
+                     "interactive": True, "prompt": _all("Male drei Viertel an")},
+                    {"type": "lineGraph", "xRange": [-5, 5], "yRange": [-4, 6],
+                     "line": {"slope": 1, "intercept": -2},
+                     "target": {"slope": 0.5, "intercept": 1}, "draggable": True},
+                ],
+            }
+        ],
+    }
+    assert explanation_content.issues(document) == []
+
+    assert explanation_content.plain_text(document, "de").splitlines() == [
+        "[fraction: a circle cut into 4 equal parts, 3 shaded (3/4); the student shades it]",
+        "Male drei Viertel an (de)",
+        "[line graph: y = 1x - 2 (slope 1, intercept -2) on x -5..5, y -4..6; "
+        "the student drags the line toward y = 0.5x + 1]",
+    ]

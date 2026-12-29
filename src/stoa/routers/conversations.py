@@ -10,7 +10,7 @@ Implements the frontend chat API contract:
 """
 import json
 import logging
-from collections.abc import Mapping
+from collections.abc import Callable, Mapping
 from contextlib import suppress
 from datetime import datetime, timezone
 from typing import Any, Literal, cast
@@ -175,12 +175,18 @@ class CreateConversationRequest(BaseModel):
 
 
 def _resolved_explanation_context(
-    student_id: str, requested: ExplanationContextReference | None
+    student_id: str,
+    requested: ExplanationContextReference | None,
+    *,
+    already_taken: Callable[[], bool] = lambda: False,
 ) -> dict[str, object] | None:
     """Look the explanation up by its ids, or refuse the request (#814).
 
     Only a published explanation, and a part it has, can be asked from; an id
-    that names neither is a 422, as an unknown exercise is.
+    that names neither is a 422, as an unknown exercise is - unless the very
+    message was already taken under its idempotency key (`already_taken`):
+    then the retry is answered from what was stored, even if the explanation
+    was withdrawn since.
     """
     if requested is None:
         return None
@@ -188,6 +194,8 @@ def _resolved_explanation_context(
         requested.unitId, requested.partId, locale_service.reader_locale(student_id)
     )
     if resolved is None:
+        if already_taken():
+            return None
         raise HTTPException(
             status_code=status.HTTP_422_UNPROCESSABLE_CONTENT,
             detail="explanationContext does not name a published explanation or its part",
@@ -302,11 +310,18 @@ async def _message_command_dependency(
     fingerprint against a stored command before attachments are resolved.
     """
     practice_context = _resolved_practice_context(actor.user_id, body.practiceContext)
-    explanation_context = _resolved_explanation_context(actor.user_id, body.explanationContext)
+    fingerprint = message_request_fingerprint(body)
+    explanation_context = _resolved_explanation_context(
+        actor.user_id,
+        body.explanationContext,
+        already_taken=lambda: ask_question.has_stored_command(
+            conv_id, body.idempotencyKey, owner_id=actor.user_id, fingerprint=fingerprint
+        ),
+    )
     _checked_quote_part(conv_id, body.quote)
     return {
         "actor": actor,
-        "fingerprint": message_request_fingerprint(body),
+        "fingerprint": fingerprint,
         "practice_context": practice_context,
         "explanation_context": explanation_context,
     }

@@ -53,6 +53,31 @@ SweepSummary = _sweep.SweepSummary
 """What one `sweep` run did, counted by outcome."""
 
 
+def has_stored_command(
+    conversation_id: str, idempotency_key: str, *, owner_id: str, fingerprint: str
+) -> bool:
+    """Whether this caller already sent this very message under this key.
+
+    A retry of a message already taken is replayed from what was stored, so
+    the route need not resolve again what the first request named (#814): an
+    explanation withdrawn since must not turn the retry into a refusal.
+    """
+    try:
+        state = _store.read_message_command_result(
+            conversation_id,
+            idempotency_key,
+            owner_id=owner_id,
+            fingerprint=fingerprint,
+            now_epoch=int(datetime.now(timezone.utc).timestamp()),
+        )
+    except Exception:
+        return False
+    return state.command is not None and state.disposition not in {
+        _store.MessageCommandDisposition.IDEMPOTENCY_CONFLICT,
+        _store.MessageCommandDisposition.EXPIRED,
+    }
+
+
 def submit(
     actor: Actor,
     conversation: Mapping[str, object],

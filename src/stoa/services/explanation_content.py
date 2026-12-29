@@ -455,8 +455,8 @@ def has_video(document: Mapping[str, Any]) -> bool:
 def plain_text(document: Mapping[str, Any], locale: str, *, part_id: str | None = None) -> str:
     """The words of the document (or of one part) in `locale`, for Ask to read.
 
-    Headings, prose, formulas, figure descriptions and self-check questions,
-    one per line; never a video address.
+    Headings, prose, formulas, figure descriptions, what a fraction or a line
+    graph shows and self-check questions, one per line; never a video address.
     """
     lines: list[str] = []
     for part in document.get("parts") or []:
@@ -469,12 +469,47 @@ def plain_text(document: Mapping[str, Any], locale: str, *, part_id: str | None 
             if kind == "formula":
                 lines.append(f"$${block['latex']}$$")
                 continue
+            if kind == "fraction":
+                lines.append(_fraction_words(block))
+            elif kind == "lineGraph":
+                lines.append(_line_graph_words(block))
             for name in ("title", "prompt", "text", "alt", "caption"):
                 if name in block:
                     lines.append(_in(block[name], locale))
             if kind == "check":
                 lines.extend(f"- {_in(option, locale)}" for option in block["options"])
     return "\n".join(line for line in lines if line)
+
+
+def _fraction_words(block: Mapping[str, Any]) -> str:
+    who = "the student shades it" if block.get("interactive") else "shown as drawn"
+    return (
+        f"[fraction: a {block['shape']} cut into {block['parts']} equal parts, "
+        f"{block['shaded']} shaded ({block['shaded']}/{block['parts']}); {who}]"
+    )
+
+
+def _equation(line: Mapping[str, Any]) -> str:
+    slope, intercept = line["slope"], line["intercept"]
+    sign = "-" if intercept < 0 else "+"
+    return f"y = {slope:g}x {sign} {abs(intercept):g}"
+
+
+def _line_graph_words(block: Mapping[str, Any]) -> str:
+    line = block["line"]
+    (x_low, x_high), (y_low, y_high) = block["xRange"], block["yRange"]
+    words = (
+        f"[line graph: {_equation(line)} (slope {line['slope']:g}, "
+        f"intercept {line['intercept']:g}) on x {x_low:g}..{x_high:g}, y {y_low:g}..{y_high:g}"
+    )
+    target = block.get("target")
+    if block.get("draggable"):
+        words += "; the student drags the line"
+        if isinstance(target, Mapping):
+            words += f" toward {_equation(target)}"
+    elif isinstance(target, Mapping):
+        words += f"; target {_equation(target)}"
+    return words + "]"
 
 
 def content_hash(document: Mapping[str, Any]) -> str:
