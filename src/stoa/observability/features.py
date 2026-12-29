@@ -86,6 +86,7 @@ _ROUTE_RULES: tuple[_Rule, ...] = (
     _Rule(None, "/questions", "ask_ai"),
     _Rule(None, "/adaptive/parents", "parent_reports"),
     _Rule(None, "/practice", "practice"),
+    _Rule(None, "/explanations", "practice"),
     _Rule(None, "/adaptive", "practice"),
     _Rule(None, "/students", "practice"),
     _Rule(None, "/parents", "parent_reports"),

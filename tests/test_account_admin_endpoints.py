@@ -95,6 +95,7 @@ def build_app_without_analytics() -> FastAPI:
         adaptive,
         billing,
         conversations,
+        explanations,
         files,
         monitoring,
         notifications,
@@ -111,6 +112,7 @@ def build_app_without_analytics() -> FastAPI:
     app.include_router(conversations.router, prefix="/conversations")
     app.include_router(conversations.teacher_help_router, prefix="/teacher-help")
     app.include_router(practice.router, prefix="/practice")
+    app.include_router(explanations.router, prefix="/explanations")
     app.include_router(questions.router, prefix="/questions")
     app.include_router(students.router, prefix="/students")
     app.include_router(teachers.router, prefix="/teachers")

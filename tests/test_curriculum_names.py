@@ -213,6 +213,7 @@ TITLE_READS: dict[tuple[str, str], str] = {
     ("services/curriculum_ops_service.py", "lesson_missing_locales"): _WRITER,
     ("services/curriculum_ops_service.py", "named_lesson"): _WRITER,
     ("services/curriculum_translations.py", "<module>"): _SOURCE,
+    ("services/explanation_content.py", "_video_block"): _NOT_CONTENT,
     ("services/knowledge_base_catalog.py", "unit_choices"): _SOURCE,
     ("services/knowledge_map_service.py", "_unit_names"): _CATALOG,
     ("services/knowledge_map_service.py", "_practice_sets"): _CATALOG,
