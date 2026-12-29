@@ -461,9 +461,18 @@ def _production_inventory() -> dict[tuple[str, str], dict[str, object]]:
             "POST",
             "/conversations/{conv_id}/messages",
             "authorized",
-            ["ask_question.submit", "practice_context_service.resolve"],
+            [
+                "ask_question.submit",
+                "explanations.ask_context",
+                "practice_context_service.resolve",
+            ],
         ),
-        ("POST", "/conversations", "authorized", ["practice_context_service.resolve"]),
+        (
+            "POST",
+            "/conversations",
+            "authorized",
+            ["explanations.ask_context", "practice_context_service.resolve"],
+        ),
     ],
 )
 def test_service_enforced_checks_are_named_in_the_inventory(

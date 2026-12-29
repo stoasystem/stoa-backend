@@ -31,6 +31,20 @@ class PracticeContextReference(BaseModel):
     unitId: str = Field(min_length=1, max_length=128)
 
 
+class ExplanationContextReference(BaseModel):
+    """The explanation a question is asked from, named by id only (#814).
+
+    The words are read from the published explanation by these ids; a client
+    that sends its own is refused rather than believed. `partId` is the part
+    (a step, or a section of a long page) the student is on, when it knows.
+    """
+
+    model_config = ConfigDict(extra="forbid")
+
+    unitId: str = Field(min_length=1, max_length=160)
+    partId: str | None = Field(default=None, min_length=1, max_length=64)
+
+
 class MessageQuotePart(BaseModel):
     """The section of an assistant answer a quote was taken from (#132).
 
@@ -82,6 +96,7 @@ class SendMessageRequest(BaseModel):
     idempotencyKey: str = Field(min_length=1, max_length=64, pattern=r"^[A-Za-z0-9._~-]+$")
     attachmentIds: list[AttachmentReference] | None = Field(default=None, max_length=8)
     practiceContext: PracticeContextReference | None = None
+    explanationContext: ExplanationContextReference | None = None
     quote: MessageQuote | None = None
 
     @model_validator(mode="after")
@@ -150,6 +165,11 @@ def message_request_fingerprint(body: SendMessageRequest) -> str:
             framed.extend(b"\x12")
             _frame(framed, part.section)
             framed.extend(struct.pack(">i", -1 if part.index is None else part.index))
+    if body.explanationContext is not None:
+        # Appended only when present (#814), like the fields above.
+        framed.extend(b"\x13")
+        _frame(framed, body.explanationContext.unitId)
+        _frame(framed, body.explanationContext.partId or "")
     return hashlib.sha256(bytes(framed)).hexdigest()
 
 

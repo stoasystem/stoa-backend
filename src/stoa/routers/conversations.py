@@ -60,6 +60,7 @@ from stoa.services import (
     attachment_service,
     classroom,
     curriculum_service,
+    explanations,
     help_requests,
     learning_session,
     locale_service,
@@ -71,6 +72,7 @@ from stoa.services import (
 )
 from stoa.services.ask_question.models import (
     ChatMessage,
+    ExplanationContextReference,
     GenerationProgressResponse,
     MessageAcceptedResponse,
     MessageQuote,
@@ -169,6 +171,28 @@ class CreateConversationRequest(BaseModel):
     grade: str
     initialMessage: str | None = Field(default=None, min_length=1, max_length=10_000)
     practiceContext: PracticeContextReference | None = None
+    explanationContext: ExplanationContextReference | None = None
+
+
+def _resolved_explanation_context(
+    student_id: str, requested: ExplanationContextReference | None
+) -> dict[str, object] | None:
+    """Look the explanation up by its ids, or refuse the request (#814).
+
+    Only a published explanation, and a part it has, can be asked from; an id
+    that names neither is a 422, as an unknown exercise is.
+    """
+    if requested is None:
+        return None
+    resolved = explanations.ask_context(
+        requested.unitId, requested.partId, locale_service.reader_locale(student_id)
+    )
+    if resolved is None:
+        raise HTTPException(
+            status_code=status.HTTP_422_UNPROCESSABLE_CONTENT,
+            detail="explanationContext does not name a published explanation or its part",
+        )
+    return resolved
 
 
 def _resolved_practice_context(
@@ -244,6 +268,14 @@ _practice_context_read = service_enforced(
     AuthorizationAction.READ,
     STUDENT_SELF,
 )
+# A message may name the explanation it was asked from (#814): published
+# content every student may read, which `explanations.ask_context` resolves.
+_explanation_context_read = service_enforced(
+    "explanations.ask_context",
+    ResourceType.PRACTICE,
+    AuthorizationAction.READ,
+    STUDENT_SELF,
+)
 # The uploads a message attaches, and the attachments they become, are the
 # student's own: `ask_question.submit` resolves them under the Actor.
 _message_uploads = service_enforced(
@@ -261,6 +293,7 @@ async def _message_command_dependency(
     _uploads: Actor = Depends(_message_uploads),
     _attachments: Actor = Depends(_message_attachments),
     _practice: Actor = Depends(_practice_context_read),
+    _explanation: Actor = Depends(_explanation_context_read),
 ) -> dict:
     """What `ask_question.submit` takes from the request, before any command is read.
 
@@ -269,11 +302,13 @@ async def _message_command_dependency(
     fingerprint against a stored command before attachments are resolved.
     """
     practice_context = _resolved_practice_context(actor.user_id, body.practiceContext)
+    explanation_context = _resolved_explanation_context(actor.user_id, body.explanationContext)
     _checked_quote_part(conv_id, body.quote)
     return {
         "actor": actor,
         "fingerprint": message_request_fingerprint(body),
         "practice_context": practice_context,
+        "explanation_context": explanation_context,
     }
 
 
@@ -291,6 +326,7 @@ _conversation_create = authorized(
 async def _conversation_create_actor(
     actor: Actor = Depends(_conversation_create),
     _practice: Actor = Depends(_practice_context_read),
+    _explanation: Actor = Depends(_explanation_context_read),
 ) -> Actor:
     """The create route's actor, plus the practice read a `practiceContext` is."""
     return actor
@@ -548,6 +584,7 @@ async def create_conversation(
         else curriculum_service.require_subject(body.subject, field="subject")
     )
     practice_context = _resolved_practice_context(student_id, body.practiceContext)
+    explanation_context = _resolved_explanation_context(student_id, body.explanationContext)
     now = _now()
     title = (
         _title_from_question(body.initialMessage)
@@ -567,6 +604,7 @@ async def create_conversation(
             content=body.initialMessage,
             idempotencyKey=f"initial-{conv_id}",
             practiceContext=body.practiceContext,
+            explanationContext=body.explanationContext,
         )
         try:
             result = ask_question.submit(
@@ -577,6 +615,7 @@ async def create_conversation(
                 conversation_id=conv_id,
                 student_id=student_id,
                 practice_context=practice_context,
+                explanation_context=explanation_context,
                 new_conversation_generation=generation,
             )
         except AttachmentDecisionError as refusal:
@@ -682,6 +721,7 @@ async def send_message(
         conversation_id=conv_id,
         student_id=student_id,
         practice_context=message_command["practice_context"],
+        explanation_context=message_command["explanation_context"],
     )
     _adopt_question_as_title(conv_id, conv, body.content)
     if isinstance(result, MessageAcceptedResponse):
@@ -726,6 +766,7 @@ async def stream_message(
         conversation_id=conv_id,
         student_id=student_id,
         practice_context=message_command["practice_context"],
+        explanation_context=message_command["explanation_context"],
     )
     # Same as the non-streaming route. Only that one adopted the question, while
     # the client only ever calls this one, so every conversation it opened stayed

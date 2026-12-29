@@ -62,6 +62,7 @@ def submit(
     conversation_id: str,
     student_id: str,
     practice_context: Mapping[str, object] | None = None,
+    explanation_context: Mapping[str, object] | None = None,
     new_conversation_generation: int | None = None,
 ) -> Answered | Accepted:
     """Commit the student's message, then answer it here or hand it over.
@@ -69,7 +70,8 @@ def submit(
     `actor` and `conversation` are what the route authorized; `fingerprint` is
     the request's (`message_request_fingerprint`), compared against a stored
     command before anything else is read; `practice_context` is the exercise
-    the route already resolved. A command already stored under this key is
+    the route already resolved, and `explanation_context` the explanation the
+    student is reading (#814), resolved there too. A command already stored under this key is
     replayed, waited for or resumed instead of claimed again.
 
     `new_conversation_generation` is set only for the first message of a
@@ -89,6 +91,7 @@ def submit(
         "fingerprint": fingerprint,
         "existing": None,
         "practice_context": practice_context,
+        "explanation_context": explanation_context,
     }
     if new_conversation_generation is not None:
         command_context["account_fence_generation"] = new_conversation_generation
