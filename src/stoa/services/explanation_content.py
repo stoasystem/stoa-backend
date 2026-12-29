@@ -428,6 +428,22 @@ def _localized_block(block: Mapping[str, Any], locale: str) -> dict[str, Any]:
     return shown
 
 
+def warnings(document: Mapping[str, Any]) -> list[dict[str, str]]:
+    """What may read wrong to some students though it does not block publishing.
+
+    A figure is the same picture in every language, so words drawn inside it
+    reach every student in one language only.
+    """
+    found: list[dict[str, str]] = []
+    for index, part in enumerate(document.get("parts") or []):
+        for number, block in enumerate(part.get("blocks") or []):
+            if block.get("type") == "figure" and figure_svg.has_text(block.get("svg") or ""):
+                found.append(
+                    _issue(f"parts[{index}].blocks[{number}].svg", "figure_text_in_one_language")
+                )
+    return found
+
+
 def has_video(document: Mapping[str, Any]) -> bool:
     return any(
         block.get("type") == "video"
@@ -488,8 +504,8 @@ def _in(value: object, locale: str) -> str:
 
 
 def _playable(source: object) -> bool:
-    return isinstance(source, Mapping) and _said(source.get("src")) and _said(
-        source.get("captions")
+    return (
+        isinstance(source, Mapping) and _said(source.get("src")) and _said(source.get("captions"))
     )
 
 
@@ -507,11 +523,7 @@ def _whole(value: object) -> bool:
 
 
 def _number(value: object) -> bool:
-    return (
-        isinstance(value, int | float)
-        and not isinstance(value, bool)
-        and math.isfinite(value)
-    )
+    return isinstance(value, int | float) and not isinstance(value, bool) and math.isfinite(value)
 
 
 def _line(value: object) -> bool:

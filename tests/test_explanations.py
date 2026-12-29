@@ -214,6 +214,27 @@ def test_a_figure_outside_the_allowlist_is_an_issue() -> None:
     assert "parts[0].blocks[2].svg" in codes
 
 
+def test_words_drawn_inside_a_figure_are_a_dry_run_warning(table) -> None:
+    worded = _page()
+    worded["parts"][0]["blocks"].append(
+        {
+            "type": "figure",
+            "svg": '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 10 10">'
+            '<text x="1" y="5">Steigung</text></svg>',
+            "alt": _all("Bild"),
+        }
+    )
+    assert explanation_content.issues(worded) == []
+
+    row = explanations.dry_run_import(_manifest(worded))["rows"][0]
+    # A warning, not an error: the draft can still be imported and published.
+    assert row["action"] == "create"
+    assert row["warnings"] == [
+        {"field": "parts[0].blocks[2].svg", "code": "figure_text_in_one_language"}
+    ]
+    assert explanations.dry_run_import(_manifest(_page()))["rows"][0]["warnings"] == []
+
+
 def test_missing_languages_name_the_fields() -> None:
     document = _steps()
     del document["parts"][0]["blocks"][0]["text"]["it"]
@@ -346,6 +367,26 @@ def test_a_publish_is_refused_when_another_version_went_live_since(table) -> Non
         )
     # What is live is part of the plan, so the agreed plan no longer holds.
     assert refused.value.code == "plan_changed"
+
+
+def test_a_publish_that_fails_midway_says_which_units_went_live(table, monkeypatch) -> None:
+    import_id = _import(_page(), _steps(DECIMALS))
+    real_publish = explanation_repo.publish
+    calls: list[str] = []
+
+    def publish_once(version: dict[str, Any], **kwargs: Any) -> None:
+        calls.append(version["unit_id"])
+        if len(calls) > 1:
+            raise RuntimeError("the table is unavailable")
+        real_publish(version, **kwargs)
+
+    monkeypatch.setattr(explanation_repo, "publish", publish_once)
+    answer = _publish(import_id)
+
+    assert [entry["unitId"] for entry in answer["published"]] == [calls[0]]
+    assert answer["stopped"]["unitId"] == calls[1]
+    assert explanation_repo.get_published(calls[0]) is not None
+    assert explanation_repo.get_published(calls[1]) is None
 
 
 # -- what a student reads ---------------------------------------------------------------
@@ -521,3 +562,26 @@ def test_the_operator_calls_go_dry_run_import_publish_withdraw(table) -> None:
     assert state["versions"][0]["versionId"] == live
     reasons = {event["action"]: event["reason"] for event in state["audit"]}
     assert reasons == {"publish": "(agent)", "withdraw": "check (agent)"}
+
+
+def test_a_manifest_over_the_size_limit_is_refused_before_anything_runs(
+    table, monkeypatch
+) -> None:
+    monkeypatch.setattr(operator_explanations, "MAX_MANIFEST_BYTES", 100)
+    manifest = _manifest(_page())
+    for call, arguments in (
+        (
+            operator_explanations.dry_run_explanation_import,
+            catalog.DryRunExplanationImportArguments(manifest=manifest),
+        ),
+        (
+            operator_explanations.apply_explanation_import,
+            catalog.ApplyExplanationImportArguments(
+                importId="explimport_x", confirmationCode="x", manifest=manifest, dryRun=False
+            ),
+        ),
+    ):
+        with pytest.raises(OperatorCallRefused) as refused:
+            call(arguments)
+        assert refused.value.code == "manifest_too_large"
+    assert explanation_repo.list_versions(LINEAR) == []

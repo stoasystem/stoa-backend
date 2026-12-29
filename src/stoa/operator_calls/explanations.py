@@ -8,9 +8,11 @@ names the import or the knowledge point.
 
 from __future__ import annotations
 
+import json
 from typing import Any
 
 from stoa.operator_calls.catalog import (
+    MAX_MANIFEST_BYTES,
     ApplyExplanationImportArguments,
     DryRunExplanationImportArguments,
     GetExplanationStateArguments,
@@ -39,6 +41,18 @@ def _refused(error: explanations.Refused, target_type: str, target_id: str) -> O
     )
 
 
+def _check_size(manifest: Any, target_id: str) -> None:
+    size = len(json.dumps(manifest, separators=(",", ":"), default=str).encode("utf-8"))
+    if size > MAX_MANIFEST_BYTES:
+        raise OperatorCallRefused(
+            "manifest_too_large",
+            f"The manifest is {size} bytes as JSON; one call takes at most "
+            f"{MAX_MANIFEST_BYTES}. Split it into smaller manifests.",
+            target_type=_IMPORT,
+            target_id=target_id,
+        )
+
+
 def get_explanation_state(arguments: GetExplanationStateArguments) -> Outcome:
     unit_id = arguments.unitId.strip()
     answer = explanations.state(unit_id, audit_limit=arguments.auditLimit)
@@ -53,6 +67,7 @@ def get_explanation_state(arguments: GetExplanationStateArguments) -> Outcome:
 
 
 def dry_run_explanation_import(arguments: DryRunExplanationImportArguments) -> Outcome:
+    _check_size(arguments.manifest, "")
     try:
         answer = explanations.dry_run_import(arguments.manifest)
     except explanations.Refused as error:
@@ -61,6 +76,7 @@ def dry_run_explanation_import(arguments: DryRunExplanationImportArguments) -> O
 
 
 def apply_explanation_import(arguments: ApplyExplanationImportArguments) -> Outcome:
+    _check_size(arguments.manifest, arguments.importId)
     try:
         preview = explanations.dry_run_import(arguments.manifest)
     except explanations.Refused as error:
