@@ -197,6 +197,7 @@ def _analysed(documents: Sequence[Any]) -> list[dict[str, Any]]:
                 "hasVideo": explanation_content.has_video(document),
                 "missingLocales": explanation_content.missing_locales(document),
                 "issues": [],
+                "warnings": explanation_content.warnings(document),
             }
         )
     return rows
@@ -325,6 +326,10 @@ def publish_import(
             )
         except explanation_repo.PublishConflict:
             return _stopped(plan, published, entry, "another version went live since the dry run")
+        except Exception:
+            # Whatever else failed, the units already live stay live: say which they are.
+            logger.exception("explanation publish stopped at %s", entry["unitId"])
+            return _stopped(plan, published, entry, "the table refused the write; try again")
         published.append({"unitId": entry["unitId"], "versionId": entry["versionId"]})
     return {"importId": import_id, "published": published, "stopped": None}
 
