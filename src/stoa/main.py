@@ -24,6 +24,7 @@ from stoa.routers import (
     auth,
     billing,
     conversations,
+    explanations,
     files,
     monitoring,
     notifications,
@@ -166,6 +167,7 @@ app.include_router(monitoring.router, prefix="/monitoring", tags=["monitoring"])
 app.include_router(conversations.router, prefix="/conversations", tags=["conversations"])
 app.include_router(conversations.teacher_help_router, prefix="/teacher-help", tags=["teacher-help"])
 app.include_router(practice.router, prefix="/practice", tags=["practice"])
+app.include_router(explanations.router, prefix="/explanations", tags=["explanations"])
 app.include_router(questions.router, prefix="/questions", tags=["questions"])
 app.include_router(students.router, prefix="/students", tags=["students"])
 app.include_router(teachers.router, prefix="/teachers", tags=["teachers"])

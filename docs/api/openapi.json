@@ -4750,6 +4750,291 @@
         "title": "ExercisePassage",
         "type": "object"
       },
+      "Explanation": {
+        "additionalProperties": false,
+        "properties": {
+          "form": {
+            "enum": [
+              "steps",
+              "page"
+            ],
+            "title": "Form",
+            "type": "string"
+          },
+          "hasVideo": {
+            "title": "Hasvideo",
+            "type": "boolean"
+          },
+          "name": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Name"
+          },
+          "parts": {
+            "items": {
+              "$ref": "#/components/schemas/ExplanationPart"
+            },
+            "title": "Parts",
+            "type": "array"
+          },
+          "publishedAt": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Publishedat"
+          },
+          "read": {
+            "title": "Read",
+            "type": "boolean"
+          },
+          "readAt": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Readat"
+          },
+          "subjectId": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Subjectid"
+          },
+          "unitId": {
+            "title": "Unitid",
+            "type": "string"
+          },
+          "versionId": {
+            "title": "Versionid",
+            "type": "string"
+          },
+          "zoneId": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Zoneid"
+          }
+        },
+        "required": [
+          "unitId",
+          "form",
+          "versionId",
+          "hasVideo",
+          "read",
+          "parts"
+        ],
+        "title": "Explanation",
+        "type": "object"
+      },
+      "ExplanationBook": {
+        "additionalProperties": false,
+        "properties": {
+          "chapters": {
+            "items": {
+              "$ref": "#/components/schemas/ExplanationChapter"
+            },
+            "title": "Chapters",
+            "type": "array"
+          },
+          "subjectId": {
+            "title": "Subjectid",
+            "type": "string"
+          }
+        },
+        "required": [
+          "subjectId",
+          "chapters"
+        ],
+        "title": "ExplanationBook",
+        "type": "object"
+      },
+      "ExplanationChapter": {
+        "additionalProperties": false,
+        "properties": {
+          "name": {
+            "title": "Name",
+            "type": "string"
+          },
+          "sections": {
+            "items": {
+              "$ref": "#/components/schemas/ExplanationSection"
+            },
+            "title": "Sections",
+            "type": "array"
+          },
+          "zoneId": {
+            "description": "The constellation zone this chapter is.",
+            "title": "Zoneid",
+            "type": "string"
+          }
+        },
+        "required": [
+          "zoneId",
+          "name",
+          "sections"
+        ],
+        "title": "ExplanationChapter",
+        "type": "object"
+      },
+      "ExplanationContents": {
+        "additionalProperties": false,
+        "description": "Only published explanations; a chapter or book without one is left out.",
+        "properties": {
+          "books": {
+            "items": {
+              "$ref": "#/components/schemas/ExplanationBook"
+            },
+            "title": "Books",
+            "type": "array"
+          }
+        },
+        "required": [
+          "books"
+        ],
+        "title": "ExplanationContents",
+        "type": "object"
+      },
+      "ExplanationPart": {
+        "additionalProperties": false,
+        "properties": {
+          "blocks": {
+            "description": "In order. Each has a `type`: text {text}, formula {latex}, figure {svg, alt, caption?}, fraction {parts, shaded, shape, interactive, prompt?}, lineGraph {xRange, yRange, line {slope, intercept}, target?, draggable, prompt?}, check {prompt, options, correctOption, hints?, explanation?}, video {language, src, captions, poster?, title?}. Texts are in the reader's language; a video is the one in the reader's language.",
+            "items": {
+              "additionalProperties": true,
+              "type": "object"
+            },
+            "title": "Blocks",
+            "type": "array"
+          },
+          "heading": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Heading"
+          },
+          "id": {
+            "title": "Id",
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "blocks"
+        ],
+        "title": "ExplanationPart",
+        "type": "object"
+      },
+      "ExplanationRead": {
+        "additionalProperties": false,
+        "properties": {
+          "read": {
+            "const": true,
+            "title": "Read",
+            "type": "boolean"
+          },
+          "readAt": {
+            "title": "Readat",
+            "type": "string"
+          },
+          "unitId": {
+            "title": "Unitid",
+            "type": "string"
+          }
+        },
+        "required": [
+          "unitId",
+          "read",
+          "readAt"
+        ],
+        "title": "ExplanationRead",
+        "type": "object"
+      },
+      "ExplanationSection": {
+        "additionalProperties": false,
+        "properties": {
+          "form": {
+            "enum": [
+              "steps",
+              "page"
+            ],
+            "title": "Form",
+            "type": "string"
+          },
+          "hasVideo": {
+            "title": "Hasvideo",
+            "type": "boolean"
+          },
+          "name": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "The knowledge point's name in the reader's language.",
+            "title": "Name"
+          },
+          "read": {
+            "title": "Read",
+            "type": "boolean"
+          },
+          "readAt": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Readat"
+          },
+          "unitId": {
+            "title": "Unitid",
+            "type": "string"
+          }
+        },
+        "required": [
+          "unitId",
+          "form",
+          "hasVideo",
+          "read"
+        ],
+        "title": "ExplanationSection",
+        "type": "object"
+      },
       "FeatureDetailResponse": {
         "properties": {
           "alarms": {
@@ -29367,6 +29652,225 @@
               "capability": null,
               "purpose": "self_service",
               "resource_type": "conversation"
+            }
+          ],
+          "classification": "authorized",
+          "identifiers": []
+        }
+      }
+    },
+    "/explanations": {
+      "get": {
+        "description": "Every published explanation, by subject (book), constellation zone (chapter)\nand knowledge point (section), in the star map's order.",
+        "operationId": "table_of_contents_explanations_get",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ExplanationContents"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/UnauthenticatedResponse"
+                }
+              }
+            },
+            "description": "No usable bearer token"
+          },
+          "default": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RuleViolationResponse"
+                }
+              }
+            },
+            "description": "A rule violation (`stoa.rule_violation`)"
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "summary": "Table Of Contents",
+        "tags": [
+          "explanations"
+        ],
+        "x-stoa-authorization": {
+          "authorization": [
+            {
+              "action": "read",
+              "capability": null,
+              "purpose": "self_service",
+              "resource_type": "practice"
+            }
+          ],
+          "classification": "authorized",
+          "identifiers": []
+        }
+      }
+    },
+    "/explanations/{unit_id}": {
+      "get": {
+        "description": "The published explanation of one knowledge point; 404 when none is published.",
+        "operationId": "get_explanation_explanations__unit_id__get",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "unit_id",
+            "required": true,
+            "schema": {
+              "title": "Unit Id",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Explanation"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/UnauthenticatedResponse"
+                }
+              }
+            },
+            "description": "No usable bearer token"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          },
+          "default": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RuleViolationResponse"
+                }
+              }
+            },
+            "description": "A rule violation (`stoa.rule_violation`)"
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "summary": "Get Explanation",
+        "tags": [
+          "explanations"
+        ],
+        "x-stoa-authorization": {
+          "authorization": [
+            {
+              "action": "read",
+              "capability": null,
+              "purpose": "self_service",
+              "resource_type": "practice"
+            }
+          ],
+          "classification": "authorized",
+          "identifiers": []
+        }
+      }
+    },
+    "/explanations/{unit_id}/read": {
+      "post": {
+        "description": "Record that the student read this explanation. Sending it again keeps the\nfirst time. It lights no star and changes no recommendation.",
+        "operationId": "mark_explanation_read_explanations__unit_id__read_post",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "unit_id",
+            "required": true,
+            "schema": {
+              "title": "Unit Id",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ExplanationRead"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/UnauthenticatedResponse"
+                }
+              }
+            },
+            "description": "No usable bearer token"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          },
+          "default": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RuleViolationResponse"
+                }
+              }
+            },
+            "description": "A rule violation (`stoa.rule_violation`)"
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "summary": "Mark Explanation Read",
+        "tags": [
+          "explanations"
+        ],
+        "x-stoa-authorization": {
+          "authorization": [
+            {
+              "action": "update",
+              "capability": null,
+              "purpose": "self_service",
+              "resource_type": "practice"
             }
           ],
           "classification": "authorized",

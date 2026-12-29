@@ -1046,6 +1046,19 @@
         "retryable": false
       }
     },
+    "explanation_not_found": {
+      "action": null,
+      "domain": "practice",
+      "http_status": 404,
+      "message_key": "error.explanation_not_found",
+      "public_fields": [],
+      "retry": {
+        "idempotent_only": false,
+        "max_attempts": 0,
+        "retry_after_seconds": null,
+        "retryable": false
+      }
+    },
     "help_request_changed": {
       "action": "refresh_help_request",
       "domain": "help_request",
