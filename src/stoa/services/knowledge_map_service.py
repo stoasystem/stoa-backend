@@ -249,13 +249,15 @@ def _recommendation(
        same for the year after, then a frontier star further ahead; only then
        the frontier stars of the nearest year below that is left. Another
        subject's lighting leads only to a successor no more than a year below.
+       `after_lit` names the lighting only when the star it settles on (below)
+       is a successor of it; any other is `start`.
     3. Else, for a student whose year group can be read, the first star of
        that year in the course, else the first of the latest year before it,
        on the frontier or not: `grade` (#310) when the star it settles on
        (below) is of the student's year, `start` when it is not.
        Else the first frontier star: `start`.
 
-    A star picked by 2 or 3 then settles, unless it has evidence of a gap:
+    A star picked by 2 or 3 then settles:
 
     * it gives way to an unlit prerequisite of its own subject that is within
       reach, and that one to its own, and so on (the student's own year first,
@@ -264,10 +266,12 @@ def _recommendation(
       further out of reach than itself, so the planet shows no unlit place
       within reach before the next step. Stars out of reach - two or more
       years below or above - are passed over: the year wins over the route.
+      A star with evidence of a gap does not land: it keeps its place.
 
     *Within reach* is no more than `YEARS_WITHIN_REACH` from the student's
-    year, or with no year, or with evidence of a gap (`_has_gap`); every star
-    is, for a student whose year cannot be read.
+    year, or with no year, or below it with evidence of a gap (`_has_gap`);
+    every star is, for a student whose year cannot be read. Evidence on a star
+    more than a year above the student's counts for nothing.
 
     The frontier is what is not lit and has every prerequisite of its own
     subject lit; a prerequisite in another subject is drawn and reported
@@ -282,10 +286,21 @@ def _recommendation(
     def year_of(star: Mapping[str, Any]) -> int | None:
         return years.get(star["unitId"])
 
+    def counts_as_gap(star: Mapping[str, Any]) -> bool:
+        # Evidence opens only what is below the student's year: a quiz lost
+        # on a star years ahead says nothing about where they stand.
+        year = year_of(star)
+        return (
+            _has_gap(star)
+            and (student_year is None or year is None or year <= student_year + YEARS_WITHIN_REACH)
+        )
+
     def out_of_reach(star: Mapping[str, Any]) -> int:
         # How many years beyond reach the star is; 0 within it.
         year = year_of(star)
-        if student_year is None or year is None or _has_gap(star):
+        if student_year is None or year is None:
+            return 0
+        if counts_as_gap(star) and year < student_year:
             return 0
         return max(0, abs(year - student_year) - YEARS_WITHIN_REACH)
 
@@ -296,7 +311,7 @@ def _recommendation(
     def own_year_first(star: Mapping[str, Any]) -> tuple[int, int]:
         # Within reach, the student's own year and the one before come before the year after.
         year = year_of(star)
-        ahead = year is not None and student_year is not None and year > student_year and not _has_gap(star)
+        ahead = year is not None and student_year is not None and year > student_year
         return (int(ahead), position[star["unitId"]])
 
     in_progress = [star for star in mine if star["state"] == "in_progress"]
@@ -350,14 +365,14 @@ def _recommendation(
         return star
 
     def settled(star: dict[str, Any]) -> dict[str, Any]:
-        if _has_gap(star):
-            return star
+        # A star with evidence keeps its place on the route, but still gives way
+        # to a prerequisite within reach.
         seen: set[str] = set()
         while star["unitId"] not in seen:
             seen.add(star["unitId"])
             moved = given_way(star)
             if moved is star:
-                moved = landed(star)
+                moved = star if counts_as_gap(star) else landed(star)
                 if moved is star:
                     break
             star = moved
@@ -422,7 +437,11 @@ def _recommendation(
     for lit in lightings:
         following = after(lit["unitId"])
         if following is not None:
-            return settled(following), "after_lit", lit["unitId"]
+            star = settled(following)
+            # "Follows on from" the star just lit only where it builds on it.
+            if star["unitId"] in successors.get(lit["unitId"], ()):
+                return star, "after_lit", lit["unitId"]
+            return star, "start", None
     by_year = _start_for_year(mine, student_year=student_year, star_years=years)
     if by_year is not None:
         star = settled(by_id[by_year["unitId"]])

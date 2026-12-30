@@ -10,6 +10,7 @@ subject, at most one, only in a subject the student takes:
    over another's): its successor on the frontier, else the next frontier star
    after it in the course, wrapping round - `after_lit`; since #813 only among
    stars no more than a year below the student's, unless there is a gap;
+   `after_lit` only where the star builds on the lighting, else `start`;
 3. else by the student's year (#310) - `grade`, else the first frontier
    star - `start`.
 
@@ -183,7 +184,7 @@ def test_a_successor_off_the_frontier_is_passed_over_for_the_next_in_the_course(
     )
 
     assert recommended(result) == [
-        ("b", {"source": "system", "reason": "after_lit", "relatedUnitId": "a"})
+        ("b", {"source": "system", "reason": "start", "relatedUnitId": None})
     ]
 
 
@@ -201,7 +202,7 @@ def test_finishing_late_in_the_course_does_not_send_the_student_back_to_the_star
     )
 
     assert recommended(result) == [
-        ("vectors", {"source": "system", "reason": "after_lit", "relatedUnitId": "trigonometry"})
+        ("vectors", {"source": "system", "reason": "start", "relatedUnitId": None})
     ]
 
 
@@ -213,7 +214,7 @@ def test_at_the_end_of_the_course_it_wraps_round_to_the_start() -> None:
     )
 
     assert recommended(result) == [
-        ("a", {"source": "system", "reason": "after_lit", "relatedUnitId": "c"})
+        ("a", {"source": "system", "reason": "start", "relatedUnitId": None})
     ]
 
 
@@ -225,7 +226,7 @@ def test_the_latest_lighting_decides_whatever_its_place() -> None:
     )
 
     assert recommended(result) == [
-        ("b", {"source": "system", "reason": "after_lit", "relatedUnitId": "a"})
+        ("b", {"source": "system", "reason": "start", "relatedUnitId": None})
     ]
 
 
@@ -238,7 +239,7 @@ def test_lightings_at_the_same_moment_go_to_the_furthest_in_the_course() -> None
     )
 
     assert recommended(result) == [
-        ("d", {"source": "system", "reason": "after_lit", "relatedUnitId": "c"})
+        ("d", {"source": "system", "reason": "start", "relatedUnitId": None})
     ]
 
 
@@ -287,7 +288,7 @@ def test_at_the_same_moment_this_subjects_own_lighting_wins() -> None:
     result = _two_subjects(same, same)
 
     assert recommended(result) == [
-        ("m2", {"source": "system", "reason": "after_lit", "relatedUnitId": "m1"})
+        ("m2", {"source": "system", "reason": "start", "relatedUnitId": None})
     ]
 
 
@@ -563,9 +564,9 @@ def test_a_lighting_comes_before_the_year() -> None:
     # The lighting still decides (`after_lit`), but since #813 among the stars
     # near the student's year: t7 is two years below year 9 (HarmoS 9 and 11).
     with_year = recommended(build_graded("grade_9_secondary", states=states, facts=facts))
-    assert with_year == [("t9a-s1", {"source": "system", "reason": "after_lit", "relatedUnitId": "t6-s1"})]
+    assert with_year == [("t9a-s1", {"source": "system", "reason": "start", "relatedUnitId": None})]
     assert recommended(build_graded(None, states=states, facts=facts)) == [
-        ("t7-s1", {"source": "system", "reason": "after_lit", "relatedUnitId": "t6-s1"})
+        ("t7-s1", {"source": "system", "reason": "start", "relatedUnitId": None})
     ]
 
 
@@ -613,14 +614,20 @@ def build_routed(
     wrong: dict[str, int] | None = None,
     lost: frozenset[str] = frozenset(),
     unlit: dict[str, tuple[str, ...]] | None = None,
+    lit_before: dict[str, tuple[str, ...]] | None = None,
 ) -> dict[str, Any]:
     """One chapter holding `course` in that order; every star not in `states` is ready.
 
-    `unlit` gives a star its unlit prerequisites, which keep it off the frontier.
+    `unlit` gives a star its unlit prerequisites, which keep it off the frontier;
+    `lit_before` its prerequisites that are lit.
     """
     unlit = unlit or {}
+    lit_before = lit_before or {}
     units = [
-        _graded_unit(unit_id, "t", index, before=list(unlit.get(unit_id, ())))
+        _graded_unit(
+            unit_id, "t", index,
+            before=[*unlit.get(unit_id, ()), *lit_before.get(unit_id, ())],
+        )
         for index, unit_id in enumerate(course)
     ]
     return km.build_map(
@@ -667,7 +674,7 @@ def test_after_a_lighting_the_next_star_is_not_two_years_below_the_student() -> 
     )
     [(unit_id, recommendation)] = recommended(result)
     assert YEARS[unit_id] >= 11 - 1
-    assert recommendation == {"source": "system", "reason": "after_lit", "relatedUnitId": lit}
+    assert recommendation == {"source": "system", "reason": "start", "relatedUnitId": None}
     assert unit_id == FUNCTIONS[0]
 
 
@@ -689,7 +696,7 @@ def test_with_nothing_near_the_students_year_left_the_next_is_the_nearest_below(
         facts=[fact(lit, "2026-12-01T10:00:00+00:00")],
     )
     assert recommended(result) == [
-        (PLANE[0], {"source": "system", "reason": "after_lit", "relatedUnitId": lit})
+        (PLANE[0], {"source": "system", "reason": "start", "relatedUnitId": None})
     ]
 
 
@@ -710,7 +717,7 @@ def test_after_a_lighting_the_recommendation_lands_on_the_first_unlit_star_of_it
     )
     [(unit_id, recommendation)] = recommended(result)
     assert unit_id == FUNCTIONS[0]
-    assert recommendation == {"source": "system", "reason": "after_lit", "relatedUnitId": lit}
+    assert recommendation == {"source": "system", "reason": "start", "relatedUnitId": None}
     assert unlit_before_on_its_route(result, unit_id) == []
 
 
@@ -753,7 +760,7 @@ def test_a_star_near_the_year_is_recommended_off_the_frontier_before_one_far_bel
         unlit={unit_id: (PLANE[0],) for unit_id in FUNCTIONS},
     )
     assert recommended(result) == [
-        (FUNCTIONS[0], {"source": "system", "reason": "after_lit", "relatedUnitId": lit})
+        (FUNCTIONS[0], {"source": "system", "reason": "start", "relatedUnitId": None})
     ]
 
 
@@ -796,7 +803,7 @@ def test_a_star_off_the_frontier_gives_way_to_its_unlit_prerequisite_within_reac
         unlit={"r11": ("t10",), "t10": ("p9",)},
     )
     assert recommended(result) == [
-        ("t10", {"source": "system", "reason": "after_lit", "relatedUnitId": lit})
+        ("t10", {"source": "system", "reason": "start", "relatedUnitId": None})
     ]
 
 
@@ -823,3 +830,57 @@ def test_a_star_with_evidence_of_a_gap_keeps_its_place_on_the_route() -> None:
 def test_grade_is_said_only_of_a_star_in_the_students_year() -> None:
     assert recommended(build_routed("grade_9_secondary", FUNCTIONS[2:], {})) == [by_grade(FUNCTIONS[2])]
     assert recommended(build_routed("grade_9_secondary", FUNCTIONS, {}))[0][1]["reason"] == "start"
+
+
+# ── second review of #813: evidence opens only what is below; true reasons
+
+
+@pytest.mark.parametrize("gap", [{"lost": frozenset({QUADRATICS[-1]})}, {"wrong": {QUADRATICS[-1]: 1}}])
+def test_evidence_does_not_lift_the_year_limit_upwards(gap: dict[str, Any]) -> None:
+    """A year 8 student tried the year 11 quadratic equations and lost: still not
+    recommended while year 9 is open, its prerequisites unlit."""
+    lit = TRAVEL[3]
+    result = build_routed(
+        "grade_6_primary", (lit, QUADRATICS[-1], QUADRATICS[0], PLANE[0]), {lit: LIT},
+        facts=[fact(lit, "2026-12-01T10:00:00+00:00")],
+        unlit={QUADRATICS[-1]: (QUADRATICS[0],), QUADRATICS[0]: (PLANE[0],)}, **gap,
+    )
+    assert [item for item, _ in recommended(result)] == [QUADRATICS[0]]
+
+
+def test_a_star_with_evidence_still_gives_way_to_its_prerequisite_within_reach() -> None:
+    lit = QUADRATICS[-1]
+    result = build_routed(
+        "grade_9_secondary", (lit, "o11", "t10", "p9"), {lit: LIT},
+        facts=[fact(lit, "2026-12-01T10:00:00+00:00")],
+        unlit={"o11": ("t10",), "t10": ("p9",)}, wrong={"o11": 2},
+    )
+    assert [item for item, _ in recommended(result)] == ["t10"]
+
+
+def test_a_star_that_does_not_follow_the_lighting_is_not_said_to() -> None:
+    """Course order, not a successor: `start`, naming no star."""
+    lit = QUADRATICS[-1]
+    result = build_routed(
+        "grade_9_secondary", (*PLANE, *FUNCTIONS, lit), {lit: LIT},
+        facts=[fact(lit, "2026-12-01T10:00:00+00:00")],
+    )
+    assert recommended(result) == [by_start(FUNCTIONS[0])]
+
+
+def test_a_successor_that_stays_where_it_is_follows_the_lighting() -> None:
+    lit = FUNCTIONS[0]
+    result = build_routed(
+        "grade_9_secondary", FUNCTIONS, {lit: LIT}, facts=[fact(lit, "2026-12-01T10:00:00+00:00")],
+        lit_before={FUNCTIONS[2]: (lit,)},
+    )
+    # FUNCTIONS[2] builds on the star just lit, but lands on FUNCTIONS[1], first
+    # unlit on the route, which does not: `start`.
+    assert recommended(result) == [by_start(FUNCTIONS[1])]
+    alone = build_routed(
+        "grade_9_secondary", (lit, FUNCTIONS[2]), {lit: LIT},
+        facts=[fact(lit, "2026-12-01T10:00:00+00:00")], lit_before={FUNCTIONS[2]: (lit,)},
+    )
+    assert recommended(alone) == [
+        (FUNCTIONS[2], {"source": "system", "reason": "after_lit", "relatedUnitId": lit})
+    ]
