@@ -461,8 +461,9 @@ def test_a_new_student_in_year_9_starts_at_the_first_star_of_year_9() -> None:
 
 
 def test_a_year_with_no_chapter_of_its_own_starts_at_the_latest_year_before_it() -> None:
-    # Year 8 has no chapter: year 7 is the latest before it.
-    assert recommended(build_graded("grade_8_secondary")) == [by_grade("t7-s1")]
+    # Year 8 has no chapter: year 7 is the latest before it. Not where the
+    # student's year group starts, so not said to be (#813).
+    assert recommended(build_graded("grade_8_secondary")) == [by_start("t7-s1")]
 
 
 def test_the_first_star_of_that_year_is_taken_not_the_last_chapter_of_it() -> None:
@@ -515,8 +516,9 @@ def test_lower_secondary_with_no_year_given_starts_at_its_first_year() -> None:
 
 
 def test_upper_secondary_starts_at_the_latest_year_the_sky_has() -> None:
-    """#419: a Gymnasium student is older than every chapter here, not unplaced."""
-    assert recommended(build_graded("grade_secondary_ii")) == [by_grade("t9a-s1")]
+    """#419: a Gymnasium student is older than every chapter here, not unplaced;
+    the star is not of their year, so it is `start` (#813)."""
+    assert recommended(build_graded("grade_secondary_ii")) == [by_start("t9a-s1")]
 
 
 def test_a_legacy_spelling_the_profile_can_read_counts_as_its_year() -> None:
@@ -584,9 +586,17 @@ FUNCTIONS = ("gleichungen-funktionsbegriff-und-darstellungen", "gleichungen-line
 QUADRATICS = ("gleichungen-rechnen-mit-polynomen", "gleichungen-binomische-formeln-und-faktorisieren",
               "gleichungen-bruchterme-und-bruchgleichungen", "zahlen-rechnen-mit-quadratwurzeln",
               "gleichungen-quadratische-gleichungen")
-YEAR_CODE = {3: "grade_1_primary", 9: "grade_7_secondary", 10: "grade_8_secondary",
-             11: "grade_9_secondary", 12: "grade_secondary_ii"}
+#: english-travel: years 12, 12, 5, 8, 12, 8, 8, 10.
+TRAVEL = ("englisch-unterwegs-bahnreisen-und-seereisen", "englisch-unterwegs-kulturelle-vielfalt-und-austausch",
+          "englisch-unterwegs-laender-sprachen-und-umgangsformen", "englisch-unterwegs-orte-in-der-stadt-und-wege",
+          "englisch-unterwegs-reisen-planen-und-sehenswuerdigkeiten", "englisch-unterwegs-verkehrsmittel-und-schulweg",
+          "englisch-unterwegs-von-ausfluegen-und-ferien-erzaehlen", "englisch-alltag-von-frueher-erzaehlen")
+YEAR_CODE = {3: "grade_1_primary", 5: "grade_3_primary", 8: "grade_6_primary", 9: "grade_7_secondary",
+             10: "grade_8_secondary", 11: "grade_9_secondary", 12: "grade_secondary_ii"}
 YEARS = {
+    **dict(zip(TRAVEL, (12, 12, 5, 8, 12, 8, 8, 10))),
+    # Stars on no planet, for the prerequisites alone.
+    "p9": 9, "t10": 10, "r11": 11, "s12": 12, "o11": 11,
     **{unit_id: 3 for unit_id in PLANE},
     **dict(zip(FUNCTIONS, (10, 10, 11, 11))),
     **dict(zip(QUADRATICS, (9, 10, 10, 10, 11))),
@@ -684,11 +694,12 @@ def test_with_nothing_near_the_students_year_left_the_next_is_the_nearest_below(
 
 
 def test_a_new_student_lands_on_the_first_unlit_star_of_the_route() -> None:
-    """Year 11's first star is the third on its planet; the two before it are year 10."""
+    """Year 11's first star is the third on its planet; the two before it are year 10.
+    The landing is not where year 11 starts, so the reason says only `start`."""
     result = build_routed("grade_9_secondary", FUNCTIONS, {})
     [(unit_id, recommendation)] = recommended(result)
     assert unit_id == FUNCTIONS[0]
-    assert recommendation["reason"] == "grade"
+    assert recommendation["reason"] == "start"
     assert unlit_before_on_its_route(result, unit_id) == []
 
 
@@ -754,3 +765,61 @@ def test_a_star_within_a_year_comes_before_one_further_ahead() -> None:
         facts=[fact(lit, "2026-12-01T10:00:00+00:00")],
     )
     assert [item for item, _ in recommended(result)] == [QUADRATICS[0]]
+
+
+# ── review of #813: an upper limit, prerequisites within reach, evidence, reason
+
+
+def test_landing_passes_over_stars_more_than_a_year_above_the_student() -> None:
+    """english-travel begins with two year 12 stars: a year 5 student stays on the year 5 one."""
+    result = build_routed("grade_3_primary", TRAVEL, {})
+    assert recommended(result) == [by_grade(TRAVEL[2])]
+
+
+def test_with_nothing_within_reach_on_the_route_the_picked_star_stays() -> None:
+    """A year 9 student lit the first year 8 star; what comes before it on the
+    route is year 12 or year 5, so the next year 8 one is where they go."""
+    lit = TRAVEL[3]
+    result = build_routed(
+        "grade_7_secondary", TRAVEL, {lit: LIT}, facts=[fact(lit, "2026-12-01T10:00:00+00:00")]
+    )
+    assert [item for item, _ in recommended(result)] == [TRAVEL[5]]
+
+
+def test_a_star_off_the_frontier_gives_way_to_its_unlit_prerequisite_within_reach() -> None:
+    """r11 waits for t10, which waits for p9: a year 11 student goes to t10, not
+    r11, and not on to p9, two years below."""
+    lit = QUADRATICS[-1]
+    result = build_routed(
+        "grade_9_secondary", (lit, "r11", "t10", "p9"), {lit: LIT},
+        facts=[fact(lit, "2026-12-01T10:00:00+00:00")],
+        unlit={"r11": ("t10",), "t10": ("p9",)},
+    )
+    assert recommended(result) == [
+        ("t10", {"source": "system", "reason": "after_lit", "relatedUnitId": lit})
+    ]
+
+
+def test_the_students_own_year_comes_before_the_year_above() -> None:
+    """s12 is next in the course, o11 after it, both waiting for something two years below."""
+    lit = QUADRATICS[-1]
+    result = build_routed(
+        "grade_9_secondary", (lit, "s12", "o11", "p9"), {lit: LIT},
+        facts=[fact(lit, "2026-12-01T10:00:00+00:00")],
+        unlit={"s12": ("p9",), "o11": ("p9",)},
+    )
+    assert [item for item, _ in recommended(result)] == ["o11"]
+
+
+def test_a_star_with_evidence_of_a_gap_keeps_its_place_on_the_route() -> None:
+    lit = QUADRATICS[-1]
+    result = build_routed(
+        "grade_9_secondary", (*PLANE, lit), {lit: LIT},
+        facts=[fact(lit, "2026-12-01T10:00:00+00:00")], wrong={PLANE[1]: 3},
+    )
+    assert [item for item, _ in recommended(result)] == [PLANE[1]]
+
+
+def test_grade_is_said_only_of_a_star_in_the_students_year() -> None:
+    assert recommended(build_routed("grade_9_secondary", FUNCTIONS[2:], {})) == [by_grade(FUNCTIONS[2])]
+    assert recommended(build_routed("grade_9_secondary", FUNCTIONS, {}))[0][1]["reason"] == "start"
