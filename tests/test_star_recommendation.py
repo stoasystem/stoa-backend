@@ -8,9 +8,12 @@ subject, at most one, only in a subject the student takes:
 2. else after the latest lighting - this subject's own, or another subject's
    whose successor is here (ties: furthest in the course; this subject's own
    over another's): its successor on the frontier, else the next frontier star
-   after it in the course, wrapping round - `after_lit`;
-3. else the first frontier star - `start`.
+   after it in the course, wrapping round - `after_lit`; since #813 only among
+   stars no more than a year below the student's, unless there is a gap;
+3. else by the student's year (#310) - `grade`, else the first frontier
+   star - `start`.
 
+What 2 and 3 pick lands on the first unlit star of its planet's route (#813).
 The frontier is what is not lit and has every prerequisite lit.
 """
 
@@ -555,6 +558,199 @@ def test_a_lighting_comes_before_the_year() -> None:
         "t9b-s1": judged("t9b-s1", READY),
     }
     facts = [fact("t6-s1", "2026-11-01T10:00:00+00:00")]
+    # The lighting still decides (`after_lit`), but since #813 among the stars
+    # near the student's year: t7 is two years below year 9 (HarmoS 9 and 11).
     with_year = recommended(build_graded("grade_9_secondary", states=states, facts=facts))
-    assert with_year == [("t7-s1", {"source": "system", "reason": "after_lit", "relatedUnitId": "t6-s1"})]
-    assert with_year == recommended(build_graded(None, states=states, facts=facts))
+    assert with_year == [("t9a-s1", {"source": "system", "reason": "after_lit", "relatedUnitId": "t6-s1"})]
+    assert recommended(build_graded(None, states=states, facts=facts)) == [
+        ("t7-s1", {"source": "system", "reason": "after_lit", "relatedUnitId": "t6-s1"})
+    ]
+
+
+# ── 4. the year after a lighting, and the route of a planet (#813) ───────────
+#
+# The stars are real ones, so their planet and its route come from
+# `constellation_zones.json`; their years come from the practice sets given
+# here (HarmoS years, as the map reads them). Year 11 is `grade_9_secondary`,
+# year 12 upper secondary.
+
+#: math-plane-shapes, year 3 throughout.
+PLANE = ("geometrie-ebene-figuren-und-vielecke", "geometrie-koerper-ansichten-und-netze",
+         "geometrie-lage-richtung-und-koordinaten")
+#: math-functions-basics: years 10, 10, 11, 11.
+FUNCTIONS = ("gleichungen-funktionsbegriff-und-darstellungen", "gleichungen-lineare-funktionen",
+             "gleichungen-quadratische-funktionen", "gleichungen-umgekehrt-proportionale-funktionen")
+#: math-quadratics: years 9, 10, 10, 10, 11.
+QUADRATICS = ("gleichungen-rechnen-mit-polynomen", "gleichungen-binomische-formeln-und-faktorisieren",
+              "gleichungen-bruchterme-und-bruchgleichungen", "zahlen-rechnen-mit-quadratwurzeln",
+              "gleichungen-quadratische-gleichungen")
+YEAR_CODE = {3: "grade_1_primary", 9: "grade_7_secondary", 10: "grade_8_secondary",
+             11: "grade_9_secondary", 12: "grade_secondary_ii"}
+YEARS = {
+    **{unit_id: 3 for unit_id in PLANE},
+    **dict(zip(FUNCTIONS, (10, 10, 11, 11))),
+    **dict(zip(QUADRATICS, (9, 10, 10, 10, 11))),
+}
+
+
+def build_routed(
+    grade: str | None,
+    course: tuple[str, ...],
+    states: dict[str, mastery.LearningState],
+    *,
+    facts: list[mastery.LitFact] = (),
+    evidence: dict[str, str] | None = None,
+    wrong: dict[str, int] | None = None,
+    lost: frozenset[str] = frozenset(),
+    unlit: dict[str, tuple[str, ...]] | None = None,
+) -> dict[str, Any]:
+    """One chapter holding `course` in that order; every star not in `states` is ready.
+
+    `unlit` gives a star its unlit prerequisites, which keep it off the frontier.
+    """
+    unlit = unlit or {}
+    units = [
+        _graded_unit(unit_id, "t", index, before=list(unlit.get(unit_id, ())))
+        for index, unit_id in enumerate(course)
+    ]
+    return km.build_map(
+        subject_id="math",
+        catalog={
+            "subjects": [{"id": "math", "name": "math", "order": 0}],
+            "topics": [{"id": "t", "subjectId": "math", "title": "t", "order": 0, "gradeLevel": ""}],
+            "units": units,
+            "lessons": [
+                {"id": unit_id + "-1", "unitId": unit_id, "gradeLevel": YEAR_CODE[YEARS[unit_id]]}
+                for unit_id in course
+            ],
+        },
+        unit_states={
+            unit_id: judged(unit_id, states.get(unit_id, READY), unlit=unlit.get(unit_id, ()))
+            for unit_id in course
+        },
+        review_due_by_unit={},
+        streak_days=0,
+        score=0,
+        enrolled_subject_ids=frozenset({"math"}),
+        lit_facts={item.unit_id: item for item in facts},
+        last_evidence_by_unit=evidence or {},
+        student_grade=grade,
+        wrong_answers_by_unit=wrong,
+        star_quiz_lost=lost,
+    )
+
+
+def unlit_before_on_its_route(result: dict[str, Any], unit_id: str) -> list[str]:
+    state = {star["unitId"]: star["state"] for star in result["stars"]}
+    zone = next(zone for zone in result["zones"] if unit_id in zone["unitIds"])
+    route = zone["unitIds"]
+    return [item for item in route[: route.index(unit_id)] if state[item] != "lit"]
+
+
+def test_after_a_lighting_the_next_star_is_not_two_years_below_the_student() -> None:
+    """The ticket's case: a year 11 student lights the quadratic equations and was
+    sent to year 3, the course order having run out of stars after it."""
+    lit = QUADRATICS[-1]
+    result = build_routed(
+        "grade_9_secondary", (*PLANE, *FUNCTIONS, lit), {lit: LIT},
+        facts=[fact(lit, "2026-12-01T10:00:00+00:00")],
+    )
+    [(unit_id, recommendation)] = recommended(result)
+    assert YEARS[unit_id] >= 11 - 1
+    assert recommendation == {"source": "system", "reason": "after_lit", "relatedUnitId": lit}
+    assert unit_id == FUNCTIONS[0]
+
+
+def test_a_star_two_years_below_is_still_recommended_with_evidence_of_a_gap() -> None:
+    lit = QUADRATICS[-1]
+    for gap in ({"wrong": {PLANE[0]: 2}}, {"lost": frozenset({PLANE[0]})}):
+        result = build_routed(
+            "grade_9_secondary", (*PLANE, *FUNCTIONS, lit), {lit: LIT},
+            facts=[fact(lit, "2026-12-01T10:00:00+00:00")], **gap,
+        )
+        assert [item for item, _ in recommended(result)] == [PLANE[0]]
+
+
+def test_with_nothing_near_the_students_year_left_the_next_is_the_nearest_below() -> None:
+    """Only year 3 is left to a year 11 student: that is where they go, not nowhere."""
+    lit = QUADRATICS[-1]
+    result = build_routed(
+        "grade_9_secondary", (*PLANE, lit), {lit: LIT},
+        facts=[fact(lit, "2026-12-01T10:00:00+00:00")],
+    )
+    assert recommended(result) == [
+        (PLANE[0], {"source": "system", "reason": "after_lit", "relatedUnitId": lit})
+    ]
+
+
+def test_a_new_student_lands_on_the_first_unlit_star_of_the_route() -> None:
+    """Year 11's first star is the third on its planet; the two before it are year 10."""
+    result = build_routed("grade_9_secondary", FUNCTIONS, {})
+    [(unit_id, recommendation)] = recommended(result)
+    assert unit_id == FUNCTIONS[0]
+    assert recommendation["reason"] == "grade"
+    assert unlit_before_on_its_route(result, unit_id) == []
+
+
+def test_after_a_lighting_the_recommendation_lands_on_the_first_unlit_star_of_its_route() -> None:
+    lit = FUNCTIONS[2]
+    result = build_routed(
+        "grade_9_secondary", FUNCTIONS, {lit: LIT}, facts=[fact(lit, "2026-12-01T10:00:00+00:00")]
+    )
+    [(unit_id, recommendation)] = recommended(result)
+    assert unit_id == FUNCTIONS[0]
+    assert recommendation == {"source": "system", "reason": "after_lit", "relatedUnitId": lit}
+    assert unlit_before_on_its_route(result, unit_id) == []
+
+
+def test_without_a_year_the_recommendation_still_lands_on_the_first_unlit_star() -> None:
+    lit = FUNCTIONS[2]
+    result = build_routed(None, FUNCTIONS, {lit: LIT}, facts=[fact(lit, "2026-12-01T10:00:00+00:00")])
+    assert [item for item, _ in recommended(result)] == [FUNCTIONS[0]]
+
+
+def test_landing_passes_over_stars_two_years_below_the_student() -> None:
+    """Where the two rules meet, the year wins: an upper secondary student on the
+    quadratics planet is not sent back to its year 9 first star."""
+    lit = QUADRATICS[2]
+    result = build_routed(
+        "grade_secondary_ii", QUADRATICS, {lit: LIT}, facts=[fact(lit, "2026-12-01T10:00:00+00:00")]
+    )
+    [(unit_id, _)] = recommended(result)
+    assert unit_id == QUADRATICS[-1]
+    assert unlit_before_on_its_route(result, unit_id) == list(QUADRATICS[:2]) + [QUADRATICS[3]]
+
+
+def test_you_were_last_here_is_unchanged_below_the_year_and_behind_unlit_stars() -> None:
+    """stoa-frontend#474: the star in progress is recommended wherever it is."""
+    result = build_routed(
+        "grade_9_secondary", (*PLANE, *FUNCTIONS), {PLANE[1]: IN_PROGRESS},
+        evidence={PLANE[1]: "2026-12-01T10:00:00+00:00"},
+    )
+    assert recommended(result) == [
+        (PLANE[1], {"source": "system", "reason": "in_progress", "relatedUnitId": None})
+    ]
+
+
+def test_a_star_near_the_year_is_recommended_off_the_frontier_before_one_far_below() -> None:
+    """With one star lit, most stars of a year 11 student's own years wait for a
+    prerequisite: a prerequisite is advice (ADR 0004), the year is not."""
+    lit = QUADRATICS[-1]
+    result = build_routed(
+        "grade_9_secondary", (*PLANE, *FUNCTIONS, lit), {lit: LIT},
+        facts=[fact(lit, "2026-12-01T10:00:00+00:00")],
+        unlit={unit_id: (PLANE[0],) for unit_id in FUNCTIONS},
+    )
+    assert recommended(result) == [
+        (FUNCTIONS[0], {"source": "system", "reason": "after_lit", "relatedUnitId": lit})
+    ]
+
+
+def test_a_star_within_a_year_comes_before_one_further_ahead() -> None:
+    """A year 9 student: the year 11 star next in the course waits for the year 9 one."""
+    lit = PLANE[0]
+    result = build_routed(
+        "grade_7_secondary", (lit, QUADRATICS[-1], QUADRATICS[0]), {lit: LIT},
+        facts=[fact(lit, "2026-12-01T10:00:00+00:00")],
+    )
+    assert [item for item, _ in recommended(result)] == [QUADRATICS[0]]

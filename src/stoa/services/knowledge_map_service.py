@@ -201,6 +201,17 @@ def _start_for_year(
     return next(star for star in open_stars if star_years.get(star["unitId"]) == year)
 
 
+#: How far below the student's own year a star may be and still be
+#: recommended without evidence of a gap (#813): one year back is revision,
+#: two is a different stage of school.
+YEARS_BELOW_WITHOUT_A_GAP = 1
+
+
+def _has_gap(star: Mapping[str, Any]) -> bool:
+    """Evidence that the student needs this star after all (#762): a wrong answer or a lost quiz."""
+    return int(star.get("wrongAnswers") or 0) > 0 or bool(star.get("starQuizLost"))
+
+
 def _recommendation(
     stars: Sequence[dict[str, Any]],
     *,
@@ -211,32 +222,88 @@ def _recommendation(
     evidence: Mapping[str, str],
     student_year: int | None = None,
     star_years: Mapping[str, int] | None = None,
+    routes: Mapping[str, Sequence[str]] | None = None,
 ) -> tuple[dict[str, Any], str, str | None] | None:
     """The star one subject recommends, why, and after which lighting (#164).
 
-    Decided in stoa-frontend#474: the recommendation follows the student.
-    ``stars`` is the whole sky in course order (subject, chapter, unit).
+    Decided in stoa-frontend#474, changed by #813: the recommendation follows
+    the student, keeps to their year and starts a planet where its route does.
+    ``stars`` is the whole sky in course order (subject, chapter, unit);
+    ``routes`` gives each star the stars of its planet in the order they are
+    learnt (`constellation_zones`).
 
     1. A star in progress, the one with the latest evidence (ties: earlier in
-       the course), whatever its prerequisites: `in_progress`.
+       the course), whatever its prerequisites and its year: `in_progress`.
+       Nothing below applies to it.
     2. Else after the latest lighting - this subject's own, or another's whose
        successor is here (ties: furthest in the course, this subject's own
        first; a backfilled lighting counts): its successor on the frontier
        that comes first in the course, else this subject's next frontier star
-       after it, wrapping round: `after_lit`.
+       after it, wrapping round: `after_lit`. For a student whose year group
+       can be read, the year comes first (#813): a successor within a year of
+       theirs; else, in that course order, a frontier star within a year, an
+       unlit star within a year (off the frontier: a prerequisite is advice,
+       ADR 0004), a frontier star further ahead; only then the frontier stars
+       of the nearest year below that is left. Another subject's lighting
+       leads only to a successor that is *near*.
     3. Else, for a student whose year group can be read, the first star of
        that year in the course, else the first of the latest year before it,
        on the frontier or not: `grade` (#310).
        Else the first frontier star: `start`.
 
+    A star picked by 2 or 3 then lands on the first unlit star of its route
+    (#813), so the planet never shows unlit places before the next step; a
+    prerequisite is advice, so that star need not be on the frontier. Where
+    that first star is not near the student's year, it is passed over: the
+    year wins, and the landing is the first unlit star of the route that is
+    near it, or no further back than the star picked.
+
+    *Near* is at most `YEARS_BELOW_WITHOUT_A_GAP` years below the student's
+    year, or with no year, or with evidence of a gap (`_has_gap`). Stars above
+    the student's year are near.
+
     The frontier is what is not lit and has every prerequisite of its own
     subject lit; a prerequisite in another subject is drawn and reported
     unlit, but keeps no star off the frontier (stoa-backend#752). Apart from
-    rules 1 and 3 by year, only frontier stars are recommended.
+    rule 1, rule 3 by year and the landing, only frontier stars are recommended.
     """
     position = {star["unitId"]: index for index, star in enumerate(stars)}
     mine = [star for star in stars if subject_of(star) == subject_id]
     by_id = {star["unitId"]: star for star in stars}
+    years = star_years or {}
+
+    def year_of(star: Mapping[str, Any]) -> int | None:
+        return years.get(star["unitId"])
+
+    def near(star: Mapping[str, Any], *, floor: int | None = None) -> bool:
+        year = year_of(star)
+        if student_year is None or year is None or _has_gap(star):
+            return True
+        lowest = student_year - YEARS_BELOW_WITHOUT_A_GAP
+        return year >= (lowest if floor is None else min(lowest, floor))
+
+    def within_a_year(star: Mapping[str, Any]) -> bool:
+        # Near, and no more than a year ahead either.
+        year = year_of(star)
+        return near(star) and (
+            student_year is None or year is None or year <= student_year + 1
+        )
+
+    def landed(star: dict[str, Any]) -> dict[str, Any]:
+        # The first unlit star on its planet's route that is near the student,
+        # never one further back in school than the star picked.
+        for unit_id in (routes or {}).get(star["unitId"], ()):
+            if unit_id == star["unitId"]:
+                break
+            on_route = by_id.get(unit_id)
+            if (
+                on_route is not None
+                and subject_of(on_route) == subject_id
+                and on_route["state"] != "lit"
+                and near(on_route, floor=year_of(star))
+            ):
+                return on_route
+        return star
 
     in_progress = [star for star in mine if star["state"] == "in_progress"]
     if in_progress:
@@ -265,14 +332,37 @@ def _recommendation(
         following = [
             by_id[unit_id] for unit_id in successors.get(lit_id, ()) if unit_id in frontier_ids
         ]
-        if following:
-            return min(following, key=lambda star: position[star["unitId"]])
-        if subject_of(by_id[lit_id]) != subject_id:
-            return None
-        # The course order, from the star after this one, round to the start.
+        own = subject_of(by_id[lit_id]) == subject_id
         place = position[lit_id]
-        later = [star for star in frontier if position[star["unitId"]] > place]
-        return (later or frontier)[0]
+
+        def next_of(candidates: Sequence[dict[str, Any]]) -> dict[str, Any]:
+            # The course order, from the star after this one, round to the start.
+            later = [star for star in candidates if position[star["unitId"]] > place]
+            return (later or list(candidates))[0]
+
+        if student_year is None:
+            if following:
+                return min(following, key=lambda star: position[star["unitId"]])
+            return next_of(frontier) if own else None
+        in_band = [star for star in following if within_a_year(star)]
+        if in_band:
+            return min(in_band, key=lambda star: position[star["unitId"]])
+        if not own:
+            ahead = [star for star in following if near(star)]
+            return min(ahead, key=lambda star: position[star["unitId"]]) if ahead else None
+        # Near the student's year: on the frontier, else off it (a prerequisite
+        # is advice, ADR 0004); then further ahead; only then the nearest year
+        # below that is left.
+        unlit = [star for star in mine if star["state"] != "lit"]
+        for candidates in (
+            [star for star in frontier if within_a_year(star)],
+            [star for star in unlit if within_a_year(star)],
+            [star for star in frontier if near(star)],
+        ):
+            if candidates:
+                return next_of(candidates)
+        nearest = max(year_of(star) or 0 for star in frontier)
+        return next_of([star for star in frontier if (year_of(star) or 0) == nearest])
 
     def lit_at(star: Mapping[str, Any]) -> str:
         fact = facts.get(star["unitId"])
@@ -295,11 +385,11 @@ def _recommendation(
     for lit in lightings:
         following = after(lit["unitId"])
         if following is not None:
-            return following, "after_lit", lit["unitId"]
-    by_year = _start_for_year(mine, student_year=student_year, star_years=star_years or {})
+            return landed(following), "after_lit", lit["unitId"]
+    by_year = _start_for_year(mine, student_year=student_year, star_years=years)
     if by_year is not None:
-        return by_id[by_year["unitId"]], "grade", None
-    return frontier[0], "start", None
+        return landed(by_id[by_year["unitId"]]), "grade", None
+    return landed(frontier[0]), "start", None
 
 
 def build_map(
@@ -464,6 +554,10 @@ def build_map(
         for before in unit.get("prerequisiteUnitIds") or ():
             successors.setdefault(str(before), []).append(str(unit.get("id") or ""))
     student_year = _school_year(learning_profile_service.resolve_grade_code(student_grade))
+    # Each star's planet, as the stars of its route in the order they are learnt (#813).
+    routes = {
+        unit_id: zone["units"] for zone in constellation_zones.zones() for unit_id in zone["units"]
+    }
     for galaxy in galaxies:
         if not galaxy["enrolled"]:
             continue
@@ -476,6 +570,7 @@ def build_map(
             evidence=last_evidence_by_unit or {},
             student_year=student_year,
             star_years=star_years,
+            routes=routes,
         )
         if picked is not None:
             star, reason, related = picked
