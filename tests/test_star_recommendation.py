@@ -597,7 +597,7 @@ YEAR_CODE = {3: "grade_1_primary", 5: "grade_3_primary", 8: "grade_6_primary", 9
 YEARS = {
     **dict(zip(TRAVEL, (12, 12, 5, 8, 12, 8, 8, 10))),
     # Stars on no planet, for the prerequisites alone.
-    "p9": 9, "t10": 10, "r11": 11, "s12": 12, "o11": 11,
+    "p9": 9, "t10": 10, "r11": 11, "s12": 12, "o11": 11, "x5": 5,
     **{unit_id: 3 for unit_id in PLANE},
     **dict(zip(FUNCTIONS, (10, 10, 11, 11))),
     **dict(zip(QUADRATICS, (9, 10, 10, 10, 11))),
@@ -883,4 +883,107 @@ def test_a_successor_that_stays_where_it_is_follows_the_lighting() -> None:
     )
     assert recommended(alone) == [
         (FUNCTIONS[2], {"source": "system", "reason": "after_lit", "relatedUnitId": lit})
+    ]
+
+
+# ── the current planet first (#813, decided by the product owner) ────────────
+#
+# The current planet is that of the star lit last in the subject. While it has
+# an unlit star within reach of the student's year, the next step is there, in
+# route order; a star still gives way to its prerequisite within reach, and
+# after that detour the student goes back to the planet they left.
+
+T0 = "2026-12-01T10:00:00+00:00"
+T1 = "2026-12-01T11:00:00+00:00"
+
+
+def test_the_planet_of_the_last_lighting_is_finished_first() -> None:
+    """The course order would go on to the quadratics; the functions planet still
+    has a year 11 star."""
+    lit = FUNCTIONS[2]
+    result = build_routed(
+        "grade_9_secondary", (lit, QUADRATICS[4], FUNCTIONS[3]), {lit: LIT}, facts=[fact(lit, T0)]
+    )
+    assert recommended(result) == [by_start(FUNCTIONS[3])]
+
+
+def test_stars_out_of_reach_on_the_planet_are_skipped_not_waited_for() -> None:
+    lit = TRAVEL[2]
+    result = build_routed("grade_3_primary", (*TRAVEL, "x5"), {lit: LIT}, facts=[fact(lit, T0)])
+    assert [item for item, _ in recommended(result)] == ["x5"]
+
+
+COURSE = (QUADRATICS[1], QUADRATICS[2], FUNCTIONS[0], FUNCTIONS[1], FUNCTIONS[2])
+
+
+def test_the_next_star_on_the_planet_gives_way_to_a_prerequisite_on_another() -> None:
+    lit = FUNCTIONS[0]
+    result = build_routed(
+        "grade_9_secondary", COURSE, {lit: LIT}, facts=[fact(lit, T0)],
+        unlit={FUNCTIONS[1]: (QUADRATICS[1],), QUADRATICS[2]: (QUADRATICS[1],)},
+    )
+    assert recommended(result) == [by_start(QUADRATICS[1])]
+
+
+def test_after_the_detour_the_student_goes_back_to_the_planet_they_left() -> None:
+    """The prerequisite lit, its own planet's next star comes first in the course
+    and builds on it too: the student still goes back to the functions."""
+    result = build_routed(
+        "grade_9_secondary", COURSE, {FUNCTIONS[0]: LIT, QUADRATICS[1]: LIT},
+        facts=[fact(FUNCTIONS[0], T0), fact(QUADRATICS[1], T1)],
+        lit_before={FUNCTIONS[1]: (QUADRATICS[1],), QUADRATICS[2]: (QUADRATICS[1],)},
+    )
+    assert recommended(result) == [
+        (FUNCTIONS[1], {"source": "system", "reason": "after_lit", "relatedUnitId": QUADRATICS[1]})
+    ]
+
+
+def test_a_lighting_on_another_planet_that_was_no_detour_moves_the_student_there() -> None:
+    result = build_routed(
+        "grade_9_secondary", COURSE, {FUNCTIONS[0]: LIT, QUADRATICS[1]: LIT},
+        facts=[fact(FUNCTIONS[0], T0), fact(QUADRATICS[1], T1)],
+    )
+    assert [item for item, _ in recommended(result)] == [QUADRATICS[2]]
+
+
+def test_evidence_on_another_planet_waits_for_the_current_one() -> None:
+    """Chosen: evidence opens a star below the year, it does not jump the queue;
+    once the planet is done, the star is a candidate like any within reach."""
+    lit = FUNCTIONS[2]
+    result = build_routed(
+        "grade_9_secondary", (lit, QUADRATICS[3], FUNCTIONS[3]), {lit: LIT}, facts=[fact(lit, T0)],
+        lost=frozenset({QUADRATICS[3]}),
+    )
+    assert [item for item, _ in recommended(result)] == [FUNCTIONS[3]]
+
+
+def test_in_progress_still_comes_before_the_current_planet() -> None:
+    lit = FUNCTIONS[2]
+    result = build_routed(
+        "grade_9_secondary", (lit, QUADRATICS[4], FUNCTIONS[3]), {lit: LIT, QUADRATICS[4]: IN_PROGRESS},
+        facts=[fact(lit, T0)], evidence={QUADRATICS[4]: T1},
+    )
+    assert [item for item, _ in recommended(result)] == [QUADRATICS[4]]
+
+
+def test_a_star_landing_took_first_on_the_prerequisites_planet_is_a_detour_too() -> None:
+    """The functions need QUADRATICS[2]; landing took QUADRATICS[1] first. Lit,
+    that one is no prerequisite of anything on the functions planet, yet the
+    student is still on their way back there."""
+    result = build_routed(
+        "grade_9_secondary", (*QUADRATICS[1:4], FUNCTIONS[0], FUNCTIONS[1]),
+        {FUNCTIONS[0]: LIT, QUADRATICS[1]: LIT},
+        facts=[fact(FUNCTIONS[0], T0), fact(QUADRATICS[1], T1)],
+        unlit={FUNCTIONS[1]: (QUADRATICS[2],)},
+    )
+    # Still the prerequisite next, not QUADRATICS[3] for its own sake.
+    assert [item for item, _ in recommended(result)] == [QUADRATICS[2]]
+    done = build_routed(
+        "grade_9_secondary", (*QUADRATICS[1:4], FUNCTIONS[0], FUNCTIONS[1]),
+        {FUNCTIONS[0]: LIT, QUADRATICS[1]: LIT, QUADRATICS[2]: LIT},
+        facts=[fact(FUNCTIONS[0], T0), fact(QUADRATICS[1], T1), fact(QUADRATICS[2], "2026-12-01T12:00:00+00:00")],
+        lit_before={FUNCTIONS[1]: (QUADRATICS[2],)},
+    )
+    assert recommended(done) == [
+        (FUNCTIONS[1], {"source": "system", "reason": "after_lit", "relatedUnitId": QUADRATICS[2]})
     ]

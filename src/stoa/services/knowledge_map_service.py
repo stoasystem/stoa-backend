@@ -237,6 +237,15 @@ def _recommendation(
     1. A star in progress, the one with the latest evidence (ties: earlier in
        the course), whatever its prerequisites and its year: `in_progress`.
        Nothing below applies to it.
+    2a. Else, the current planet first (#813, decided by the product owner):
+       the planet of this subject's latest lighting - or, when that lighting
+       was a detour, the planet before it, so the student goes back. A
+       lighting is a detour when it, or a star after it on its planet's route
+       (where landing took the student first), is a prerequisite, through
+       stars within reach, of an unlit star within reach on that planet. As
+       long as it has an unlit star within reach, the first of them in route
+       order. A star with evidence on another planet waits for it: evidence
+       opens stars below the year, it does not jump the queue.
     2. Else after the latest lighting - this subject's own, or another's whose
        successor is here (ties: furthest in the course, this subject's own
        first; a backfilled lighting counts): its successor on the frontier
@@ -257,7 +266,7 @@ def _recommendation(
        (below) is of the student's year, `start` when it is not.
        Else the first frontier star: `start`.
 
-    A star picked by 2 or 3 then settles:
+    A star picked by 2a, 2 or 3 then settles:
 
     * it gives way to an unlit prerequisite of its own subject that is within
       reach, and that one to its own, and so on (the student's own year first,
@@ -434,6 +443,70 @@ def _recommendation(
         key=lambda star: (lit_at(star), subject_of(star) == subject_id, position[star["unitId"]]),
         reverse=True,
     )
+    # The current planet first (#813): the planet of the latest lighting in this
+    # subject, unless that lighting was a detour to a prerequisite of a star on
+    # the planet before it - then that planet, so the student goes back to it.
+    def planet(star: Mapping[str, Any]) -> str | None:
+        route = (routes or {}).get(star["unitId"])
+        return route[0] if route else None
+
+    def leads_to_unlit_on(start: Mapping[str, Any], home: str) -> bool:
+        # A prerequisite, through stars within reach, of an unlit star within reach on `home`.
+        seen: set[str] = set()
+        waiting = [start["unitId"]]
+        while waiting:
+            for unit_id in successors.get(waiting.pop(), ()):
+                after_it = by_id.get(unit_id)
+                if (
+                    after_it is None
+                    or unit_id in seen
+                    or subject_of(after_it) != subject_id
+                    or out_of_reach(after_it) != 0
+                ):
+                    continue
+                seen.add(unit_id)
+                if planet(after_it) == home and after_it["state"] != "lit":
+                    return True
+                waiting.append(unit_id)
+        return False
+
+    own_lightings = sorted(
+        (star for star in lightings if subject_of(star) == subject_id),
+        key=lambda star: (lit_at(star), position[star["unitId"]]),
+    )
+    def detour(lit: Mapping[str, Any], home: str) -> bool:
+        # The lighting, or a star after it on its planet's route (where landing
+        # took the student first), leads to an unlit star within reach on `home`.
+        route = list((routes or {}).get(lit["unitId"], ()))
+        rest = route[route.index(lit["unitId"]):]
+        return any(
+            unit_id in by_id and leads_to_unlit_on(by_id[unit_id], home) for unit_id in rest
+        )
+
+    home: str | None = None
+    for lit in own_lightings:
+        here = planet(lit)
+        if here is None or here == home:
+            continue
+        if home is None or not detour(lit, home):
+            home = here
+    if home is not None:
+        on_home = [
+            by_id[unit_id]
+            # A planet goes by the first star of its route, which has that route too.
+            for unit_id in (routes or {}).get(home, ())
+            if unit_id in by_id
+            and subject_of(by_id[unit_id]) == subject_id
+            and by_id[unit_id]["state"] != "lit"
+            and out_of_reach(by_id[unit_id]) == 0
+        ]
+        if on_home:
+            last = own_lightings[-1]["unitId"]
+            star = settled(on_home[0])
+            if star["unitId"] in successors.get(last, ()):
+                return star, "after_lit", last
+            return star, "start", None
+
     for lit in lightings:
         following = after(lit["unitId"])
         if following is not None:
