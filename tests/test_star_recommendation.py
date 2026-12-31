@@ -4,18 +4,23 @@ Against the pure `build_map`, as the rest of the read model's tests are. Per
 subject, at most one, only in a subject the student takes:
 
 1. a star in progress, the one with the latest evidence (ties: earlier in the
-   course), whatever its prerequisites - `in_progress`;
-2. else after the latest lighting - this subject's own, or another subject's
+   course), whatever its prerequisites and year - `in_progress`;
+2. else the current planet (#813): that of this subject's latest lighting,
+   or the planet a detour to a prerequisite left; its first unlit star within
+   a year of the student's, in route order;
+3. else after the latest lighting - this subject's own, or another subject's
    whose successor is here (ties: furthest in the course; this subject's own
    over another's): its successor on the frontier, else the next frontier star
-   after it in the course, wrapping round - `after_lit`; since #813 only among
-   stars no more than a year below the student's, unless there is a gap;
-   `after_lit` only where the star builds on the lighting, else `start`;
-3. else by the student's year (#310) - `grade`, else the first frontier
+   after it in the course, wrapping round; since #813 by the student's year
+   first, a star two or more years below only with evidence of a gap;
+4. else by the student's year (#310) - `grade`, else the first frontier
    star - `start`.
 
-What 2 and 3 pick lands on the first unlit star of its planet's route (#813).
-The frontier is what is not lit and has every prerequisite lit.
+What 2, 3 and 4 pick yields to an unlit prerequisite within reach, then lands
+on the first unlit star of its planet's route that is within reach (#813).
+Evidence does not jump the queue: it opens stars below the student's year.
+`after_lit` is said only of a star that builds on the latest lighting, else
+`start`. The frontier is what is not lit and has every prerequisite lit.
 """
 
 from __future__ import annotations
@@ -987,3 +992,44 @@ def test_a_star_landing_took_first_on_the_prerequisites_planet_is_a_detour_too()
     assert recommended(done) == [
         (FUNCTIONS[1], {"source": "system", "reason": "after_lit", "relatedUnitId": QUADRATICS[2]})
     ]
+
+
+# What makes a lighting a detour, one condition at a time. The student lit
+# FUNCTIONS[0], then QUADRATICS[1]; whether QUADRATICS[1] was a detour decides
+# between going back to the functions and going on with the quadratics.
+
+AFTER_DETOUR = (QUADRATICS[1], QUADRATICS[2], FUNCTIONS[0], FUNCTIONS[1], FUNCTIONS[2], "t10", "p9")
+
+
+def _detour_case(**kwargs: Any) -> dict[str, Any]:
+    states = {FUNCTIONS[0]: LIT, QUADRATICS[1]: LIT, **kwargs.pop("states", {})}
+    facts = [fact(FUNCTIONS[0], T0), fact(QUADRATICS[1], T1), *kwargs.pop("facts", [])]
+    return build_routed("grade_9_secondary", AFTER_DETOUR, states, facts=facts, **kwargs)
+
+
+def test_a_detour_counts_through_a_chain_of_prerequisites() -> None:
+    """QUADRATICS[1] leads to FUNCTIONS[1] only through t10: still a detour, so
+    the student finishes the way back (t10) rather than the quadratics."""
+    result = _detour_case(
+        lit_before={"t10": (QUADRATICS[1],)}, unlit={FUNCTIONS[1]: ("t10",)},
+    )
+    assert [item for item, _ in recommended(result)] == ["t10"]
+
+
+def test_a_chain_through_a_star_out_of_reach_is_no_detour() -> None:
+    """Through p9, two years below a year 11 student: no way back to keep."""
+    result = _detour_case(
+        lit_before={"p9": (QUADRATICS[1],)}, unlit={FUNCTIONS[1]: ("p9",)},
+    )
+    assert [item for item, _ in recommended(result)] == [QUADRATICS[2]]
+
+
+def test_leading_to_a_star_already_lit_on_the_older_planet_is_no_detour() -> None:
+    """QUADRATICS[1] builds towards FUNCTIONS[1], but that one is lit: nothing
+    waits on the functions for it, so the student stays with the quadratics."""
+    result = _detour_case(
+        states={FUNCTIONS[1]: LIT},
+        facts=[fact(FUNCTIONS[1], "2026-12-01T10:30:00+00:00")],
+        lit_before={FUNCTIONS[1]: (QUADRATICS[1],)},
+    )
+    assert [item for item, _ in recommended(result)] == [QUADRATICS[2]]

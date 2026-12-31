@@ -231,8 +231,11 @@ def _recommendation(
     order (subject, chapter, unit); ``routes`` gives each star the stars of its
     planet in the order they are learnt (`constellation_zones`).
 
-    What counts, in this order (#813): evidence of a gap, the student's year,
-    prerequisites within reach of it, the route of the planet.
+    The order (#813): the star in progress; then the current planet, in
+    route order, each star yielding to its prerequisites within reach; then,
+    the planet done, evidence of a gap and the student's year; then the route
+    of the planet the next star is on. Evidence never jumps ahead of the
+    current planet: it opens stars below the student's year, nothing more.
 
     1. A star in progress, the one with the latest evidence (ties: earlier in
        the course), whatever its prerequisites and its year: `in_progress`.
