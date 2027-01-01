@@ -66,7 +66,8 @@ async def set_teacher_support_allowance(
         student_id,
         body.weekly_cases,
         weekly_classroom_cases=body.weekly_classroom_cases,
-        actor=actor,
+        actor_id=actor.user_id,
+        actor_role=actor.role.value,
         table=target,
     )
     written = teacher_support_allowance_service.read_assigned_weekly_cases(

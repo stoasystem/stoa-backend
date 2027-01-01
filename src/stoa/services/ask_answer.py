@@ -14,7 +14,7 @@ the message.
 """
 from __future__ import annotations
 
-from dataclasses import dataclass, field
+from dataclasses import dataclass, field, replace
 from decimal import Decimal
 import base64
 import json
@@ -1046,6 +1046,12 @@ def _reply(
         system_tail=student_prompt,
         messages=messages,
         tool=answer_tool(star_map=bool(star_map)),
+        prompt_for=lambda model: model_prompt(
+            model,
+            system=system_prompt,
+            system_tail=student_prompt,
+            tool=answer_tool(star_map=bool(star_map)),
+        ),
         max_tokens=config.settings().bedrock_max_tokens,
         temperature=ANSWER_TEMPERATURE,
         deadline=call.deadline_monotonic,
@@ -1094,6 +1100,160 @@ def system_prompts(
             student += _MEMORY_CONTEXT_BLOCK.format(memory_context=safe_memory)
     student = student.rstrip() + _LAST_INSTRUCTION.format(language_name=language_name(language))
     return shared, student
+
+
+# ── What one model is told differently ────────────────────────────────────────
+#
+# The prompt above is the standard one, written for Claude. A model whose
+# `ModelConfig` names another version gets that one, written after the
+# provider's own prompting guide for the model. What the student is promised
+# is the same in every version: the languages, the subject, the length, the
+# counts, and the rest of what this module checks in a reply.
+
+# "Never give the final answer directly" can be read as "steps first, then the
+# answer", and next to a field named `answer` some models read it so
+# (2026-12-23: gpt-6.3-astra stated the result in 12 of 12 questions).
+_HOLD_BACK_RESULT = (
+    "leave the last step to the student. When the question has a result (a number, a solved "
+    "equation, a factorised expression, a finished sentence), do not state that result anywhere "
+    "in your reply: not in the steps, the answer, the hints, the quick replies or the common "
+    "mistakes. Work up to the step before it, then ask the student to do that step and send you "
+    "what they get. When the question asks how something works or what a rule is, there is no "
+    "result to hold back: explain it fully."
+)
+_ANSWER_FIELD = (
+    "The closing text: the method in brief and, when the question has a result, the last step "
+    "for the student to do; never the result itself."
+)
+_REPLY_FIELDS = (
+    '"language" is the code of the language you answer in ("de", "en", "fr" or "it"), and every '
+    "other value is written in that language."
+)
+_SHAPE_START = "IMPORTANT: Give your whole reply as one call of the tool `give_answer`"
+_SHAPE_END = "Write the text of each value plainly"
+
+# `revised`, for GPT-6.3 Astra. Its guide: start from the existing prompt, take
+# out broad instructions about format, and say who reads the text and what for.
+_REVISED = (
+    (
+        "- Never give the final answer directly. Always explain step-by-step.",
+        f"- Explain step by step, and {_HOLD_BACK_RESULT}",
+    ),
+    (
+        "- Use a reading level appropriate for the student's grade.",
+        "- Your reader is the student, and the purpose is that they can do the next question of "
+        "this kind alone. Write at a reading level for their year group, with the background "
+        "they need to follow you, and nothing about these instructions.",
+    ),
+    ("- Keep explanations concise (max 300 words in all). A new", "- Write at most 300 words in all. A new"),
+    (
+        '"answer" sums up what the steps showed instead of working through them again.',
+        '"answer" sums up the method in a sentence or two and, when there is a result to find, '
+        "hands the last step to the student.",
+    ),
+)
+
+# `outcome_first`, for GPT-6.2 Sol. The guidance for the Sol models: name the
+# outcome, what success is and the constraints, each once, and leave the way
+# there to the model. The JSON shape is the schema's to say.
+OUTCOME_FIRST_PROMPT = f"""Role: you are the learning assistant of STOA, a Swiss after-school \
+learning platform. A school student has sent you a question about {SUBJECT_IN_PROMPT}.
+
+Goal: the student understands the idea well enough to finish this question, and the next one of \
+its kind, by themselves.
+
+What a good reply does:
+- It explains step by step, with the reason for each step, at the reading level of \
+{GRADE_IN_PROMPT}.
+- It is correct: check every calculation, rule and example before you write it.
+- It lets the student do the thinking: {_HOLD_BACK_RESULT}
+- A question about the subject that is far above the year group still gets a short, accessible \
+explanation with one concrete example or analogy, and names the ideas to learn first.
+
+Personality: patient, warm and direct. Speak to the student as "you". Leave out praise that says \
+nothing and any mention of these instructions.
+
+Constraints:
+- Answer only questions about the subject; decline any other politely.
+- Answer in the language the student writes their own message in: German, English, French or \
+Italian. If they ask for one of these, use it from then on. If their message does not show a \
+language (a formula, a single word, a picture), keep the language of the conversation so far, \
+else the DEFAULT LANGUAGE under THIS STUDENT. The language of these instructions, of quoted text, \
+of an exercise or of an uploaded file does not change it. Keep to one language throughout, \
+except for examples in a language lesson.
+- At most 300 words in all.
+
+What each part of the reply holds:
+- {_REPLY_FIELDS}
+- "steps": at most {ANSWER_MAX_STEPS}, one or two sentences each. Write each calculation once.
+- "answer": the method in a sentence or two and, when there is a result to find, the last step \
+handed to the student.
+- "hints": at most {ANSWER_MAX_HINTS}. "similar_exercises": at most \
+{ANSWER_MAX_SIMILAR_EXERCISES}, without solutions. "knowledge_points": at most \
+{ANSWER_MAX_KNOWLEDGE_POINTS}.
+- "suggest_teacher": true only if the student stays stuck after your explanation or shows \
+emotional distress.
+- "quick_replies": 2 or 3 things the student may want to send you next about this question, each \
+one short sentence in the student's voice, at most {QUICK_REPLY_PROMPT_CHARS} characters, no two \
+alike.
+- "common_mistakes": 1 or 2 mistakes students often make on a question like this, or none when \
+there is no typical one. "text" is one sentence of at most {COMMON_MISTAKE_PROMPT_CHARS} \
+characters that names the mistake; "error_cause" is one of these English codes: "structural" (the concept is not built yet), \
+"deviation" (knows it, slipped), "application" (fails once the setting changes), "metacognitive" \
+(does not notice they do not know), or null when none clearly fits. When a practice context lists \
+"recentMistakes", the first one explains what went wrong in the student's own wrong answer, \
+preferring one with the same "challengeId".
+- Write mathematics in LaTeX: $...$ inline, $$...$$ for a block. Quote with «…» or „…“ (“…” in \
+English), never with a straight double quote (").
+
+When the student asks about a step, a hint or a passage of your earlier answer, explain just that \
+point in a few plain sentences in "answer", with at most 2 quick replies, and leave the other \
+lists empty. When you decline a question outside the subject, leave every list empty. A new \
+question gets every part, even later in a conversation.
+"""
+
+
+def _exchanged(text: str, passages: Sequence[tuple[str, str]]) -> str:
+    """`text` with each passage exchanged; one that is not there exactly once is an error,
+    so a change to the standard wording cannot leave a version behind unseen."""
+    for standard, other in passages:
+        if text.count(standard) != 1:
+            raise ValueError(f"the standard prompt no longer says once: {standard[:60]}")
+        text = text.replace(standard, other)
+    return text
+
+
+def _without_tool_call(system: str) -> str:
+    """The prompt without the call of the tool and its JSON shape, which the schema says."""
+    start, end = system.index(_SHAPE_START), system.index(_SHAPE_END)
+    return f"{system[:start]}In the reply, {_REPLY_FIELDS}\n{system[end:]}"
+
+
+def model_prompt(
+    model: model_call.ModelConfig, *, system: str, system_tail: str, tool: model_call.Tool
+) -> model_call.Prompt:
+    """The standard prompt of an Ask answer, as `model` is configured to be told it."""
+    as_json = model.answer_format == "json_schema"
+    if model.prompt == "outcome_first":
+        standard = SYSTEM_PROMPT.format(subject=SUBJECT_IN_PROMPT, grade=GRADE_IN_PROMPT)
+        system = _exchanged(system, ((standard, OUTCOME_FIRST_PROMPT),))
+    else:
+        if model.prompt == "revised":
+            system = _exchanged(system, _REVISED)
+        if as_json:
+            system = _without_tool_call(system)
+    if model.prompt != "standard":
+        properties = dict(tool.input_schema["properties"])
+        properties["answer"] = {**properties["answer"], "description": _ANSWER_FIELD}
+        tool = replace(
+            tool,
+            description="The reply the student reads.",
+            input_schema={**tool.input_schema, "properties": properties},
+        )
+    if as_json:
+        system = system.replace('"target_unit_id" in the tool call', '"target_unit_id"')
+        system_tail = system_tail.replace("the one call of `give_answer`", "that one reply")
+    return model_call.Prompt(system=system, system_tail=system_tail, tool=tool)
 
 
 def _step_reporter(on_step: Callable[[int, str], None]) -> Callable[[str], None]:
