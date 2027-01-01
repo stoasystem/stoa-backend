@@ -620,33 +620,36 @@ _GREATEST = re.compile(r"\b(?:grösste|kleinste)[nr]? (?:funktions)?wert\b|\b(?:
 _FUNCTION = re.compile(r"\$\s*(?:y|f\s*\(x\))\s*=([^$=]+)\$")
 
 
+# `270°`, `3π/2`, `-π/2`.
+_PLACE_OF_X = r"-?(?:\d+(?:\.\d+)?)? ?(?:π|pi)?(?:/\d+)?°?"
 _INTERVAL = re.compile(rf"\[\s*({_NUMBER})\s*[;,]\s*({_NUMBER})\s*\]")
 
 
 def _greatest(answer: str, prompts: list[str]) -> Iterator[str]:
     # `-4 bei x=-1`, `y=-4 (x=-1)`
     answer = re.sub(
-        rf"(?:[fy](?:\(x\))?=)?({_NUMBER}) ?(?:(?:bei|für|at|for|when|pour|en|quand|per|in|con|quando) x=({_NUMBER})"
-        rf"|\(x=({_NUMBER})\))",
+        rf"(?:[fy](?:\(x\))?=)?({_NUMBER}) ?(?:(?:bei|für|at|for|when|pour|en|quand|per|in|con|quando) x=({_PLACE_OF_X})"
+        rf"|\(x=({_PLACE_OF_X})\))",
         lambda match: f"y({match.group(2) or match.group(3)})={match.group(1)}", answer,
     )
     said = re.fullmatch(rf"[fy]\(([^()=]+)\)=((?:[^=]+=)*({_NUMBER}(?:/\d+)?))", answer)
     functions = _FUNCTION.findall(prompts[0])
     if said is None or len(functions) != 1 or not _GREATEST.search(_question(prompts[0])):
         return
-    place = re.sub(r"(?<![a-z])pi(?![a-z])", "π", said.group(1))
-    if not re.fullmatch(r"[-\d.π/· ]+", place) or said.group(3).endswith("/0"):
+    place = re.sub(r"(?<![a-z])pi(?![a-z])", "π", said.group(1)).replace(" π", "π")
+    function = _plain(re.sub(r"\\(sin|cos|tan)\s*([a-z])(?![a-z])", r"\\\1(\2)", functions[0]))
+    if not re.fullmatch(r"[-\d.π/· ]+°?", place) or "°" in place and not re.search(r"\\(?:sin|cos|tan)", functions[0]) or said.group(3).endswith("/0"):
         return
     interval = _INTERVAL.search(prompts[0].replace("−", "-"))
     at = formula_form.angle_value(place)
     if interval is not None and at is not None and not float(interval.group(1)) <= at <= float(interval.group(2)):
         return  # `f(-2)=-2` for the least value on `[0; 2]`
-    value = _worth(_plain(functions[0]), "x", place)
+    value = _worth(function, "x", place)
     if value is None or abs(value - float(worded_form.number(said.group(3)))) > 1e-9:
         return
     if "lokale" in _question(prompts[0]):
         # `f(2)=2` is as great as the local maximum `f(-1)=2`, and none itself.
-        around = [_worth(_plain(functions[0]), "x", f"({place}){step}") for step in ("+0.001", "-0.001")]
+        around = [_worth(function, "x", f"({place}){step}") for step in ("+0.001", "-0.001")]
         if any(near is None for near in around) or len({near > value for near in around if near is not None}) > 1:
             return
     yield said.group(2)  # `1-3=-2` of `f(1)=1-3=-2`, still to be right itself

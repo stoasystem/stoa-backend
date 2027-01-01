@@ -145,7 +145,7 @@ import re
 import unicodedata
 from typing import Any
 
-from stoa.services import asked_form, asked_name, asked_words, event_form, formula_form, letter_form, other_index, question_form, rounded_form, solution_form, value_form, worded_form, working_form, written_form
+from stoa.services import asked_form, asked_name, asked_steps, asked_words, event_form, formula_form, letter_form, other_index, question_form, rounded_form, solution_form, value_form, worded_form, working_form, written_form
 
 #: How many alternative answers one exercise may list, and how long each may be.
 MAX_ACCEPTED_ANSWERS = 20
@@ -786,6 +786,7 @@ def judge_challenge(
                 *working_form.readings(answer, prompts),
                 *event_form.readings(answer, prompts),
                 *asked_words.readings(answer, prompts),
+                *asked_steps.readings(answer, prompts),
                 *asked_name.readings(answer, asked, names, points),
                 *asked_form.readings(answer, prompts, figure),
             )

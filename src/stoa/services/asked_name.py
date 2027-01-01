@@ -645,6 +645,12 @@ def _read(prompt: str) -> _Named:
         never |= {"v0"}  # the speed at the start
     if quantity is not None and _is_a_speed(quantity, question) and re.search(r"\bin der Mitte\b", question):
         never |= {"v0"}
+    if re.search(r"\bHauptleitung\b", question) and re.search(r"\$R_\{?2", text):
+        never |= {"i1", "i2", "i3"}  # of one branch
+    if re.search(r"\bRückstossgeschwindigkeit\b", question):
+        never |= {"v0"}
+    if re.search(r"\bauf wie viele \S+ muss man die Kapazität einstellen\b", question, re.IGNORECASE):
+        never |= {"c0"}
     if quantity is not None and re.search(r"\bverlustleistung\b", question, re.IGNORECASE):
         never |= {"p0"}  # the rated power
     if _BETWEEN_ENDS.search(question) and "indu" not in question:

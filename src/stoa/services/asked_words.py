@@ -2,7 +2,8 @@
 
 - **a value with its place**: `k=1 bei x=0` where `$x^{2}+1\\ge k$` is as small as that, `h(1)=32` for
   `nach 1 Minute`, `y(40)=15` for `$y$` at 40 `Stück`, `G(5)=1125` where the prices come to it;
-- **a distance** `d(A,B)=7`; **the size of the number worked out**, `|5+12i|=13` for `$|z_{1}+z_{2}|$`;
+- **the usual index**: `F_H=30 N` down a slope, `I_R3=2 A` through `$R_{3}$`, `I_1+I_2=1.5 A` in the main line;
+- **a distance** `d(A,B)=7`, `d(P,E)=2`; **the size of the number worked out**, `|5+12i|=13` for `$|z_{1}+z_{2}|$`;
 - **the perimeter by its triangle** (`U_DEF=30`), **the least and the greatest value by its index**
   (`v_min=15`, `k_max=1`, `x_S=3`), **the asked fraction written out** (`(x-y)/(x+y)=-1/7`);
 - **the zero of a derivative** (`f'(x)=2x-4=0;x=2`), **roots multiplied and divided** (`√12:√3=2`), **one of
@@ -104,6 +105,64 @@ def _distance(answer: str, prompts: list[str]) -> Iterator[str]:
     asked = re.search(r"\bwie lang ist (?:die strecke )?\$([A-Z])([A-Z])\$", re.sub("^W", "w", written_form.sentence_asked(prompts[0])))
     if said is not None and asked is not None and {said.group(1), said.group(2)} == {end.lower() for end in asked.groups()}:
         yield f"{''.join(asked.groups()).lower()}={said.group(3)}"
+
+
+_FROM_A_LINE = re.compile(
+    r"\bAbstand (?:des (?:Punkte?s|Mittelpunkte?s|Ursprungs)|vom (?:Punkt|Mittelpunkt|Ursprung)) ?(?:\$([A-Z])\$ |\([^()]*\) |)"
+    r"(?:von der|zur) (?:Ebene|Geraden|Leitung)(?: \$([^$]+)\$)?"
+)
+
+
+def _distance_from_a_line(answer: str, prompts: list[str]) -> Iterator[str]:
+    """`d(P,E)=2` for a point and a plane without letters; the letters a prompt gives have to be right."""
+    said = re.fullmatch(r"d\(([a-z]) ?[,;|] ?([a-z]{1,2})\)=(.+)", answer)
+    asked = _FROM_A_LINE.search(written_form.sentence_asked(prompts[0]))
+    if said is None or asked is None or said.group(1) == said.group(2) != "d":
+        return
+    point, line = asked.groups()
+    line = line if line is not None and re.fullmatch(r"[A-Za-z]{1,2}", line) else None
+    if point is not None and point.lower() != said.group(1) or line is not None and line.lower() not in {said.group(2), said.group(2)[::-1]}:
+        return
+    if line is not None or re.fullmatch("[^abc]", said.group(2)):  # `d(A,B)` is between two points
+        yield f"d={said.group(3)}"
+
+
+# What the question asks for, the names that say it, and the letter without them.
+_WITH_AN_INDEX = (
+    (re.compile(r"\bkomponente der gewichtskraft hangabwärts\b"), re.compile(r"[fwpg]_?(?:h|p|x|gh|ha|∥|\|\||//)=(.+)"), "f"),
+    (re.compile(r"\bwelche spannung liegt an ihm\b"), re.compile(r"u_?r=(.+)"), "u"),
+    (re.compile(r"\bendgeschwindigkeit\b"), re.compile(r"v_?(?:term|terminal)=(.+)"), "v"),
+)
+
+
+def _by_a_usual_index(answer: str, prompts: list[str]) -> Iterator[str]:
+    """`F_H=30 N` for the part of a weight down the slope, `I_R3=2 A` for the current through `$R_{3}$`,
+    `v_lim=4` for a `vitesse limite`, `v_P=0.4` for the recoil of a person."""
+    question = written_form.question(prompts[0])
+    for asks, named, letter in _WITH_AN_INDEX:
+        if (said := named.fullmatch(answer)) is not None and asks.search(question):
+            yield f"{letter}={said.group(1)}"
+    through = re.search(r"\bstrom(?:stärke)? durch \$r_\{?(\d)\}?\$", question)
+    if through is not None and (said := re.fullmatch(rf"i_?r_?{through.group(1)}=(.+)", answer)) is not None:
+        yield f"i={said.group(1)}"
+    if "endgeschwindigkeit" in question:
+        said = re.fullmatch(r"v_?(lim|limite|l|t)=(.+)", answer)
+        words = " ".join(written_form.low(prompt) for prompt in prompts[1:])
+        if said is not None and ("terminal" in words if said.group(1) == "t" else re.search(r"\b(?:vitesse|velocità) limite\b", words)):
+            yield f"v={said.group(2)}"
+    recoil = re.search(r"\brückstossgeschwindigkeit (?:der|des) (?:\w+ )?([^\W\d_])", question)
+    if recoil is not None and (said := re.fullmatch(rf"v(?:_?[r{recoil.group(1)}]|')=(.+)", answer)) is not None:
+        yield f"v={said.group(1)}"
+
+
+def _sum_of_the_branches(answer: str, prompts: list[str]) -> Iterator[str]:
+    """`I_1+I_2=1.5 A` for the main line, with every branch."""
+    said = re.fullmatch(r"(?:i(?:_?ges)?=)?(i_?\d(?:\+i_?\d)+)=(.+)", answer)
+    if said is None or not re.search(r"\bin der hauptleitung\b", written_form.question(prompts[0])):
+        return
+    branches = re.findall(r"\d", said.group(1))
+    if "parallel" in prompts[0] and sorted(branches) == sorted(set(re.findall(r"\$R_\{?(\d)\}? ?=", prompts[0]))):
+        yield f"i={said.group(2)}"
 
 
 _COMPLEX_GIVEN = re.compile(r"\$\s*(z_\{?\d\}?|z|w)\s*=\s*([^$=]*i[^$=]*)\$")
@@ -299,13 +358,16 @@ def _into_so_many(answer: str, prompts: list[str]) -> Iterator[str]:
             return
 
 
-_AT_THE_LEAST = r"(?:au minimum|al minimo|at (?:the )?minimum|at the least)"
+_AT_THE_LEAST = r"(?:mindestens|at least|au moins|almeno|au minimum|al minimo|at (?:the )?minimum|at the least|minimum|minimal)"
+_AT_THE_MOST = r"(?:höchstens|maximal|max\.?|maximum|at most|at (?:the )?maximum|au plus|au maximum|al massimo|massimo)"
 
 
 def _at_the_least(answer: str, prompts: list[str]) -> Iterator[str]:
-    said = re.fullmatch(rf"(\d.*?),? {_AT_THE_LEAST}|{_AT_THE_LEAST} (\d.*)", answer)
-    if said is not None and re.search(r"\bmindestens\b", written_form.question(prompts[0])):
-        yield f"mindestens {said.group(1) or said.group(2)}"
+    """`24 h au minimum`, `35.5 kg maximal`, `max. 35.5 kg`, where the question asks for that much."""
+    for word, words in (("mindestens", _AT_THE_LEAST), ("höchstens", _AT_THE_MOST)):
+        said = re.fullmatch(rf"(\d.*?),? {words}|{words} (\d.*)", answer)
+        if said is not None and re.search(rf"\b{word}\b", written_form.question(prompts[0])) and f"{word} {said.group(2)}" != answer:
+            yield f"{word} {said.group(1) or said.group(2)}"
 
 
 _HOW_FAR = (
@@ -360,7 +422,36 @@ def _above_the_ground(answer: str, prompts: list[str]) -> Iterator[str]:
         yield said.group(1)
 
 
+def _by_less(answer: str, prompts: list[str]) -> Iterator[str]:
+    """`um -2 m`, where a change may be negative."""
+    said = re.fullmatch(r"(?:um|by|de|di) ?(-\d.*)", answer)
+    if said is not None and re.search(r"\bum wie ?viele?\b", written_form.question(prompts[0])):
+        yield said.group(1)
+
+
+def _so_many_thousand(answer: str, prompts: list[str]) -> Iterator[str]:
+    said = re.fullmatch(
+        rf"(?:(?:um|by|de|di) )?(\d+(?:\.\d+)?) (?:tausend|thousand|mille|milliers?|migliaia|mila)(?: (?:de |di )?{_MONEY})?", answer
+    )
+    if said is not None and re.search(r"\bwie viele tausend franken\b", written_form.question(prompts[0])):
+        yield said.group(1)
+
+
+def _apart(answer: str, prompts: list[str]) -> Iterator[str]:
+    said = re.fullmatch(r"(\d+(?:\.\d+)? [^\W\d_]+) (?:apart|auseinander|de distance|di distanza)", answer)
+    if said is not None and re.search(r"\bwie weit (?:sind|liegen) [^?]*\bvoneinander entfernt\b", written_form.question(prompts[0])):
+        yield said.group(1)
+
+
+def _one_after_another(answer: str, _prompts: list[str]) -> Iterator[str]:
+    """`2, 3 und 4` as `2;3;4`."""
+    said = re.fullmatch(rf"((?:x=)?{_NUMBER}(?:, {_NUMBER})+),? (?:und|and|et|e) ({_NUMBER})", answer)
+    if said is not None:
+        yield ";".join((*said.group(1).split(", "), said.group(2)))
+
+
 _RULES = (
+    _distance_from_a_line, _by_a_usual_index, _sum_of_the_branches, _by_less, _so_many_thousand, _apart, _one_after_another,
     _bound_at_a_place, _at_the_asked_place, _profit_at_a_price, _distance, _size_of_the_sum, _perimeter_of, _by_its_index,
     _asked_fraction, _zero_of_the_derivative, _roots_together, _each_with_its_steps, _percent_of_what, _so_much_profit,
     _part_of_the_price, _into_so_many, _at_the_least, _so_long, _of_the_strip, _above_the_ground,
