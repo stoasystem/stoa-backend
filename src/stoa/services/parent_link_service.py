@@ -179,8 +179,13 @@ def _cooldown_remaining(link: Mapping[str, Any], at: datetime | None) -> timedel
 
 def _settled_pair(parent_id: str, student_id: str) -> LinkItem | None:
     """Both stored rows, agreeing on status, or nothing worth reasoning about."""
-    forward = parent_link_repo.get_parent_side_link(parent_id, student_id)
-    reverse = parent_link_repo.get_student_side_link(student_id, parent_id)
+    return _settled(
+        parent_link_repo.get_parent_side_link(parent_id, student_id),
+        parent_link_repo.get_student_side_link(student_id, parent_id),
+    )
+
+
+def _settled(forward: LinkItem | None, reverse: LinkItem | None) -> LinkItem | None:
     if forward is None or reverse is None:
         return None
     if forward.get("status") != reverse.get("status"):
@@ -274,6 +279,28 @@ def _reclaimable_for_admin(link: Mapping[str, Any], at: datetime | None) -> bool
     if status == STATUS_REJECTED:
         return True
     return status == STATUS_PENDING and _pending_expired(link, at)
+
+
+def assignment_blocker(
+    parent_id: str, student_id: str, *, now: str | None = None, table: Any | None = None
+) -> ParentLinkErrorCode | None:
+    """What stored link would make `assign_link` refuse this pair now, or None.
+
+    For a rehearsal, which writes nothing. It judges the link only; the two
+    accounts are `assign_link`'s own check.
+    """
+    forward = parent_link_repo.get_parent_side_link(parent_id, student_id, table=table)
+    reverse = parent_link_repo.get_student_side_link(student_id, parent_id, table=table)
+    if forward is None and reverse is None:
+        return None
+    settled = _settled(forward, reverse)
+    if settled is None:
+        return ParentLinkErrorCode.LINK_ALREADY_EXISTS
+    if _reclaimable_for_admin(settled, _moment(now or _now())):
+        return None
+    if settled.get("status") == STATUS_ACTIVE:
+        return ParentLinkErrorCode.LINK_ALREADY_ACTIVE
+    return ParentLinkErrorCode.LINK_REQUEST_PENDING
 
 
 def request_link(

@@ -201,6 +201,17 @@ def _start_for_year(
     return next(star for star in open_stars if star_years.get(star["unitId"]) == year)
 
 
+#: How far from the student's own year a star is still *within reach* (#813):
+#: one year back is revision, one ahead is a stretch; two is another stage of
+#: school.
+YEARS_WITHIN_REACH = 1
+
+
+def _has_gap(star: Mapping[str, Any]) -> bool:
+    """Evidence that the student needs this star after all (#762): a wrong answer or a lost quiz."""
+    return int(star.get("wrongAnswers") or 0) > 0 or bool(star.get("starQuizLost"))
+
+
 def _recommendation(
     stars: Sequence[dict[str, Any]],
     *,
@@ -211,32 +222,109 @@ def _recommendation(
     evidence: Mapping[str, str],
     student_year: int | None = None,
     star_years: Mapping[str, int] | None = None,
+    routes: Mapping[str, Sequence[str]] | None = None,
 ) -> tuple[dict[str, Any], str, str | None] | None:
     """The star one subject recommends, why, and after which lighting (#164).
 
-    Decided in stoa-frontend#474: the recommendation follows the student.
-    ``stars`` is the whole sky in course order (subject, chapter, unit).
+    Decided in stoa-frontend#474, changed by #813: the recommendation follows
+    the student and keeps to their year. ``stars`` is the whole sky in course
+    order (subject, chapter, unit); ``routes`` gives each star the stars of its
+    planet in the order they are learnt (`constellation_zones`).
+
+    The order (#813): the star in progress; then the current planet, in
+    route order, each star yielding to its prerequisites within reach; then,
+    the planet done, evidence of a gap and the student's year; then the route
+    of the planet the next star is on. Evidence never jumps ahead of the
+    current planet: it opens stars below the student's year, nothing more.
 
     1. A star in progress, the one with the latest evidence (ties: earlier in
-       the course), whatever its prerequisites: `in_progress`.
+       the course), whatever its prerequisites and its year: `in_progress`.
+       Nothing below applies to it.
+    2a. Else, the current planet first (#813, decided by the product owner):
+       the planet of this subject's latest lighting - or, when that lighting
+       was a detour, the planet before it, so the student goes back. A
+       lighting is a detour when it, or a star after it on its planet's route
+       (where landing took the student first), is a prerequisite, through
+       stars within reach, of an unlit star within reach on that planet. As
+       long as it has an unlit star within reach, the first of them in route
+       order. A star with evidence on another planet waits for it: evidence
+       opens stars below the year, it does not jump the queue.
     2. Else after the latest lighting - this subject's own, or another's whose
        successor is here (ties: furthest in the course, this subject's own
        first; a backfilled lighting counts): its successor on the frontier
        that comes first in the course, else this subject's next frontier star
-       after it, wrapping round: `after_lit`.
+       after it, wrapping round: `after_lit`. For a student whose year group
+       can be read, the year comes first: a successor within reach (their
+       own year or the one before ahead of the year after); else, in that
+       course order, a star of their own year or the one before - on the
+       frontier, else off it (a prerequisite is advice, ADR 0004) - then the
+       same for the year after, then a frontier star further ahead; only then
+       the frontier stars of the nearest year below that is left. Another
+       subject's lighting leads only to a successor no more than a year below.
+       `after_lit` names the lighting only when the star it settles on (below)
+       is a successor of it; any other is `start`.
     3. Else, for a student whose year group can be read, the first star of
        that year in the course, else the first of the latest year before it,
-       on the frontier or not: `grade` (#310).
+       on the frontier or not: `grade` (#310) when the star it settles on
+       (below) is of the student's year, `start` when it is not.
        Else the first frontier star: `start`.
+
+    A star picked by 2a, 2 or 3 then settles:
+
+    * it gives way to an unlit prerequisite of its own subject that is within
+      reach, and that one to its own, and so on (the student's own year first,
+      then the course order);
+    * it lands on the first unlit star of its planet's route that is no
+      further out of reach than itself, so the planet shows no unlit place
+      within reach before the next step. Stars out of reach - two or more
+      years below or above - are passed over: the year wins over the route.
+      A star with evidence of a gap does not land: it keeps its place.
+
+    *Within reach* is no more than `YEARS_WITHIN_REACH` from the student's
+    year, or with no year, or below it with evidence of a gap (`_has_gap`);
+    every star is, for a student whose year cannot be read. Evidence on a star
+    more than a year above the student's counts for nothing.
 
     The frontier is what is not lit and has every prerequisite of its own
     subject lit; a prerequisite in another subject is drawn and reported
     unlit, but keeps no star off the frontier (stoa-backend#752). Apart from
-    rules 1 and 3 by year, only frontier stars are recommended.
+    rule 1, rule 3 by year and settling, only frontier stars are recommended.
     """
     position = {star["unitId"]: index for index, star in enumerate(stars)}
     mine = [star for star in stars if subject_of(star) == subject_id]
     by_id = {star["unitId"]: star for star in stars}
+    years = star_years or {}
+
+    def year_of(star: Mapping[str, Any]) -> int | None:
+        return years.get(star["unitId"])
+
+    def counts_as_gap(star: Mapping[str, Any]) -> bool:
+        # Evidence opens only what is below the student's year: a quiz lost
+        # on a star years ahead says nothing about where they stand.
+        year = year_of(star)
+        return (
+            _has_gap(star)
+            and (student_year is None or year is None or year <= student_year + YEARS_WITHIN_REACH)
+        )
+
+    def out_of_reach(star: Mapping[str, Any]) -> int:
+        # How many years beyond reach the star is; 0 within it.
+        year = year_of(star)
+        if student_year is None or year is None:
+            return 0
+        if counts_as_gap(star) and year < student_year:
+            return 0
+        return max(0, abs(year - student_year) - YEARS_WITHIN_REACH)
+
+    def not_below(star: Mapping[str, Any]) -> bool:
+        year = year_of(star)
+        return out_of_reach(star) == 0 or (year is not None and student_year is not None and year > student_year)
+
+    def own_year_first(star: Mapping[str, Any]) -> tuple[int, int]:
+        # Within reach, the student's own year and the one before come before the year after.
+        year = year_of(star)
+        ahead = year is not None and student_year is not None and year > student_year
+        return (int(ahead), position[star["unitId"]])
 
     in_progress = [star for star in mine if star["state"] == "in_progress"]
     if in_progress:
@@ -261,18 +349,84 @@ def _recommendation(
         return None
     frontier_ids = {star["unitId"] for star in frontier}
 
+    def given_way(star: dict[str, Any]) -> dict[str, Any]:
+        # Its first unlit prerequisite of this subject within reach; itself with none.
+        waiting = [
+            by_id[str(unit_id)]
+            for unit_id in star.get("unlitPrerequisiteIds") or ()
+            if str(unit_id) in by_id
+            and subject_of(by_id[str(unit_id)]) == subject_id
+            and by_id[str(unit_id)]["state"] != "lit"
+            and out_of_reach(by_id[str(unit_id)]) == 0
+        ]
+        return min(waiting, key=own_year_first) if waiting else star
+
+    def landed(star: dict[str, Any]) -> dict[str, Any]:
+        # The first unlit star of its planet's route no further out of reach than itself.
+        for unit_id in (routes or {}).get(star["unitId"], ()):
+            if unit_id == star["unitId"]:
+                break
+            on_route = by_id.get(unit_id)
+            if (
+                on_route is not None
+                and subject_of(on_route) == subject_id
+                and on_route["state"] != "lit"
+                and out_of_reach(on_route) <= out_of_reach(star)
+            ):
+                return on_route
+        return star
+
+    def settled(star: dict[str, Any]) -> dict[str, Any]:
+        # A star with evidence keeps its place on the route, but still gives way
+        # to a prerequisite within reach.
+        seen: set[str] = set()
+        while star["unitId"] not in seen:
+            seen.add(star["unitId"])
+            moved = given_way(star)
+            if moved is star:
+                moved = star if counts_as_gap(star) else landed(star)
+                if moved is star:
+                    break
+            star = moved
+        return star
+
     def after(lit_id: str) -> dict[str, Any] | None:
         following = [
             by_id[unit_id] for unit_id in successors.get(lit_id, ()) if unit_id in frontier_ids
         ]
-        if following:
-            return min(following, key=lambda star: position[star["unitId"]])
-        if subject_of(by_id[lit_id]) != subject_id:
-            return None
-        # The course order, from the star after this one, round to the start.
+        own = subject_of(by_id[lit_id]) == subject_id
         place = position[lit_id]
-        later = [star for star in frontier if position[star["unitId"]] > place]
-        return (later or frontier)[0]
+
+        def next_of(candidates: Sequence[dict[str, Any]]) -> dict[str, Any]:
+            # The course order, from the star after this one, round to the start.
+            later = [star for star in candidates if position[star["unitId"]] > place]
+            return (later or list(candidates))[0]
+
+        if student_year is None:
+            if following:
+                return min(following, key=lambda star: position[star["unitId"]])
+            return next_of(frontier) if own else None
+        within = [star for star in following if out_of_reach(star) == 0]
+        if within:
+            return min(within, key=own_year_first)
+        if not own:
+            ahead = [star for star in following if not_below(star)]
+            return min(ahead, key=lambda star: position[star["unitId"]]) if ahead else None
+        unlit = [star for star in mine if star["state"] != "lit"]
+        for above in (False, True):
+            for candidates in (frontier, unlit):
+                chosen = [
+                    star
+                    for star in candidates
+                    if out_of_reach(star) == 0 and bool(own_year_first(star)[0]) is above
+                ]
+                if chosen:
+                    return next_of(chosen)
+        further = [star for star in frontier if not_below(star)]
+        if further:
+            return next_of(further)
+        nearest = max(year_of(star) or 0 for star in frontier)
+        return next_of([star for star in frontier if (year_of(star) or 0) == nearest])
 
     def lit_at(star: Mapping[str, Any]) -> str:
         fact = facts.get(star["unitId"])
@@ -292,14 +446,84 @@ def _recommendation(
         key=lambda star: (lit_at(star), subject_of(star) == subject_id, position[star["unitId"]]),
         reverse=True,
     )
+    # The current planet first (#813): the planet of the latest lighting in this
+    # subject, unless that lighting was a detour to a prerequisite of a star on
+    # the planet before it - then that planet, so the student goes back to it.
+    def planet(star: Mapping[str, Any]) -> str | None:
+        route = (routes or {}).get(star["unitId"])
+        return route[0] if route else None
+
+    def leads_to_unlit_on(start: Mapping[str, Any], home: str) -> bool:
+        # A prerequisite, through stars within reach, of an unlit star within reach on `home`.
+        seen: set[str] = set()
+        waiting = [start["unitId"]]
+        while waiting:
+            for unit_id in successors.get(waiting.pop(), ()):
+                after_it = by_id.get(unit_id)
+                if (
+                    after_it is None
+                    or unit_id in seen
+                    or subject_of(after_it) != subject_id
+                    or out_of_reach(after_it) != 0
+                ):
+                    continue
+                seen.add(unit_id)
+                if planet(after_it) == home and after_it["state"] != "lit":
+                    return True
+                waiting.append(unit_id)
+        return False
+
+    own_lightings = sorted(
+        (star for star in lightings if subject_of(star) == subject_id),
+        key=lambda star: (lit_at(star), position[star["unitId"]]),
+    )
+    def detour(lit: Mapping[str, Any], home: str) -> bool:
+        # The lighting, or a star after it on its planet's route (where landing
+        # took the student first), leads to an unlit star within reach on `home`.
+        route = list((routes or {}).get(lit["unitId"], ()))
+        rest = route[route.index(lit["unitId"]):]
+        return any(
+            unit_id in by_id and leads_to_unlit_on(by_id[unit_id], home) for unit_id in rest
+        )
+
+    home: str | None = None
+    for lit in own_lightings:
+        here = planet(lit)
+        if here is None or here == home:
+            continue
+        if home is None or not detour(lit, home):
+            home = here
+    if home is not None:
+        on_home = [
+            by_id[unit_id]
+            # A planet goes by the first star of its route, which has that route too.
+            for unit_id in (routes or {}).get(home, ())
+            if unit_id in by_id
+            and subject_of(by_id[unit_id]) == subject_id
+            and by_id[unit_id]["state"] != "lit"
+            and out_of_reach(by_id[unit_id]) == 0
+        ]
+        if on_home:
+            last = own_lightings[-1]["unitId"]
+            star = settled(on_home[0])
+            if star["unitId"] in successors.get(last, ()):
+                return star, "after_lit", last
+            return star, "start", None
+
     for lit in lightings:
         following = after(lit["unitId"])
         if following is not None:
-            return following, "after_lit", lit["unitId"]
-    by_year = _start_for_year(mine, student_year=student_year, star_years=star_years or {})
+            star = settled(following)
+            # "Follows on from" the star just lit only where it builds on it.
+            if star["unitId"] in successors.get(lit["unitId"], ()):
+                return star, "after_lit", lit["unitId"]
+            return star, "start", None
+    by_year = _start_for_year(mine, student_year=student_year, star_years=years)
     if by_year is not None:
-        return by_id[by_year["unitId"]], "grade", None
-    return frontier[0], "start", None
+        star = settled(by_id[by_year["unitId"]])
+        # "Where your year group starts" only where it does.
+        return star, ("grade" if year_of(star) == student_year else "start"), None
+    return settled(frontier[0]), "start", None
 
 
 def build_map(
@@ -464,6 +688,10 @@ def build_map(
         for before in unit.get("prerequisiteUnitIds") or ():
             successors.setdefault(str(before), []).append(str(unit.get("id") or ""))
     student_year = _school_year(learning_profile_service.resolve_grade_code(student_grade))
+    # Each star's planet, as the stars of its route in the order they are learnt (#813).
+    routes = {
+        unit_id: zone["units"] for zone in constellation_zones.zones() for unit_id in zone["units"]
+    }
     for galaxy in galaxies:
         if not galaxy["enrolled"]:
             continue
@@ -476,6 +704,7 @@ def build_map(
             evidence=last_evidence_by_unit or {},
             student_year=student_year,
             star_years=star_years,
+            routes=routes,
         )
         if picked is not None:
             star, reason, related = picked

@@ -21,8 +21,11 @@ from typing import Any
 
 import pytest
 
+from stoa import config
 from stoa.services import ai_service, ask_answer
+from stoa.services.model_call.adapter import ProviderError
 from stoa.services.model_call.fake import FakeAdapter, Reply
+from stoa.services.model_call.models import MODELS, Provider
 from stoa.services.curriculum_service import SUPPORTED_SUBJECTS
 
 import eval_ai_replies as evaluation
@@ -773,3 +776,170 @@ def test_an_earlier_report_without_standard_is_refused(tmp_path, capsys) -> None
         ["--dry-run", "--style", "vivid", "--compare-with", str(earlier)]
     ) == 1
     assert "no standard summary" in capsys.readouterr().err
+
+
+# --- Another model than Bedrock's ---
+
+
+class ReasoningModel(FakeModel):
+    """Stands for OpenAI: says how much of its output was reasoning."""
+
+    def _reply(self, request: dict[str, Any]) -> Reply:
+        return Reply(
+            input=self.content(request),
+            stop_reason="tool_use",
+            usage={"input_tokens": 800, "output_tokens": 300, "reasoning_tokens": 120},
+        )
+
+
+@pytest.fixture
+def _with_a_key() -> None:
+    config.install(config.settings().model_copy(update={"openai_api_key": "test-key"}))
+
+
+def _openai_run(monkeypatch, model: Any, *arguments: str) -> int:
+    monkeypatch.setattr("stoa.services.model_call.openai.OpenAIAdapter", lambda: model)
+    return evaluation.main(["--model", "gpt-6.2-sol", "--confirm-cost", *arguments])
+
+
+@pytest.mark.usefixtures("_with_a_key")
+def test_another_model_is_asked_and_its_reasoning_is_read(monkeypatch, tmp_path) -> None:
+    model = ReasoningModel()
+
+    status = _openai_run(monkeypatch, model, "--output-dir", str(tmp_path), "--label", "sol")
+
+    assert status == 0
+    assert len(model.requests) == 40
+    report = json.loads((tmp_path / "ai-reply-eval-sol.json").read_text())
+    assert report["plan"]["model"] == "gpt-6.2-sol"
+    summary = report["summary"]
+    assert summary["errors"] == 0
+    assert summary["reasoning_tokens_per_reply"] == {"median": 120, "max": 120}
+    assert summary["output_tokens_per_reply"] == {"median": 300, "max": 300}
+    assert summary["cost_usd_at_first_party_rate"] == round(40 * (800 * 2 + 300 * 10) / 1e6, 4)
+    # In the order asked, however many were asked at a time.
+    assert [reply["item_id"] for reply in report["replies"]] == [
+        item["id"] for item in evaluation.load_questions()
+    ]
+
+
+@pytest.mark.usefixtures("_with_a_key")
+def test_a_question_the_other_model_does_not_answer_is_an_error_not_bedrocks_reply(
+    monkeypatch, tmp_path
+) -> None:
+    class Overloaded(FakeModel):
+        def stream(self, model_id: str, body: Any) -> Any:
+            raise ProviderError("server_is_overloaded", http_status=503)
+
+    _openai_run(monkeypatch, Overloaded(), "--output-dir", str(tmp_path), "--label", "sol")
+
+    report = json.loads((tmp_path / "ai-reply-eval-sol.json").read_text())
+    assert report["summary"]["errors"] == 40
+    assert all("server_is_overloaded" in reply["error"] for reply in report["replies"])
+
+
+@pytest.mark.usefixtures("_with_a_key")
+def test_a_refused_key_ends_the_run_before_any_question(monkeypatch, tmp_path, capsys) -> None:
+    class Refused(FakeModel):
+        def count(self, model_id: str, body: Any) -> int:
+            raise ProviderError("invalid_api_key", http_status=401)
+
+    model = Refused()
+
+    assert _openai_run(monkeypatch, model, "--output-dir", str(tmp_path)) == 1
+    assert model.requests == []
+    assert "invalid_api_key" in capsys.readouterr().err
+
+
+def test_another_model_needs_its_key(monkeypatch, capsys) -> None:
+    config.install(config.settings().model_copy(update={"openai_api_key": ""}))
+
+    assert _openai_run(monkeypatch, FakeModel()) == 1
+    assert "OPENAI_API_KEY" in capsys.readouterr().err
+
+
+def test_every_priced_model_is_configured() -> None:
+    assert set(evaluation.OPENAI_PRICES) == {
+        model.model_id for model in MODELS.values() if model.provider is Provider.OPENAI
+    }
+
+
+# --- Claude through its own command ---
+
+
+def _cli(monkeypatch, result: dict[str, Any], *, signed_in: bool = True) -> list[Any]:
+    asked: list[Any] = []
+
+    def printed(arguments: Any, *, stdin: str = "") -> str:
+        if arguments[0] == "auth":
+            return json.dumps({"loggedIn": signed_in})
+        asked.append((list(arguments), stdin))
+        return json.dumps(result)
+
+    monkeypatch.setattr(evaluation, "_claude_cli", printed)
+    return asked
+
+
+def _cli_result(**changes: Any) -> dict[str, Any]:
+    return {
+        "is_error": False,
+        "structured_output": FakeModel().content({"system": "DEFAULT LANGUAGE: German"}),
+        "modelUsage": {"claude-opus-5-6": {}},
+        "usage": {
+            "input_tokens": 2,
+            "cache_creation_input_tokens": 700,
+            "cache_read_input_tokens": 98,
+            "output_tokens": 300,
+            "output_tokens_details": {"thinking_tokens": 40},
+        },
+        **changes,
+    }
+
+
+def _cli_run(tmp_path) -> dict[str, Any]:
+    arguments = ["--model", "claude-opus-5-6", "--confirm-cost", "--label", "opus"]
+    assert evaluation.main([*arguments, "--output-dir", str(tmp_path)]) == 0
+    return json.loads((tmp_path / "ai-reply-eval-opus.json").read_text())
+
+
+def test_claude_is_asked_through_its_command_with_productions_prompt(
+    monkeypatch, tmp_path
+) -> None:
+    asked = _cli(monkeypatch, _cli_result())
+
+    summary = _cli_run(tmp_path)["summary"]
+
+    assert summary["errors"] == 0
+    assert summary["tokens"] == {"input": 40 * 800, "output": 40 * 300}
+    assert summary["reasoning_tokens_per_reply"] == {"median": 40, "max": 40}
+    assert len(asked) == 40
+    arguments, question = next(call for call in asked if "1/3 und 1/4" in call[1])
+    assert "step" in arguments[arguments.index("--system-prompt") + 1]
+    assert "steps" in arguments[arguments.index("--json-schema") + 1]
+    assert arguments[arguments.index("--tools") + 1] == ""
+
+
+@pytest.mark.parametrize(
+    ("changes", "why"),
+    [
+        ({"is_error": True, "result": "usage limit reached"}, "usage limit reached"),
+        ({"modelUsage": {"claude-sonnet-5-6": {}}}, "another_model"),
+    ],
+)
+def test_a_reply_the_command_does_not_give_is_an_error(
+    monkeypatch, tmp_path, changes, why
+) -> None:
+    _cli(monkeypatch, _cli_result(**changes))
+
+    report = _cli_run(tmp_path)
+
+    assert report["summary"]["errors"] == 40
+    assert all(why in reply["error"] for reply in report["replies"])
+
+
+def test_the_command_must_be_signed_in(monkeypatch, capsys) -> None:
+    asked = _cli(monkeypatch, _cli_result(), signed_in=False)
+
+    assert evaluation.main(["--model", "claude-opus-5-6", "--confirm-cost"]) == 1
+    assert asked == []
+    assert "not signed in" in capsys.readouterr().err
