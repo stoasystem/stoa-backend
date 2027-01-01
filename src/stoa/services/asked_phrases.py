@@ -245,7 +245,7 @@ _FOR_ONE = r"(?:each|chacune?|l'une?|l'un[ao]|ciascun[oa]|cadaun[oa]|par (?:plan
 def _for_each(answer: str, prompts: list[str]) -> Iterator[str]:
     """`1.50 CHF each` for the price of one."""
     said = re.fullmatch(rf"(.*\d.*?) {_FOR_ONE}|je (.*\d.*)", answer)
-    if said is not None and re.search(r"\bstückpreis\b", written_form.question(prompts[0])):
+    if said is not None and re.search(r"\b(?:welche[mnr]?|ist der|beträgt der) stückpreis\b", written_form.question(prompts[0])):
         yield said.group(1) or said.group(2)
 
 

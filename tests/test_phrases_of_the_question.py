@@ -670,6 +670,29 @@ EXERCISES = {'kb-m-p121-q3': {'prompt': 'Runde 2.46 auf eine Nachkommastelle.',
                                                    'numero)',
                                          'correct_answer': '30',
                                          'accepted_answers': ['30 franchi svizzeri']}}},
+ 'kb-m-p214-q2': {'prompt': 'Der Gesamtbetrag ist fest. Bei einem Stückpreis von 4 Fr. kannst du 6 '
+                            'Stück kaufen. Wie viele Stück kannst du bei einem Stückpreis von 3 '
+                            'Fr. kaufen?',
+                  'correct_answer': '8',
+                  'accepted_answers': ['8 Stück'],
+                  'explanation': 'Stückpreis und Anzahl sind umgekehrt proportional. Gesamtbetrag: '
+                                 '$4 \\cdot 6 = 24$ Fr., also $24 : 3 = 8$ Stück.',
+                  'subject_id': 'mathematics',
+                  'translations': {'en': {'prompt': 'The total amount is fixed. At 4 francs each '
+                                                    'you can buy 6. How many can you buy at 3 '
+                                                    'francs each?',
+                                          'correct_answer': '8',
+                                          'accepted_answers': ['8 pieces']},
+                                   'fr': {'prompt': 'Le montant total est fixe. À 4 fr. pièce, tu '
+                                                    'peux en acheter 6. Combien peux-tu en acheter '
+                                                    'à 3 fr. pièce\xa0?',
+                                          'correct_answer': '8',
+                                          'accepted_answers': ['8 pièces']},
+                                   'it': {'prompt': "L'importo totale è fisso. A 4 fr. l'uno puoi "
+                                                    'comprarne 6. Quanti ne puoi comprare a 3 fr. '
+                                                    "l'uno?",
+                                          'correct_answer': '8',
+                                          'accepted_answers': ['8 pezzi']}}},
  'zap-stoa-zap1-2012-3-v1': {'prompt': 'Eine Gärtnerin will auf dem Markt Gemüsesetzlinge '
                                        'verkaufen. Bei einem Preis von 0.80 Fr. pro Setzling würde '
                                        'sie 96 Fr. einnehmen. In der Nacht erfriert ein Fünftel '
@@ -907,6 +930,7 @@ RIGHT = [
     ('kb-p-074-q2', ('fr',), '30 Fr. par mois'),
     ('kb-p-074-q2', ('it',), '30 Fr. al mese'),
     ('kb-p-074-q2', ('it',), '30 Fr. questo mese'),
+    ('kb-m-p214-q2', ('de', 'en', 'fr', 'it'), '8'),
     ('zap-stoa-zap1-2012-3-v1', ('en',), '1.50 CHF each'),
     ('zap-stoa-zap1-2012-3-v1', ('en',), 'CHF 1.50 each'),
     ('zap-stoa-zap1-2012-3-v1', ('en',), '1.50 CHF per piece'),
@@ -1057,6 +1081,8 @@ WRONG = [
     ('kb-p-074-q2', ('en',), '30 CHF per day'),
     ('kb-p-074-q2', ('fr',), '30 Fr. par jour'),
     ('kb-p-074-q2', ('it',), '30 Fr. al giorno'),
+    ('kb-m-p214-q2', ('de', 'en', 'fr', 'it'), 'je 8'),
+    ('kb-m-p214-q2', ('de', 'en', 'fr', 'it'), '8 each'),
     ('zap-stoa-zap1-2012-3-v1', ('en',), '1.50 CHF in total'),
     ('zap-stoa-zap1-2012-3-v1', ('en',), '1.50 CHF per kilo'),
     ('zap-stoa-zap1-2012-3-v1', ('fr',), '1.50 Fr. en tout'),
