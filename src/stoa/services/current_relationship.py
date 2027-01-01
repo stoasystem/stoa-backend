@@ -430,6 +430,39 @@ def _now() -> str:
     return datetime.now(UTC).isoformat()
 
 
+def _stored_sides(
+    parent_id: str, student_id: str, *, table: Any | None
+) -> tuple[Mapping[str, Any] | None, Mapping[str, Any] | None]:
+    """The parent's and the student's side of the pair, each None unless it is about it."""
+    forward = parent_link_repo.get_parent_side_link(parent_id, student_id, table=table)
+    reverse = parent_link_repo.get_student_side_link(student_id, parent_id, table=table)
+    return (
+        forward if _about_pair(forward, parent_id, student_id) else None,
+        reverse if _about_pair(reverse, parent_id, student_id) else None,
+    )
+
+
+def _is_open(*sides: Mapping[str, Any] | None) -> bool:
+    return any(side and side.get("status") == parent_link_repo.STATUS_ACTIVE for side in sides)
+
+
+def open_link(
+    parent_id: str, student_id: str, *, table: Any | None = None
+) -> Verdict | None:
+    """The link `revoke` would close, or None when it has nothing to close.
+
+    Known, never current: an open link may still name an account that is no
+    longer usable. Ask `judge` whether it grants anything.
+    """
+    if not parent_id or not student_id:
+        return None
+    forward, reverse = _stored_sides(parent_id, student_id, table=table)
+    stored = forward or reverse
+    if stored is None or not _is_open(forward, reverse):
+        return None
+    return _verdict_from_rows(Standing.KNOWN, parent_id, student_id, stored)
+
+
 def revoke(
     parent_id: str,
     student_id: str,
@@ -449,16 +482,14 @@ def revoke(
     """
     if not parent_id or not student_id:
         return None
-    forward = parent_link_repo.get_parent_side_link(parent_id, student_id, table=table)
-    reverse = parent_link_repo.get_student_side_link(student_id, parent_id, table=table)
-    sides = [side for side in (forward, reverse) if _about_pair(side, parent_id, student_id)]
-    if not any(side.get("status") == parent_link_repo.STATUS_ACTIVE for side in sides):
+    forward, reverse = _stored_sides(parent_id, student_id, table=table)
+    if not _is_open(forward, reverse):
         return None
     closed = parent_link_repo.close_link(
         parent_id=parent_id,
         student_id=student_id,
-        parent_side=forward if _about_pair(forward, parent_id, student_id) else None,
-        student_side=reverse if _about_pair(reverse, parent_id, student_id) else None,
+        parent_side=forward,
+        student_side=reverse,
         updated_by=actor_id,
         link_updated_at=now or _now(),
         table=table,

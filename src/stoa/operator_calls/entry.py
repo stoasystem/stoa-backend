@@ -36,7 +36,7 @@ from pydantic import BaseModel, ValidationError
 from stoa import config
 from stoa.db.repositories import security_audit_repo
 from stoa.operator_calls import accounts, caller_identity, catalog, deletions, invitations
-from stoa.operator_calls import curriculum, overview
+from stoa.operator_calls import curriculum, overview, parent_links
 from stoa.operator_calls import teacher_help, usage_periods
 from stoa.operator_calls.outcome import OperatorCallRefused, Outcome
 from stoa.rule_violation import RuleViolation
@@ -54,11 +54,14 @@ RUNNERS: Mapping[str, Runner] = {
     "reissue_invitation": invitations.reissue_invitation,
     "revoke_invitation": invitations.revoke_invitation,
     "delete_account": deletions.delete_account,
+    "link_parent_student": parent_links.link_parent_student,
+    "unlink_parent_student": parent_links.unlink_parent_student,
     "list_teacher_applications": overview.list_teacher_applications,
     "count_review_queues": overview.count_review_queues,
     "report_email_stats": overview.report_email_stats,
     "get_usage_period": usage_periods.get_usage_period,
     "get_teacher_help_allowance": teacher_help.get_teacher_help_allowance,
+    "set_teacher_help_allowance": teacher_help.set_teacher_help_allowance,
     "extend_usage_period": usage_periods.extend_usage_period,
     "set_usage_period": usage_periods.set_usage_period,
     "get_lesson_state": curriculum.get_lesson_state,

@@ -57,6 +57,12 @@ and the accounts and invitations it creates name `operator:agent_mcp` as their c
 `send_trial_invitation` mails one address the letter inviting parents to try STOA; it opens no
 account.
 
+Parent-student links: `link_parent_student` and `unlink_parent_student` take both account numbers
+and run the console's own link service. A link made here is active at once; both accounts must be
+active first, so an invited one is activated before it is linked. Each answers with the student's
+effective usage period before and after. Ending a link states a `reason`, and its real run needs
+`expectedLinkVersion` from the dry run.
+
 `delete_account` (#396) is irreversible. It takes a required one-sentence `reason`, and its real
 run needs `confirmAccountNumber` to repeat `accountNumber`. It deletes students and parents, and
 any non-admin account still invited, through the same pipeline as an account closing itself.
@@ -76,7 +82,17 @@ console alike.
 Teacher help: `get_teacher_help_allowance` is read-only. For one student it shows this Zurich
 week's teacher-help requests used and left, the weekly figure and where it comes from, when the
 week starts over, and whether a request made now would be taken (with the reasons if not: the
-account status, the usage period or the allowance).
+account status, the usage period or the allowance). `set_teacher_help_allowance` sets the weekly
+text answers, online classrooms or both (0 to 200; one left out stays), with a `reason`. Its real
+run needs `expectedVersion` from the dry run. The package named on a paid extension does not change
+these figures, so set them separately.
+
+Curriculum (#426): `get_lesson_state`, `get_migration` and `dry_run_curriculum_migration` are
+read-only. `apply_curriculum_migration` imports a manifest as drafts, which students do not see;
+`publish_curriculum_drafts` puts them live, at most 60 lessons a call. `rollback_lesson` puts an
+earlier version live again, `withdraw_lesson` takes a live lesson offline, and
+`archive_lesson_version` retires a version that is not live. The import steps are in
+`docs/knowledge-base-import.md`.
 
 ## Model-call probe
 

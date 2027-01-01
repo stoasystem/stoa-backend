@@ -21,13 +21,13 @@ period that moved in between is refused rather than changed twice.
 from __future__ import annotations
 
 from collections.abc import Callable, Mapping
-from datetime import UTC, date, datetime
+from datetime import date
 from typing import Any
-from uuid import uuid4
 
 from stoa.db import table as db_table
-from stoa.db.repositories import account_deletion_repo, security_audit_repo, user_repo
+from stoa.db.repositories import account_deletion_repo, user_repo
 from stoa.operator_calls import accounts, catalog
+from stoa.operator_calls.account_event import record_account_event
 from stoa.operator_calls.catalog import (
     ExtendUsagePeriodArguments,
     GetUsagePeriodArguments,
@@ -46,7 +46,7 @@ def _iso(value: date | None) -> str | None:
     return value.isoformat() if value is not None else None
 
 
-def _effective(period: usage_period.EffectivePeriod) -> dict[str, object]:
+def effective_view(period: usage_period.EffectivePeriod) -> dict[str, object]:
     return {
         "endsOn": _iso(period.ends_on),
         "state": period.state.value,
@@ -129,7 +129,7 @@ def _students(
         entry: dict[str, object] = {
             "userId": student_id,
             "accountNumber": str(student.get("account_number") or "") or None,
-            "effective": _effective(
+            "effective": effective_view(
                 usage_period.effective_for_student(
                     student_id,
                     profile=own,
@@ -139,7 +139,7 @@ def _students(
             ),
         }
         if after_profile is not None:
-            after = _effective(
+            after = effective_view(
                 usage_period.effective_for_student(
                     student_id,
                     profile=after_profile if student_id == account_id else student,
@@ -190,27 +190,6 @@ def get_usage_period(arguments: GetUsagePeriodArguments) -> Outcome:
 
 
 # -- extend and set ---------------------------------------------------------------------
-
-
-def _account_event(
-    *, target_id: str, event_type: str, action: str, reason_code: str, evidence: str
-) -> None:
-    """The console's one row per write against an account, named for the operator."""
-    security_audit_repo.append_event(
-        target_id,
-        {
-            "event_id": f"event_{uuid4().hex}",
-            "event_type": event_type,
-            "actor_id": catalog.OPERATOR_ACTOR_ID,
-            "actor_role": "operator",
-            "target_id": target_id,
-            "target_type": "account",
-            "action": action,
-            "created_at": datetime.now(UTC).replace(microsecond=0).isoformat(),
-            "reason_code": reason_code[:200],
-            "evidence_reference": evidence[:400],
-        },
-    )
 
 
 def _change(
@@ -322,7 +301,7 @@ def _change(
         f"usage-period:{record.previous_ends_on or 'none'}->{record.new_ends_on};"
         f"record:{record.record_id}"
     )
-    _account_event(
+    record_account_event(
         target_id=account_id,
         event_type=event_type,
         action=f"{verb}_usage_period",

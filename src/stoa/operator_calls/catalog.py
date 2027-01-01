@@ -193,6 +193,45 @@ class DeleteAccountArguments(_Arguments):
         return self
 
 
+class _ParentStudentPair(_Arguments):
+    parentAccountNumber: str = Field(
+        min_length=1, max_length=32, description="Account number of the parent, e.g. P26-0001."
+    )
+    studentAccountNumber: str = Field(
+        min_length=1, max_length=32, description="Account number of the student, e.g. S26-0001."
+    )
+
+
+class LinkParentStudentArguments(_ParentStudentPair):
+    dryRun: bool = Field(strict=True, description=DRY_RUN_DESCRIPTION)
+
+
+class UnlinkParentStudentArguments(_ParentStudentPair):
+    reason: str = Field(
+        min_length=1,
+        max_length=200,
+        description=(
+            "Why, e.g. 'Linked to the wrong child.' Kept in the audit trail; name no "
+            "person and no address."
+        ),
+    )
+    expectedLinkVersion: str | None = Field(
+        default=None,
+        max_length=64,
+        description=(
+            "Required when dryRun is false: the linkVersion the dry run showed. Refused "
+            "if the link changed since."
+        ),
+    )
+    dryRun: bool = Field(strict=True, description=DRY_RUN_DESCRIPTION)
+
+    @model_validator(mode="after")
+    def _reason_says_something(self) -> "UnlinkParentStudentArguments":
+        if not self.reason.strip():
+            raise ValueError("reason must not be blank")
+        return self
+
+
 class GetAccountArguments(_Arguments):
     userId: str | None = Field(default=None, min_length=1, max_length=128)
     accountNumber: str | None = Field(default=None, min_length=1, max_length=32)
@@ -261,6 +300,55 @@ class GetTeacherHelpAllowanceArguments(_Arguments):
         max_length=32,
         description="Account number of the student, e.g. S26-0001.",
     )
+
+
+# `teacher_support_allowance_service.ASSIGNED_WEEKLY_CASES_MAXIMUM`; a test holds them together.
+MAX_WEEKLY_CASES = 200
+
+
+class SetTeacherHelpAllowanceArguments(_Arguments):
+    accountNumber: str = Field(
+        min_length=1,
+        max_length=32,
+        description="Account number of the student, e.g. S26-0001.",
+    )
+    weeklyCases: int | None = Field(
+        default=None,
+        ge=0,
+        le=MAX_WEEKLY_CASES,
+        description="Text answers a week. Leave it out to keep the figure as it is.",
+    )
+    weeklyClassroomCases: int | None = Field(
+        default=None,
+        ge=0,
+        le=MAX_WEEKLY_CASES,
+        description="Online classrooms a week. Leave it out to keep the figure as it is.",
+    )
+    reason: str = Field(
+        min_length=1,
+        max_length=200,
+        description=(
+            "Why, e.g. 'Bought the online classroom package.' Kept in the audit trail; "
+            "name no person and no address."
+        ),
+    )
+    expectedVersion: int | None = Field(
+        default=None,
+        ge=0,
+        description=(
+            "Required when dryRun is false: the version the dry run showed. Refused if "
+            "the figures changed since."
+        ),
+    )
+    dryRun: bool = Field(strict=True, description=DRY_RUN_DESCRIPTION)
+
+    @model_validator(mode="after")
+    def _changes_something_and_says_why(self) -> "SetTeacherHelpAllowanceArguments":
+        if self.weeklyCases is None and self.weeklyClassroomCases is None:
+            raise ValueError("give weeklyCases, weeklyClassroomCases or both")
+        if not self.reason.strip():
+            raise ValueError("reason must not be blank")
+        return self
 
 
 class ExtendUsagePeriodArguments(_Arguments):
@@ -649,6 +737,41 @@ OPERATIONS: tuple[OperationSpec, ...] = (
         destructive=True,
     ),
     OperationSpec(
+        name="link_parent_student",
+        effect=Effect.WRITE,
+        title="Link a STOA parent and student",
+        description=(
+            "Changes data. Gives the parent sight of the student's learning data. Before "
+            "calling, confirm with the person: run with dryRun=true first, show them both "
+            "accounts and the student's usage period before and after, and only call with "
+            "dryRun=false once they have said yes. Links one parent and one student "
+            "account as the admin console does: the link is active at once and nobody is "
+            "asked to confirm it. A parent's usage period then reaches the student. Both "
+            "accounts must be active, so an invited one is activated first. Refused when "
+            "they are already linked or a request between them is still waiting. Every "
+            "call, dry runs included, is recorded in the audit trail."
+        ),
+        arguments=LinkParentStudentArguments,
+    ),
+    OperationSpec(
+        name="unlink_parent_student",
+        effect=Effect.WRITE,
+        title="End a STOA parent-student link",
+        description=(
+            "Changes data. Before calling, confirm with the person: run with dryRun=true "
+            "first, show them both accounts and the student's usage period before and "
+            "after (the student may lose access), and only call with dryRun=false, passing "
+            "the linkVersion the dry run showed as expectedLinkVersion, once they have said "
+            "yes. Ends the active link of one parent and one student, with a reason, as the "
+            "admin console does: the parent no longer sees the student's data and the "
+            "parent's usage period no longer reaches the student. Both accounts stay, and "
+            "link_parent_student can link them again. Every call, dry runs included, is "
+            "recorded in the audit trail."
+        ),
+        arguments=UnlinkParentStudentArguments,
+        destructive=True,
+    ),
+    OperationSpec(
         name="list_teacher_applications",
         effect=Effect.READ,
         title="List teacher applications",
@@ -724,6 +847,26 @@ OPERATIONS: tuple[OperationSpec, ...] = (
             "Every call is recorded in the audit trail."
         ),
         arguments=GetTeacherHelpAllowanceArguments,
+    ),
+    OperationSpec(
+        name="set_teacher_help_allowance",
+        effect=Effect.WRITE,
+        title="Set a student's weekly teacher-help requests",
+        description=(
+            "Changes data. Before calling, confirm with the person: run with dryRun=true "
+            "first, show them the weekly figures before and after and what is left this "
+            "week, and only call with dryRun=false, passing the version the dry run showed "
+            "as expectedVersion, once they have said yes. Sets how many text answers "
+            "(weeklyCases) and online classrooms (weeklyClassroomCases) a student may ask "
+            "a human teacher for each Zurich week, from this week on, as the admin console "
+            "does; a figure left out stays. What this week already used still counts. 0 "
+            "takes that kind of help away. When a parent's purchase sets the student's "
+            "week, the figures are stored but do not apply while it stands, and "
+            "`appliesNow` is false. Every call, dry runs included, is recorded in the "
+            "audit trail."
+        ),
+        arguments=SetTeacherHelpAllowanceArguments,
+        destructive=True,
     ),
     OperationSpec(
         name="extend_usage_period",
