@@ -380,6 +380,7 @@ _ASKS_AVERAGE = re.compile(
     r"\bim (?:durch)?schnitt\b|\bim mittel\b|(?<!mit )\bdurchschnittlich"  # `ein Lama mit durchschnittlichem Gewicht`
     r"|\b(?:wie (?:gross|hoch) ist|was ist|welches ist|berechne|bestimme) (?:der|die|das|den|ihr|sein|ihre|seine)? ?"
     r"(?:(?:arithmetische[ns]?|neue[rn]?) )?(?:mittelwert|mittel|\w*durchschnitt|durchschnitts\w+)\b"
+    r"|\bschätze mit dem stichprobenmittelwert das mittlere \w+"
 )
 _AVERAGE = r"(?:im durchschnitt|im mittel|im schnitt|durchschnittlich|on average|en moyenne|in media|di media|mediamente)"
 

@@ -387,7 +387,7 @@ def _degrees_in_a_list(answer: str, prompts: list[str]) -> Iterator[str]:
         yield ";".join(without)
 
 
-_ROUNDS_ONE = re.compile(r"\brunde \$?\d+(?:[.,]\d+)?\$? auf (?:(eine|1|zwei|2|drei|3) dezimalstellen?|(zehntel|hundertstel))\b")
+_ROUNDS_ONE = re.compile(r"\brunde \$?\d+(?:[.,]\d+)?\$? auf (?:(eine|1|zwei|2|drei|3) (?:dezimal|nachkomma|komma)stellen?|(zehntel|hundertstel))\b")
 
 
 def _too_exact(submitted: str, prompt: str) -> bool:
