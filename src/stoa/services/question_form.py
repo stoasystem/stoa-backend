@@ -294,15 +294,20 @@ def _of_the_material(answer: str, prompts: list[str]) -> Iterator[str]:
 
 
 _POINTS_IN_COMMON = re.compile(
-    r"(\d+) (?:schnittpunkte?|points? in common|common points?|points? of intersection|intersection points?|points? en commun"
+    r"(\d+|ein(?:en)?|one|uno?) (?:schnittpunkte?|gemeinsame[rn]? punkte?|points? in common|common points?|points? of intersection|intersection points?|points? en commun"
     r"|points? communs?|points? d'intersection|punt[oi] in comune|punt[oi] (?:di |d')intersezione)"
 )
 
 
 def _points_in_common(answer: str, prompts: list[str]) -> Iterator[str]:
     said = _POINTS_IN_COMMON.fullmatch(answer)
-    if said is not None and re.search(r"\bwie viele gemeinsamen? punkte\b", written_form.question(prompts[0])):
-        yield said.group(1)
+    question = written_form.question(prompts[0])
+    if said is not None and (
+        re.search(r"\bwie viele gemeinsamen? punkte\b", question)
+        # Three lines may have two points where they meet, and none in common.
+        or re.search(r"\bwie viele schnittpunkte haben (?!die drei|drei|vier)", question)
+    ):
+        yield said.group(1) if said.group(1).isdigit() else "1"
 
 
 _TO_A_LINE = re.compile(r"\bwie weit ist \$[a-z]\$ von der geraden \$([a-z]{1,2})\$ entfernt\b")
@@ -321,9 +326,12 @@ def _away_from_a_line(answer: str, prompts: list[str]) -> Iterator[str]:
         yield said.group(1)
 
 
-_ASKS_HOW_LONG = re.compile(r"\bwie viele (?:tage|stunden|minuten|sekunden|wochen|monate|jahre) (?!länger)(?:reicht|dauerte?|braucht|benötigt)\b|\bwie lange\b")
+_ASKS_HOW_LONG = re.compile(
+    r"\bwie viele (?:tage|stunden|minuten|sekunden|wochen|monate|jahre) (?!länger)(?:reicht|dauerte?|braucht|benötigt)\b|\bwie lange\b"
+    r"|\bwie viele (?:h|min|s|tage|stunden|minuten|sekunden) muss man (?:mindestens )?warten\b"
+)
 _FOR_SO_LONG = re.compile(
-    r"(?:(?:for|pendant|durant|per|während) (\d+(?:\.\d+)? [^\W\d_]+)|(\d+(?:\.\d+)? [^\W\d_]+) lang)"
+    r"(?:(?:for|pendant|durant|per|während) ((?:at least |au moins |almeno )?\d+(?:\.\d+)? [^\W\d_]+)|(\d+(?:\.\d+)? [^\W\d_]+) lang)"
 )
 
 
@@ -456,7 +464,7 @@ def _from_there(answer: str, prompts: list[str]) -> Iterator[str]:
     `30 m südlich`."""
     asked = written_form.directions_asked(prompts[0])
     said = re.fullmatch(
-        rf"(?:à |a )?(\d+(?:\.\d+)? ?(?:k?m|(?:kilo)?met(?:er|ers|res?|ri|ro)|(?:kilo)?mètres?)) (?:([^\d]+?) )?{_DIRECTION_FROM}([^\W\d_]+)(?: entfernt| away)?",
+        rf"(?:à |a )?(\d+(?:\.\d+)? ?(?:k?m|(?:kilo)?met(?:er|ers|res?|ri|ro)|(?:kilo)?mètres?)) (?:([^\d]+?) )?{_DIRECTION_FROM}((?:[^\W\d_]+ )?(?!(?:entfernt|away|bist|are|is|es|sei)\b)[^\W\d_]+)(?: entfernt| away)?",
         answer,
     )
     if said is None or len(asked) != 1 or re.search(r"\bwie viele (?:kilo)?meter \w+lich v", written_form.question(prompts[0])) is None:

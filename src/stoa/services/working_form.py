@@ -421,7 +421,7 @@ _WRITES_SCIENTIFIC = re.compile(r"\bSchreibe \$([^$]+)\$ in der Form \$a ?\\(?:t
 
 def _form_first(answer: str, prompts: list[str]) -> Iterator[str]:
     """What follows the form the prompt wants first: `(-3)^4;n=4`, `-7.2·10^8;-7.2+8=0.8`."""
-    form, _, rest = answer.partition(";")
+    form, _, rest = re.sub(r"^([^;,]+), ", r"\1;", answer).partition(";")
     if not rest:
         return
     power, scientific = _WRITES_AS_POWER.search(prompts[0]), _WRITES_SCIENTIFIC.search(prompts[0])

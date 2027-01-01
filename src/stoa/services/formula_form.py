@@ -126,10 +126,15 @@ _TRIANGLE = re.compile(r"\b(?:fläche|flächeninhalt)\b.*(?:dreieck|\\triangle)"
 _TWO_SIDES = re.compile(rf"{_LETTER} ?[·*]? ?{_LETTER}")
 
 
+_PLACE_FOLLOWS = re.compile(r"\d.* (?:bei|für|wenn|at|for|when|if|pour|en|quand|lorsque|si|per|in|con|quando|se) [a-z]=")
+
+
 def _without_formula(answer: str, prompts: list[str]) -> Iterator[str]:
     name, *parts = answer.split("=")
     if len(parts) < 2 or not _NAME.fullmatch(name) or not asked_name.is_the_letter_of(name, prompts[0]):
         return
+    if _PLACE_FOLLOWS.search("=".join(parts)):
+        return  # `k=1 bei x=1`: a place is no part of a formula
     result = _RESULT.fullmatch(parts[-1])
     formulas = [part for part in parts[:-1] if _is_formula(part, prompts[0])]
     if result is None or not formulas or re.search(r"[+*()]|(?<!\^)-", result.group(2) or ""):

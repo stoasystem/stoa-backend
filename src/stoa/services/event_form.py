@@ -1,6 +1,7 @@
 """The event of a probability in the words of the question (stoa-backend#772).
 
-- **the same colour**: `P(gleiche Farbe)=1/3`;
+- **the same colour**: `P(gleiche Farbe)=1/3`, also for the one who wins with two alike;
+- **what the number is**: `P(gerade Zahl)=1/3`; **the share of what is so**: `P(einwandfrei)=0.98`;
 - **so many of a colour**: `P(2 rote)=5/14`, `P(rot, rot)=5/14`, `P(RR)=5/14`;
 - **both coins**: `P(KK)=1/4`, `P(both heads)=1/4`;
 - **all of them**: `P(X=4)=1/16`, `P(4 Erfolge)=1/16`, `P(all succeed)=1/16`;
@@ -25,13 +26,44 @@ _NUMBERS = {"zwei": 2, "drei": 3, "vier": 4}
 
 
 def _same_colour(event: str, prompts: list[str]) -> bool:
-    return re.search(r"\bdass beide die gleiche farbe haben\b", written_form.question(prompts[0])) is not None and (
+    question = written_form.question(prompts[0])
+    wins = re.search(r"\bbei zwei gleichen farben gewinnt (\w+)", written_form.low(prompts[0]))
+    asked = "dass beide die gleiche farbe haben" in question or wins is not None and f"{wins.group(1)}s gewinnwahrscheinlichkeit" in question
+    return asked and (
         re.fullmatch(
             r"(?:beide |both )?(?:die |the |la |lo )?(?:gleiche farbe|same colou?r|même couleur|stesso colore)"
-            r"|(?:beide )?(?:gleichfarbig|gleich)",
+            r"|(?:beide )?(?:gleichfarbig|gleich)|same|même|stesso",
             event,
         ) is not None
     )
+
+
+_THE_NUMBER_IS = (
+    re.compile(r"\bdass (?:diese|dieser|dieses|die|der|das) (?P<noun>\w+) (?P<kind>\w+) ist\b"),
+    re.compile(r"\bthat (?:this|the) (?P<noun>\w+) is (?P<kind>\w+)(?= ?[?,.])"),
+    re.compile(r"\bque (?:ce|cette|le|la) (?P<noun>\w+) soit (?P<kind>\w+)(?= ?[?,.])"),
+    re.compile(r"\bche (?:questo|questa|il|la) (?P<noun>\w+) sia (?P<kind>\w+)(?= ?[?,.])"),
+)
+
+
+def _such_a_number(event: str, prompts: list[str]) -> bool:
+    """`P(gerade Zahl)`, `P(nombre pair)` for the chance that this number is even."""
+    if not _THE_NUMBER_IS[0].search(written_form.question(prompts[0])):
+        return False
+    for prompt in prompts:
+        for at, said in enumerate(form.search(written_form.question(prompt)) for form in _THE_NUMBER_IS):
+            if said is None:
+                continue
+            noun, kind = re.escape(said.group("noun")), re.escape(said.group("kind"))
+            if re.fullmatch(rf"{noun} {kind}" if at > 1 else rf"{kind}{'(?:e[srn]?)?' if at == 0 else ''} {noun}", event):
+                return True
+    return False
+
+
+def _share_of_such(event: str, prompts: list[str]) -> bool:
+    """`P(einwandfrei)` for the `Anteil einwandfreier Produkte`."""
+    asked = re.search(r"\bschätze den anteil ([^\W\d_]{3,})er ([^\W\d_]+?)e? dieser\b", written_form.question(prompts[0]))
+    return asked is not None and re.fullmatch(rf"{asked.group(1)}(?:e[srn]?)?(?: {asked.group(2)}e?)?", event) is not None
 
 
 _DRAWS_SO_MANY = (
@@ -147,8 +179,8 @@ def readings(answer: str, prompts: Iterable[str]) -> Iterator[str]:
     the German one."""
     asked = list(dict.fromkeys(prompts))
     said = _EVENT.fullmatch(answer) if len(answer) <= _LONGEST else None
-    if said is None or not asked or "wahrscheinlichkeit" not in written_form.low(asked[0]):
+    if said is None or not asked or re.search(r"wahrscheinlichkeit|\bschätze den anteil\b", written_form.low(asked[0])) is None:
         return
     event = said.group(1).strip()
-    if any(rule(event, asked) for rule in (_same_colour, _both_coins, _so_many, _all_of_them, _hits, _under_a_condition)):
+    if any(rule(event, asked) for rule in (_same_colour, _such_a_number, _share_of_such, _both_coins, _so_many, _all_of_them, _hits, _under_a_condition)):
         yield said.group(2)
