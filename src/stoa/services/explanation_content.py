@@ -51,7 +51,7 @@ from collections.abc import Mapping
 import hashlib
 import json
 import math
-from typing import Any
+from typing import Any, TypeGuard
 from urllib.parse import urlsplit
 
 from stoa.services import figure_svg
@@ -490,7 +490,7 @@ def _issue(field: str, code: str) -> dict[str, str]:
     return {"field": field, "code": code}
 
 
-def _said(value: object) -> bool:
+def _said(value: object) -> TypeGuard[str]:
     return isinstance(value, str) and bool(value.strip())
 
 
@@ -509,7 +509,7 @@ def _playable(source: object) -> bool:
     )
 
 
-def _plain_id(value: object, *, limit: int) -> bool:
+def _plain_id(value: object, *, limit: int) -> TypeGuard[str]:
     return (
         isinstance(value, str)
         and 0 < len(value) <= limit
