@@ -139,3 +139,114 @@ def test_an_unknown_number_is_not_found(fake_table) -> None:
     answer = _call("get_teacher_help_allowance", {"accountNumber": "S26-9999"})
     assert answer["ok"] is False
     assert answer["error"]["code"] == "account_not_found"
+
+
+# -- set_teacher_help_allowance ----------------------------------------------------------
+
+REASON = "Bought the online classroom package."
+TEXT_DEFAULT = allowance.ASSIGNED_WEEKLY_TEACHER_SUPPORT_CASES
+CLASSROOM_DEFAULT = allowance.ASSIGNED_WEEKLY_CLASSROOM_CASES
+
+
+def _set(*, dry: bool, number: str = "S26-0001", **fields) -> dict:
+    return _call(
+        "set_teacher_help_allowance",
+        {"accountNumber": number, "reason": REASON, "dryRun": dry, **fields},
+    )
+
+
+def _events(table, user_id: str) -> list[dict]:
+    return [row for (pk, _), row in table.rows.items() if pk == f"SECURITY_AUDIT#{user_id}"]
+
+
+def test_the_catalog_knows_the_services_ceiling() -> None:
+    assert catalog.MAX_WEEKLY_CASES == allowance.ASSIGNED_WEEKLY_CASES_MAXIMUM
+
+
+def test_a_dry_run_shows_before_and_after_and_writes_nothing(student) -> None:
+    _spend(student, "student-1", 3)
+    before = _rows(student)
+    result = _set(dry=True, weeklyCases=10)["result"]
+
+    assert result["before"] == {
+        "weeklyCases": TEXT_DEFAULT,
+        "weeklyClassroomCases": CLASSROOM_DEFAULT,
+        "remainingCases": TEXT_DEFAULT - 3,
+        "remainingClassroomCases": CLASSROOM_DEFAULT,
+        "source": "default",
+        "version": 0,
+    }
+    assert result["after"]["weeklyCases"] == 10
+    assert result["after"]["remainingCases"] == 7
+    assert result["after"]["weeklyClassroomCases"] == CLASSROOM_DEFAULT
+    assert result["appliesNow"] is True
+    assert not _business_rows_added(student, before)
+    assert REASON in _audit_rows(student)[-1]["evidence_reference"]
+
+
+def test_a_real_run_is_what_the_student_then_has_and_names_the_operator(student) -> None:
+    result = _set(dry=False, weeklyCases=10, weeklyClassroomCases=5, expectedVersion=0)["result"]
+    assert result["after"]["version"] == 1
+
+    read = _call("get_teacher_help_allowance", {"accountNumber": "S26-0001"})["result"]
+    assert (read["weeklyCases"], read["classroom"]["weeklyCases"]) == (10, 5)
+    assert read["assignedWeeklyCases"]["source"] == "administrator"
+    (event,) = _events(student, "student-1")
+    assert event["event_type"] == "teacher_support_allowance_set"
+    assert (event["actor_id"], event["actor_role"]) == (catalog.OPERATOR_ACTOR_ID, "operator")
+
+    # One figure left out stays as it was.
+    again = _set(dry=False, weeklyClassroomCases=1, expectedVersion=1)["result"]
+    assert again["after"]["weeklyCases"] == 10
+    assert again["after"]["weeklyClassroomCases"] == 1
+
+
+def test_a_real_run_needs_the_version_the_dry_run_showed(student) -> None:
+    missing = _set(dry=False, weeklyCases=10)
+    assert missing["error"]["code"] == "expected_version_required"
+    assert _set(dry=False, weeklyCases=10, expectedVersion=0)["ok"]
+    stale = _set(dry=False, weeklyCases=20, expectedVersion=0)
+    assert stale["error"]["code"] == "allowance_version_conflict"
+    read = _call("get_teacher_help_allowance", {"accountNumber": "S26-0001"})["result"]
+    assert read["weeklyCases"] == 10
+
+
+def test_the_service_holds_the_write_to_the_expected_version(student) -> None:
+    """A change landing between the operation's check and the service's read still loses."""
+    before = _rows(student)
+    written = allowance.set_assigned_weekly_cases(
+        "student-1", 9, actor_id="admin-1", expected_version=4, table=student
+    )
+    assert written.disposition is allowance.AssignedCasesDisposition.VERSION_CONFLICT
+    assert not _business_rows_added(student, before)
+
+
+def test_zero_takes_the_help_away_and_it_can_come_back(student) -> None:
+    assert _set(dry=False, weeklyCases=0, weeklyClassroomCases=0, expectedVersion=0)["ok"]
+    result = _set(dry=True, weeklyCases=5)["result"]
+    assert result["before"]["weeklyCases"] == 0
+    # What a way at 0 already used is not read, so nothing is claimed about it.
+    assert result["before"]["remainingCases"] is None
+    assert result["after"]["weeklyCases"] == 5
+
+
+def test_figures_under_a_parents_purchase_say_they_do_not_apply(student, monkeypatch) -> None:
+    monkeypatch.setattr(allowance, "paid_grant_applies", lambda *_args, **_kwargs: True)
+    result = _set(dry=True, weeklyCases=10)["result"]
+    assert result["appliesNow"] is False
+    assert result["after"]["remainingCases"] is None
+    assert "do not apply" in result["summary"]
+
+
+@pytest.mark.parametrize(
+    "fields",
+    [{}, {"weeklyCases": 201}, {"weeklyCases": -1}, {"weeklyCases": 5, "reason": "  "}],
+)
+def test_arguments_out_of_range_are_refused(student, fields) -> None:
+    assert _set(dry=True, **fields)["error"]["code"] == "invalid_arguments"
+
+
+def test_only_a_student_has_figures_to_set(fake_table) -> None:
+    _seed_account(fake_table, "parent-1", "parent", "P26-0001")
+    answer = _set(dry=True, number="P26-0001", weeklyCases=5)
+    assert answer["error"]["code"] == "account_not_a_student"

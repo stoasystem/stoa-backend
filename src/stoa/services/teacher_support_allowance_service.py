@@ -23,7 +23,6 @@ from stoa.db.repositories import (
 )
 from stoa.models.allowance import TeacherSupportScope, ZurichWeek
 from stoa.models.billing import BillingPlanId
-from stoa.security.identity import Actor
 from stoa.services.account_errors import AccountErrorCode, AccountViolation
 from stoa.services import allowance_service, paid_entitlement_service
 
@@ -343,6 +342,22 @@ def _active_student(beneficiary: str) -> dict[str, object] | None:
     return student
 
 
+def paid_grant_applies(student_id: str, *, table: object | None = None) -> bool:
+    """Whether a parent's purchase, not the assigned figures, sets this student's week.
+
+    Raises ``ValueError`` when that cannot be read right now.
+    """
+    beneficiary = _required_text(student_id, "student_id")
+    try:
+        student = _active_student(beneficiary)
+        return student is not None and (
+            _resolve_paid_scope(beneficiary, student, table=table or db_table.table())
+            is not None
+        )
+    except _DependencyFailure:
+        raise ValueError("teacher-support source is temporarily unavailable") from None
+
+
 def assigned_weekly_cases(student: Mapping[str, object] | None) -> int:
     """The figure to use for this student, read off their own allowance row."""
     if student is None:
@@ -428,6 +443,7 @@ def set_assigned_weekly_cases(
     *,
     weekly_classroom_cases: int | None = None,
     actor_id: str,
+    expected_version: int | None = None,
     now: datetime | None = None,
     table: object | None = None,
 ) -> AssignedCasesWrite:
@@ -439,6 +455,9 @@ def set_assigned_weekly_cases(
     only create the row, every later one only replace the version it read. The
     admission fences that same version, so a case is never spent against a
     figure replaced between reading and writing.
+
+    ``expected_version`` is the version the caller was shown, 0 when there was no
+    row: a row at any other version is a conflict, and nothing is written.
     """
     student = _required_text(student_id, "student_id")
     _valid_figure(weekly_cases, "weekly_cases")
@@ -447,14 +466,17 @@ def set_assigned_weekly_cases(
     target = table or db_table.table()
     key = _assigned_allowance_key(student)
     previous = _strong_get(target, key)
+    stored_version = (
+        0 if previous is None else (_stored_integer(previous.get("state_version")) or 0)
+    )
+    if expected_version is not None and expected_version != stored_version:
+        return AssignedCasesWrite(AssignedCasesDisposition.VERSION_CONFLICT)
     if weekly_classroom_cases is None and previous is not None:
         kept = _stored_integer(previous.get("weekly_classroom_cases"))
         weekly_classroom_cases = (
             kept if kept is not None and 0 <= kept <= ASSIGNED_WEEKLY_CASES_MAXIMUM else None
         )
-    next_version = (
-        0 if previous is None else (_stored_integer(previous.get("state_version")) or 0)
-    ) + 1
+    next_version = stored_version + 1
     condition: dict[str, object] = (
         {"ConditionExpression": "attribute_not_exists(PK)"}
         if previous is None
@@ -515,7 +537,9 @@ def administer_weekly_cases(
     weekly_cases: int,
     *,
     weekly_classroom_cases: int | None = None,
-    actor: Actor,
+    actor_id: str,
+    actor_role: str,
+    expected_version: int | None = None,
     now: datetime | None = None,
     table: object | None = None,
 ) -> int:
@@ -523,7 +547,7 @@ def administer_weekly_cases(
 
     ``weekly_classroom_cases`` left out keeps the classroom figure as it was.
     Refuses an id that is not a student account, and a write that lost to a
-    concurrent administrator (their figure stands). A figure that was written
+    concurrent administrator or to ``expected_version`` (their figure stands). A figure that was written
     leaves one durable administrator event naming who set what.
     """
     target = table or db_table.table()
@@ -532,7 +556,8 @@ def administer_weekly_cases(
         student,
         weekly_cases,
         weekly_classroom_cases=weekly_classroom_cases,
-        actor_id=actor.user_id,
+        actor_id=actor_id,
+        expected_version=expected_version,
         now=now,
         table=target,
     )
@@ -545,8 +570,8 @@ def administer_weekly_cases(
         {
             "event_id": f"event_{uuid4().hex}",
             "event_type": "teacher_support_allowance_set",
-            "actor_id": actor.user_id,
-            "actor_role": actor.role.value,
+            "actor_id": actor_id,
+            "actor_role": actor_role,
             "target_id": student,
             "target_type": "account",
             "action": "set_teacher_support_allowance",
@@ -1529,6 +1554,7 @@ __all__ = [
     "administer_weekly_cases",
     "current_week_identity",
     "get_student_teacher_support_standing",
+    "paid_grant_applies",
     "get_teacher_support_projection",
     "read_administered_weekly_cases",
     "read_assigned_weekly_cases",
