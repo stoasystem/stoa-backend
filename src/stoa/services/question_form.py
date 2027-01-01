@@ -21,7 +21,7 @@ from __future__ import annotations
 from collections.abc import Iterable, Iterator
 import re
 
-from stoa.services import asked_form, worded_form, written_form
+from stoa.services import asked_form, other_index, worded_form, written_form
 
 _LONGEST = 160
 _NUMBER = r"-?\d+(?:\.\d+)?"
@@ -356,6 +356,119 @@ def _bound(answer: str, prompts: list[str]) -> Iterator[str]:
         yield said.group(3)
 
 
+def _at_least_by_sign(answer: str, prompts: list[str]) -> Iterator[str]:
+    """`≥7` and `AC+BC≥7` as `mindestens 7`, where that is what the question asks for."""
+    said = re.fullmatch(r"([^≥≤<>=]*?) ?(≥|>=|≤|<=) ?(-?\d[^≥≤<>=]*)", answer)
+    if said is None:
+        return
+    name = said.group(1).replace(" ", "")
+    asked = {formula.replace(" ", "") for formula in re.findall(r"\$([^$]+)\$", written_form.question(prompts[0]))}
+    if not name or name in asked:
+        yield f"{'mindestens' if said.group(2) in {'≥', '>='} else 'höchstens'} {said.group(3)}"
+
+
+_ASKS_AVERAGE = re.compile(
+    r"\bim (?:durch)?schnitt\b|\bim mittel\b|(?<!mit )\bdurchschnittlich"  # `ein Lama mit durchschnittlichem Gewicht`
+    r"|\b(?:wie (?:gross|hoch) ist|was ist|welches ist|berechne|bestimme) (?:der|die|das|den|ihr|sein|ihre|seine)? ?"
+    r"(?:(?:arithmetische[ns]?|neue[rn]?) )?(?:mittelwert|mittel|\w*durchschnitt|durchschnitts\w+)\b"
+)
+_AVERAGE = r"(?:im durchschnitt|im mittel|im schnitt|durchschnittlich|on average|en moyenne|in media|di media|mediamente)"
+
+
+def _on_average(answer: str, prompts: list[str]) -> Iterator[str]:
+    said = re.fullmatch(rf"{_AVERAGE} (.*\d.*)|(.*\d.*?) {_AVERAGE}", answer)
+    asked = re.sub(r"\bwenn\b.*", "", written_form.question(prompts[0]))  # `wenn es im Durchschnitt so schnell fährt`
+    if said is not None and _ASKS_AVERAGE.search(asked):
+        yield said.group(1) or said.group(2)
+
+
+_HOURS_AND_MINUTES = re.compile(
+    r"(?:um |at |à |alle )?(\d{1,2}) ?(?:h|uhr|heures?|ore) (?:und |et |e )?(\d{1,2}) ?(?:min|minuten?|minutes?|minut[oi])\.?"
+)
+
+
+def _clock_with_minutes(answer: str, prompts: list[str]) -> Iterator[str]:
+    """`8 h 02 min` for the time `8.02 Uhr`."""
+    said = _HOURS_AND_MINUTES.fullmatch(answer)
+    if said is not None and re.search(written_form.ASKS_CLOCK, written_form.question(prompts[0])) and (
+        int(said.group(1)) < 25 and int(said.group(2)) < 60
+    ):
+        yield f"{said.group(1)}:{int(said.group(2)):02}"
+
+
+_BOARD = {"spalte": "spalte|column|colonne|colonna", "zeile": "zeile|row|ligne|riga"}
+
+
+def _column_and_row(answer: str, prompts: list[str]) -> Iterator[str]:
+    """`Spalte 7, Zeile 5` for the column, where the prompt has the row and it stays the same."""
+    asked = re.search(r"\bin welcher (spalte|zeile)\b", written_form.question(prompts[0]))
+    parts = re.split(r" ?[,;] ?| (?:und|and|et|e) ", answer)
+    if asked is None or len(parts) != 2:
+        return
+    wanted = asked.group(1)
+    other = "zeile" if wanted == "spalte" else "spalte"
+    given = set(re.findall(rf"\b{other} (\d+)\b", written_form.low(prompts[0])))
+    for first, second in (parts, parts[::-1]):
+        said, beside = re.fullmatch(rf"(?:{_BOARD[wanted]}) (\d+)", first), re.fullmatch(rf"(?:{_BOARD[other]}) (\d+)", second)
+        if said is not None and beside is not None and given == {beside.group(1)} and (
+            re.search(rf"\bderselben {other}\b", written_form.low(prompts[0]))
+        ):
+            yield said.group(1)
+
+
+def _a_over_b(answer: str, prompts: list[str]) -> Iterator[str]:
+    if answer.startswith("a/b=") and other_index.wants_a_over_b(prompts[0]):
+        yield answer[4:]
+
+
+def _of_the_segment(answer: str, prompts: list[str]) -> Iterator[str]:
+    """`AB=99` for `die Länge der Strecke AB`, written without a formula, and `AC+CB=8` for `$AB$` where
+    `$C$` lies on it."""
+    plain = re.search(r"\bStrecke ([A-Z])([A-Z])\b", written_form.sentence_asked(re.sub(r"\$[^$]*\$", "$", prompts[0])))
+    name, equals, value = answer.partition("=")
+    if plain is not None and equals and name in {"".join(plain.groups()).lower(), "".join(plain.groups()[::-1]).lower()} and (
+        re.search(rf"\b(?:länge der|wie lang ist die|lang ist die) strecke {plain.group(1)}{plain.group(2)}\b".lower(), written_form.low(prompts[0]))
+    ):
+        yield value
+    parts = re.fullmatch(r"([a-z])([a-z]) ?\+ ?([a-z])([a-z])", name)
+    on = re.search(r"\bpunkt \$([a-z])\$ liegt auf der strecke \$([a-z])([a-z])\$", written_form.low(prompts[0]))
+    if parts is None or on is None or not equals:
+        return
+    between, start, end = on.groups()
+    if {frozenset(parts.group(1, 2)), frozenset(parts.group(3, 4))} == {frozenset((start, between)), frozenset((between, end))} and (
+        f"${start}{end}$" in written_form.question(prompts[0])
+    ):
+        yield f"{start}{end}={value}"
+
+
+def _vertex_by_index(answer: str, prompts: list[str]) -> Iterator[str]:
+    """`x_S=2;y_S=5` for the coordinates of the vertex."""
+    said = re.fullmatch(r"x_?([sv])=([^=;]+); ?y_?\1=([^=;]+)", answer)
+    if said is not None and "scheitelpunkt" in written_form.low(prompts[0]):
+        yield f"x={said.group(2)};y={said.group(3)}"
+
+
+_DIRECTION_FROM = r"(?:vom|von der|von dem|from the|of the|du|de la|de l'|dal|dalla|dallo|del|della) ?"
+
+
+def _from_there(answer: str, prompts: list[str]) -> Iterator[str]:
+    """`30 m vom Schultor` and `30 m north of the gate` to `Wie viele Meter nördlich vom Schultor`; not
+    `30 m südlich`."""
+    asked = written_form.directions_asked(prompts[0])
+    said = re.fullmatch(
+        rf"(?:à |a )?(\d+(?:\.\d+)? ?(?:k?m|(?:kilo)?met(?:er|ers|res?|ri|ro)|(?:kilo)?mètres?)) (?:([^\d]+?) )?{_DIRECTION_FROM}([^\W\d_]+)(?: entfernt| away)?",
+        answer,
+    )
+    if said is None or len(asked) != 1 or re.search(r"\bwie viele (?:kilo)?meter \w+lich v", written_form.question(prompts[0])) is None:
+        return
+    length, way, place = said.groups()
+    if way is not None and written_form.direction_of(way) != asked[0] and way not in {"away", "entfernt"}:
+        return
+    if any(re.search(rf"\b(?:lich|nord|north|sud|south|est|east|ouest|west|ovest|\w+lich) {_DIRECTION_FROM}(?:[^\W\d_]+ )?{place}\b",
+                     written_form.question(prompt)) for prompt in prompts):
+        yield length
+
+
 _COORDINATES_NAMED = re.compile(rf"x=({_NUMBER})(?:;|, ?) ?y=({_NUMBER})")
 
 
@@ -551,5 +664,7 @@ def readings(answer: str, prompts: Iterable[str]) -> Iterator[str]:
                  _points_in_common, _away_from_a_line, _for_so_long, _bound, _as_a_point, _of_them,
                  _to_so_many, _part_of_the_whole, _length_of_a_band, _day_of_the_month, _digit_at_a_place,
                  _of_both_kinds, _times_in_a_word, _degrees_each, _of_that_kind, _from_the_origin, _at_a_speed, _kind_of_letter,
-                 _in_each_direction, _as_the_prompt_calls_them, _with_its_preposition, _set_for_each, _the_greater_one):
+                 _in_each_direction, _as_the_prompt_calls_them, _with_its_preposition, _set_for_each, _the_greater_one,
+                 _at_least_by_sign, _on_average, _clock_with_minutes, _column_and_row, _a_over_b, _of_the_segment,
+                 _vertex_by_index, _from_there):
         yield from rule(answer, asked)

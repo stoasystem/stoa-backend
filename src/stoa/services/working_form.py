@@ -9,6 +9,11 @@
 - **an inequality solved**: `0.15x≥3; x≥20`;
 - **a calculation with `i`**: `(2-i)²=4-4i+i²=3-4i`, `2i/2=i`;
 - **the size of a vector**: `|a-b|=√25=5`; **`2*pi`** as `2π`;
+- **a division in scientific notation**: `(4.8·10^-17)/(1.6·10^-19)=300`; `v²=4·10^10; v=2·10^5`;
+- **a product with a function**: `10 sin 30°=5`; **a power with a fraction above**: `(2³)^(2/3)=2²=4`;
+- **two values, each worked out**: `BF=10+3=13; EC=10-3=7`;
+- **parts of a whole**: `1/3=16; 2/3=32` of 48, `9=10%; 36=40%` of 90;
+- **the form first**: `(-3)^4; n=4`, `-7.2·10^8; 0.8`;
 - **an angle called `x`**: `x=90-65=25` for `$\\angle P$`.
 
 Every side and every step has to be true. What a reading leaves is judged like any other answer.
@@ -16,6 +21,7 @@ Every side and every step has to be true. What a reading leaves is judged like a
 
 from __future__ import annotations
 
+import ast
 from collections.abc import Iterable, Iterator
 from fractions import Fraction
 import math
@@ -288,11 +294,157 @@ def _with_i(answer: str, prompts: list[str]) -> Iterator[str]:
     yield last
 
 
+def _plain_or_powers(side: str) -> Fraction | None:
+    """The value of a product of powers of ten, or of one such product by another."""
+    above, by, below = side.replace(":", "/").partition("/")
+    parts = [part.strip() for part in ((above, below) if by else (above,))]
+    if any("(" in part[1:-1].replace("^(", "^") for part in parts):
+        return None
+    if by and not below.strip().startswith("("):
+        parts[1] = f"({parts[1]})" if "·" not in parts[1] else ""  # `4/2·10^3` is no quotient of the two
+    worth = [_powers_of_ten(re.sub(r"^\((.*)\)$", r"\1", part)) for part in parts]
+    if None in worth or by and not worth[1]:
+        return None
+    return worth[0] / worth[1] if by else worth[0]  # type: ignore[operator]
+
+
+def _scientific_quotient(answer: str, _prompts: list[str]) -> Iterator[str]:
+    root = re.fullmatch(rf"([a-z])\^2=({_SCIENTIFIC.pattern})(?:;|, | ?⇒ ?)(\1=({_SCIENTIFIC.pattern}|\d+(?:\.\d+)?).*)", answer)
+    if root is not None:
+        square, value = _powers_of_ten(root.group(2)), _powers_of_ten(root.group(4))
+        if square is not None and value is not None and value * value == square:
+            yield root.group(3)
+        return
+    *calculation, last = [side.strip() for side in answer.split("=")]
+    result = re.fullmatch(r"(\d+(?:\.\d+)?)((?: ?[^\W\d_]\S*)?)", last)
+    if not calculation or len(calculation) > 4 or result is None or "10^" not in calculation[0] or not re.search("[/:]", calculation[0]):
+        return
+    worth = [_plain_or_powers(side) for side in (*calculation, result.group(1))]
+    if None not in worth and len(set(worth)) == 1:
+        yield last
+
+
+def _times_a_function(answer: str, _prompts: list[str]) -> Iterator[str]:
+    said = re.sub(r"(?<=\d) ?(?=(?:sin|cos|tan) ?[(\d])", "·", answer)
+    if said != answer:
+        yield said
+
+
+def _power_value(text: str) -> float | None:
+    """The value of a calculation with fractions above, and cube roots."""
+
+    def of(node: ast.expr) -> float:
+        if isinstance(node, ast.BinOp) and isinstance(node.op, ast.Pow):
+            base, power = of(node.left), of(node.right)
+            if not 0 < base < 1e6 or abs(power) > 12:
+                raise ValueError(text)
+            return base**power
+        if isinstance(node, ast.BinOp) and isinstance(node.op, ast.Mult):
+            return of(node.left) * of(node.right)
+        if isinstance(node, ast.BinOp) and isinstance(node.op, ast.Div):
+            return of(node.left) / of(node.right)
+        if isinstance(node, ast.UnaryOp) and isinstance(node.op, ast.USub):
+            return -of(node.operand)
+        if isinstance(node, ast.Constant) and isinstance(node.value, int | float):
+            return float(node.value)
+        raise ValueError(text)
+
+    plain = re.sub(r"∛(?:\((\d+)\)|(\d+))", r"(\1\2**(1/3))", text).replace("^", "**").replace("·", "*").replace(":", "/")
+    try:
+        return of(ast.parse(plain.strip(), mode="eval").body)
+    except (SyntaxError, ValueError, ArithmeticError, RecursionError):
+        return None
+
+
+def _fraction_above(answer: str, prompts: list[str]) -> Iterator[str]:
+    """`∛8=2;2^2=4` and `(2^3)^(2/3)=2^2=4`, where the prompt has a power with a fraction above."""
+    if not re.search(r"\^\{?-?\\frac", prompts[0]) or not re.search(r"[∛^]", answer):
+        return
+    steps = [[side.strip() for side in step.split("=")] for step in answer.split(";")]
+    if len(steps) > 5 or any(not 2 <= len(sides) <= 6 for sides in steps):
+        return
+    for sides in steps:
+        worth = [_power_value(side) for side in sides]
+        if None in worth or any(abs(value - worth[0]) > 1e-9 * max(1, abs(value)) for value in worth):  # type: ignore[operator]
+            return
+    if re.fullmatch(_NUMBER, steps[-1][-1]):
+        yield steps[-1][-1]
+
+
+_NAMED_CALCULATION = re.compile(r"([^\W\d_][^\W\d]?(?:_?\d)?'?)=([^=]*\d ?[+\-·:/] ?[^=]*)=([^=]+)")
+
+
+def _each_worked_out(answer: str, _prompts: list[str]) -> Iterator[str]:
+    """`BF=10+3=13;EC=10-3=7` as `BF=13;EC=7`."""
+    items = [_NAMED_CALCULATION.fullmatch(item.strip()) for item in answer.split(";")]
+    if len(items) < 2 or not all(items):
+        return
+    if all(item is not None and _same([item.group(2), item.group(3)]) for item in items):
+        yield ";".join(f"{item.group(1)}={item.group(3)}" for item in items if item)
+
+
+def _numbers_in(prompt: str) -> set[Fraction]:
+    return {Fraction(re.sub(r"[ '’]", "", number)) for number in re.findall(r"\d+(?:[ '’]\d{3})*(?:\.\d+)?", prompt)}
+
+
+_PART_IS = re.compile(r"(\d{1,4}/[1-9]\d{0,3})=(\d+(?:\.\d+)?)((?: [^\W\d_]+\.?)?)")
+_IS_PERCENT = re.compile(r"(?:(\d+(?:\.\d+)?) ?%=(\d+(?:\.\d+)?)|(\d+(?:\.\d+)?)=(\d+(?:\.\d+)?) ?%)")
+
+
+def _part_by_part(answer: str, prompts: list[str]) -> Iterator[str]:
+    """`1/3=16;2/3=32` of the 48 the prompt gives, and `9=10%;36=40%` where the percentage of its 36
+    is asked for: every part is of the same whole."""
+    items = [item.strip() for item in re.split(r";|, |→|⇒", answer)]
+    if len(items) > 6:
+        return
+    parts = [_PART_IS.fullmatch(item) for item in items]
+    if all(parts):
+        wholes = {worded_form.number(part.group(2)) / worded_form.number(part.group(1)) for part in parts if part and part.group(1)[0] != "0"}
+        if len(wholes) == 1 and wholes <= _numbers_in(prompts[0]) and (last := parts[-1]) is not None:
+            yield last.group(2) + last.group(3)
+        return
+    shares = [_IS_PERCENT.fullmatch(item) for item in items]
+    if not all(shares) or re.search(r"\bwie viele? prozent\b", written_form.question(prompts[0])) is None:
+        return
+    pairs = [(Fraction(share.group(1) or share.group(4)), Fraction(share.group(2) or share.group(3))) for share in shares if share]
+    if any(not percent for percent, _size in pairs):
+        return
+    ratios, given = {size / percent for percent, size in pairs}, _numbers_in(prompts[0])
+    percent, size = pairs[-1]
+    if len(ratios) == 1 and ratios.pop() * 100 in given and size in given and percent != 100:
+        yield f"{shares[-1].group(1) or shares[-1].group(4)}%"  # type: ignore[union-attr]
+
+
+_WRITES_AS_POWER = re.compile(r"\bSchreibe \$([^$]+)\$ als Potenz \$a\^\{?n\}?\$")
+_WRITES_SCIENTIFIC = re.compile(r"\bSchreibe \$([^$]+)\$ in der Form \$a ?\\(?:times|cdot) ?10\^\{?n\}?\$")
+
+
+def _form_first(answer: str, prompts: list[str]) -> Iterator[str]:
+    """What follows the form the prompt wants first: `(-3)^4;n=4`, `-7.2·10^8;-7.2+8=0.8`."""
+    form, _, rest = answer.partition(";")
+    if not rest:
+        return
+    power, scientific = _WRITES_AS_POWER.search(prompts[0]), _WRITES_SCIENTIFIC.search(prompts[0])
+    if power is not None:
+        factors = [re.sub(r"[()\s]", "", factor) for factor in re.split(r"\\times|\\cdot", power.group(1))]
+        said = re.fullmatch(r"(\(-\d+\)|\d+)\^\(?(\d+)\)?", form)
+        if said is not None and set(factors) == {said.group(1).strip("()")} and int(said.group(2)) == len(factors):
+            yield rest.strip()
+    elif scientific is not None and re.fullmatch(_SCIENTIFIC, form):
+        given = re.sub(r"\\,|\s", "", scientific.group(1))
+        size = abs(Fraction(form.partition("·")[0]))
+        if re.fullmatch(r"-?\d+(?:\.\d+)?", given) and 1 <= size < 10 and (
+            _powers_of_ten(form.lstrip("-")) == abs(Fraction(given)) and form.startswith("-") == given.startswith("-")
+        ):
+            yield rest.strip()
+
+
 def readings(answer: str, prompts: Iterable[str]) -> Iterator[str]:
     """What normalized working comes to. The first prompt is the German one."""
     asked = list(dict.fromkeys(prompts))
     if not asked or len(answer) > _LONGEST:
         return
     for rule in (_times_pi, _size_worked_out, _scientific_result, _with_roots, _binary, _chance_worked_out, _percent_by_percent, _function_first,
-                 _inequality_solved, _angle_as_x, _with_i):
+                 _inequality_solved, _angle_as_x, _with_i, _scientific_quotient, _times_a_function, _fraction_above,
+                 _each_worked_out, _part_by_part, _form_first):
         yield from rule(answer, asked)

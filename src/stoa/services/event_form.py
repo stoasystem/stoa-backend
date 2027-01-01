@@ -3,6 +3,7 @@
 - **the same colour**: `P(gleiche Farbe)=1/3`;
 - **so many of a colour**: `P(2 rote)=5/14`, `P(rot, rot)=5/14`, `P(RR)=5/14`;
 - **both coins**: `P(KK)=1/4`, `P(both heads)=1/4`;
+- **all of them**: `P(X=4)=1/16`, `P(4 Erfolge)=1/16`, `P(all succeed)=1/16`;
 - **a hit**: `P(trifft)=0.62` for a `Trefferwahrscheinlichkeit`;
 - **so many hits**: `P(X=0)=8/125`, `P(kein Treffer)=8/125` for `dreimal nicht zu treffen`;
 - **under a condition**: `P(>3|gerade)=2/3`.
@@ -97,6 +98,21 @@ _HITS = r"(?:treffer|hits?|mal treffen|mal trifft)"
 _NO_HIT = re.compile(r"x=0|0 " + _HITS + r"|keine? treffer|no hits?|nie treffen|trifft nie|dreimal nicht(?: treffen)?|3 ?(?:mal nicht|misses)")
 
 
+_ALL = re.compile(r"\bdass alle (\d) (?:versuche )?(gelingen|defekt sind)\?")
+_SUCCEED = r"erfolge?|erfolgreich|gelingen|treffer|success(?:es)?|succeed|successful|succès|réussi(?:s|es|ssent)?|successi|riescono"
+_DEFECTIVE = r"defekte?|defective|défectueu(?:x|ses?)|difettos[ie]|difettati?"
+
+
+def _all_of_them(event: str, prompts: list[str]) -> bool:
+    asked = _ALL.search(written_form.question(prompts[0]))
+    if asked is None:
+        return False
+    number, words = asked.group(1), _SUCCEED if asked.group(2) == "gelingen" else _DEFECTIVE
+    return "$X" not in prompts[0] and event.replace(" ", "") == f"x={number}" or re.fullmatch(
+        rf"(?:{number}|(?:alle|all|tous|toutes|tutti|tutte)(?: {number})?) (?:versuche |sind |are )?(?:{words})", event
+    ) is not None
+
+
 def _hits(event: str, prompts: list[str]) -> bool:
     question = written_form.question(prompts[0])
     if re.search(r"\b(?:ihre|seine|die) trefferwahrscheinlichkeit\b", question) and "nicht" not in question:
@@ -134,5 +150,5 @@ def readings(answer: str, prompts: Iterable[str]) -> Iterator[str]:
     if said is None or not asked or "wahrscheinlichkeit" not in written_form.low(asked[0]):
         return
     event = said.group(1).strip()
-    if any(rule(event, asked) for rule in (_same_colour, _both_coins, _so_many, _hits, _under_a_condition)):
+    if any(rule(event, asked) for rule in (_same_colour, _both_coins, _so_many, _all_of_them, _hits, _under_a_condition)):
         yield said.group(2)

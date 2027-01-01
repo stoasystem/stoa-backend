@@ -145,7 +145,7 @@ import re
 import unicodedata
 from typing import Any
 
-from stoa.services import asked_form, asked_name, event_form, formula_form, letter_form, question_form, rounded_form, solution_form, value_form, worded_form, working_form, written_form
+from stoa.services import asked_form, asked_name, event_form, formula_form, letter_form, other_index, question_form, rounded_form, solution_form, value_form, worded_form, working_form, written_form
 
 #: How many alternative answers one exercise may list, and how long each may be.
 MAX_ACCEPTED_ANSWERS = 20
@@ -701,6 +701,8 @@ def judge_challenge(
         return False  # `h=16 cm` for a width
     if typed and not unordered and solution_form.names_two_alike(normalize_answer(submitted), normalize_answer(key), by_author, asked):
         return False  # `m=-3; m=-1` for `$m$` and a coordinate
+    if typed and other_index.names_another(normalize_answer(submitted), by_author, asked):
+        return False  # `a_14=4080` for `Figur 15`
     if typed and solution_form.gives_a_length_in_degrees(normalize_answer(submitted), asked):
         return False  # `7°; 40` for a length and an angle
     if typed and value_form.names_the_other_function(submitted, asked):

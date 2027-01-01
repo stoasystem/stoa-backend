@@ -301,11 +301,12 @@ def _joined(answer: str, _prompts: list[str]) -> Iterator[str]:
 
 # --- which column ----------------------------------------------------------------------------
 
-_ASKS_PLACE = re.compile(r"\b(?:in|auf) welcher (spalte|zeile)\b|\bwelches (glied) der folge\b|\bin welchem (abschnitt)\b|\b(?:der|die|das) (wievielte)\b", re.IGNORECASE)
+_ASKS_PLACE = re.compile(r"\b(?:in|auf) welcher (spalte|zeile)\b|\bwelches (glied) der folge\b|\bin welchem (abschnitt)\b|\b(?:der|die|das) (wievielte)\b|\bauf welchem (feld)\b", re.IGNORECASE)
 _PLACES = {
     "spalte": "spalte|column|colonne|colonna",
     "zeile": "zeile|row|ligne|riga",
     "glied": "glied|term|terme|termine",
+    "feld": "feld|square|case|casella",
     "wievielte": "platz|stelle|position|place|rang|posizione|posto",
     "abschnitt": "abschnitt|absatz|teil|section|part|paragraph|partie|paragraphe|parte|sezione|paragrafo",
 }
@@ -354,6 +355,8 @@ def _place(answer: str, prompts: list[str]) -> Iterator[str]:
     match = _ORDINAL_DIGITS.fullmatch(bare)
     if match is None and bare != said:
         match = _ORDINAL_BEFORE_NOUN.fullmatch(bare)
+    if re.fullmatch(r"\d+ colonne", said):
+        return  # the Italian plural
     if match is not None and not (bare == said and said.endswith("°")):  # `7° termine`, not `7°`
         yield match.group(1)
     number = _ORDINALS.get(bare, _ORDINALS.get(bare[:-1]) if bare.endswith(("er", "en", "es")) else None)

@@ -643,6 +643,8 @@ def _read(prompt: str) -> _Named:
         re.search(r"\banfang|\babwurf", question, re.IGNORECASE) is None
     ):
         never |= {"v0"}  # the speed at the start
+    if quantity is not None and _is_a_speed(quantity, question) and re.search(r"\bin der Mitte\b", question):
+        never |= {"v0"}
     if quantity is not None and re.search(r"\bverlustleistung\b", question, re.IGNORECASE):
         never |= {"p0"}  # the rated power
     if _BETWEEN_ENDS.search(question) and "indu" not in question:
@@ -831,6 +833,13 @@ def _of_its_kind(quantity: _Quantity, question: str, text: str) -> _Quantity:
         names |= _of_the_body(question, text)
         if re.search(r"endgeschwindigkeit", question, re.IGNORECASE):
             names |= {"ve", "vend", "vende", "vf", "vfin", "vfinal", "vfinale"}
+    if (_is_a_speed(quantity, question) or quantity is _BY_UNIT["m/s"]) and _asks_after_or_elsewhere(text) and (
+        re.search(r"\bMitte\b|durchschnitt", question) is None
+    ):
+        names |= {"ve", "vend", "vende", "vf", "vfin", "vfinal", "vfinale"}  # after the collision
+    if "widerstand" in names and re.search(r"\b(?:gesamt|ersatz)widerstand\b", question, re.IGNORECASE):
+        side_by_side, in_a_row = (re.search(words, text, re.IGNORECASE) for words in (r"\bparallel", r"\breihe|\bserie"))
+        names |= {"rt"} | ({"rp"} if side_by_side and not in_a_row else set()) | ({"rs"} if in_a_row and not side_by_side else set())
     if "leistung" in names and re.search(r"\bverlustleistung\b", question, re.IGNORECASE):
         names |= {"pv", "pverlust", "ploss", "pperte", "pperdita"}
     ends = _BETWEEN_ENDS.search(question)
@@ -1327,7 +1336,7 @@ def _primed(answer: str, prompt: str, named: _Named) -> str | None:
     around = re.fullmatch(r"(?:2 ?(?=p))?([upcl])'=(.+)", answer)
     if around is not None and re.search(r"\bumfang (?:von|des \w+) \$(?:[A-Z]')+\$", prompt, re.IGNORECASE):
         return around.group(2)  # the perimeter of `$A'B'C'D'$`
-    match = _PRIMED.fullmatch(answer)
+    match = _PRIMED.fullmatch(re.sub(r"^([^\W\d_])'(_?\d)=", r"\1\2'=", answer))  # `v'_1`
     quantity = named.quantity
     if match is None or quantity is None or named.asked or re.search(r"['’′]|\\prime", prompt):
         return None
