@@ -17,6 +17,7 @@ from fastapi import FastAPI
 from fastapi.testclient import TestClient
 
 from audit_helpers import MemoryAuthorizationAuditSink
+from fakes import student_evidence as fake_evidence
 from fakes.dynamodb import FakeTable
 from stoa.db import table as db_table
 from stoa.db.repositories import explanation_repo, user_repo
@@ -28,6 +29,7 @@ from stoa.security.authorization import CurrentAuthorizationFactRepository
 from stoa.security.declared_authorization import get_authorization_fact_repository
 from stoa.security.identity import AccountStatus, Actor, CanonicalRole
 from stoa.services import curriculum_service, explanation_content, explanations, locale_service
+from stoa.services import knowledge_map_service, student_evidence
 
 STUDENT = "student-explanations"
 FRACTIONS = "brueche-brueche-und-dezimalzahlen-verstehen"  # math-fractions-decimals
@@ -473,14 +475,62 @@ def test_reading_is_recorded_once_and_is_not_evidence(table) -> None:
     assert section["readAt"] == first.json()["readAt"]
 
 
-def test_nothing_that_judges_learning_reads_the_read_marks() -> None:
-    services = Path(explanations.__file__).parent
-    readers = sorted(
-        path.name
-        for path in services.rglob("*.py")
-        if "explanation_repo" in path.read_text(encoding="utf-8")
+def test_reading_changes_neither_the_star_nor_the_recommendation(table) -> None:
+    # The map, its learning states and its recommendation, read from the same
+    # table before and after the student reads the explanation of a star.
+    before_unit = "brueche-vorher"
+    catalog = {
+        "subjects": [{"id": "math", "name": "Mathematik", "order": 1}],
+        "topics": [{"id": "brueche", "subjectId": "math", "title": "Brüche", "order": 1}],
+        "units": [
+            {"id": unit, "subjectId": "math", "topicId": "brueche", "title": unit,
+             "order": order, "prerequisiteUnitIds": before}
+            for unit, order, before in (
+                (before_unit, 1, []), (FRACTIONS, 2, [before_unit])
+            )
+        ],
+        "lessons": [
+            {"id": f"l-{unit}", "unitId": unit, "subjectId": "math", "topicId": "brueche"}
+            for unit in (before_unit, FRACTIONS)
+        ],
+    }
+    content = fake_evidence.content(
+        catalog=catalog, exercises={lesson["id"]: [f"{lesson['id']}-c1"] for lesson in catalog["lessons"]}
     )
-    assert readers == ["explanations.py"]
+
+    def sky() -> dict[str, Any]:
+        evidence = student_evidence.for_student(STUDENT, content=content)
+        return knowledge_map_service.knowledge_map(
+            evidence, student_grade="grade_5_primary", chosen_subject_ids=["math"]
+        )
+
+    _publish(_import(_steps()))
+    before = sky()
+    assert _client().post(f"/explanations/{FRACTIONS}/read").status_code == 200
+    after = sky()
+
+    assert after == before
+    assert [star["unitId"] for star in after["stars"] if star["recommendation"]], after["stars"]
+    star = next(star for star in after["stars"] if star["unitId"] == FRACTIONS)
+    assert star["state"] != "lit"
+
+
+def test_nothing_that_judges_learning_reads_the_read_marks() -> None:
+    # Reading is not evidence (frontend ADR 0004): the recommendation, the lit
+    # stars, mastery and reports never read explanation rows. Only the
+    # explanations service uses the repository; the data catalogue names it.
+    source = Path(explanations.__file__).parents[1]
+    readers = sorted(
+        path.relative_to(source).as_posix()
+        for path in source.rglob("*.py")
+        if "explanation_repo" in path.read_text(encoding="utf-8")
+        or "EXPLANATION_READ" in path.read_text(encoding="utf-8")
+    )
+    assert readers == [
+        "db/data_catalog.py",
+        "db/repositories/explanation_repo.py",
+        "services/explanations.py",
+    ]
 
 
 def test_a_withdrawn_explanation_leaves_the_table_of_contents(table) -> None:
