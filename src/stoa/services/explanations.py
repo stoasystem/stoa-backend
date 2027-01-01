@@ -49,6 +49,9 @@ MAX_IMPORT_ROWS = 100
 #: The largest document one explanation may be, as compact JSON. An item holds
 #: at most 400 KB; this leaves room for the rest of the row.
 MAX_DOCUMENT_CHARS = 300_000
+#: How much of an explanation's words Ask is given: the part, and the whole.
+MAX_ASK_PART_CHARS = 2500
+MAX_ASK_TEXT_CHARS = 4500
 
 
 @dataclass
@@ -500,6 +503,37 @@ def mark_read(student_id: str, unit_id: str) -> dict[str, Any] | None:
         return None
     stored = explanation_repo.mark_read(student_id, unit_id, at=_now())
     return {"unitId": unit_id, "read": True, "readAt": stored["first_read_at"]}
+
+
+def ask_context(unit_id: str, part_id: str | None, locale: str) -> dict[str, Any] | None:
+    """What Ask is told about the explanation a question is asked from (#814).
+
+    None when `unit_id` has no published explanation or `part_id` names no part
+    of it: a student can only ask from what they can read. The words are the
+    published ones in `locale`, cut to length; never a video address.
+    """
+    published = explanation_repo.get_published(unit_id)
+    if published is None:
+        return None
+    document = published["document"]
+    part_ids = [part.get("id") for part in document.get("parts") or []]
+    if part_id is not None and part_id not in part_ids:
+        return None
+    context: dict[str, Any] = {
+        "unitId": unit_id,
+        "unitName": _names(locale).name(unit_id),
+        "form": published.get("form"),
+        "versionId": published.get("version_id"),
+        "partCount": len(part_ids),
+        "explanationText": explanation_content.plain_text(document, locale)[:MAX_ASK_TEXT_CHARS],
+    }
+    if part_id is not None:
+        context["partId"] = part_id
+        context["partNumber"] = part_ids.index(part_id) + 1
+        context["partText"] = explanation_content.plain_text(
+            document, locale, part_id=part_id
+        )[:MAX_ASK_PART_CHARS]
+    return context
 
 
 def _section(

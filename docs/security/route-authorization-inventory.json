@@ -3485,6 +3485,7 @@
     "path": "/conversations",
     "sensitive": true,
     "serviceEnforced": [
+      "explanations.ask_context",
       "practice_context_service.resolve"
     ]
   },
@@ -3543,6 +3544,7 @@
     "sensitive": true,
     "serviceEnforced": [
       "ask_question.submit",
+      "explanations.ask_context",
       "practice_context_service.resolve"
     ]
   },
@@ -3585,6 +3587,7 @@
     "sensitive": true,
     "serviceEnforced": [
       "ask_question.submit",
+      "explanations.ask_context",
       "practice_context_service.resolve"
     ]
   },

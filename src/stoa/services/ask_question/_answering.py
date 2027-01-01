@@ -575,6 +575,7 @@ def _resolve_generation_context(
     subject: str,
     grade: str,
     practice_context: dict[str, object] | None = None,
+    explanation_context: dict[str, object] | None = None,
 ) -> dict[str, object]:
     """What the answer depends on that only the request knows, resolved once.
 
@@ -586,9 +587,11 @@ def _resolve_generation_context(
 
     `answer_style` was added without a new schema version: it is optional, and
     every reader takes a missing or unknown one as `standard` (#314).
+    `explanation_context` (#814) likewise: present only for a question asked
+    from an explanation, read as none where it is missing.
     """
     locale = _student_locale(student_id)
-    return {
+    context: dict[str, object] = {
         "schema_version": "generation-context.v1",
         "locale": locale,
         "subject": _answer_subject(subject),
@@ -597,6 +600,9 @@ def _resolve_generation_context(
         "practice_context": practice_context,
         "answer_style": _student_answer_style(student_id),
     }
+    if explanation_context is not None:
+        context["explanation_context"] = explanation_context
+    return context
 
 
 def _generation_context_without_request(
@@ -888,11 +894,17 @@ def commit_message_command(
         if isinstance(requested_practice_context, Mapping)
         else None
     )
+    requested_explanation_context = command_context.get("explanation_context")
+    explanation_context = (
+        dict(requested_explanation_context)
+        if isinstance(requested_explanation_context, Mapping)
+        else None
+    )
     generation_context = (
         None
         if existing
         else _resolve_generation_context(
-            student_id, subject, grade, practice_context
+            student_id, subject, grade, practice_context, explanation_context
         )
     )
     command = existing or {
@@ -1157,6 +1169,7 @@ def commit_message_command(
                     "fingerprint": fingerprint,
                     "existing": raced,
                     "practice_context": practice_context,
+                    "explanation_context": explanation_context,
                 },
             )
 
@@ -1171,7 +1184,7 @@ def commit_message_command(
         # A command claimed before its context was stored with it (E19) takes
         # the context of the request resuming it.
         resumed_context = _resolve_generation_context(
-            student_id, subject, grade, practice_context
+            student_id, subject, grade, practice_context, explanation_context
         )
         command["generation_context"] = _conversation_repository_call(
             lambda: ask_question_store.record_message_generation_context(
@@ -1278,6 +1291,13 @@ def generate_for_command(committed: CommittedMessage) -> SendMessageResponse:
     practice_context = (
         dict(stored_practice_context)
         if isinstance(stored_practice_context, Mapping)
+        else None
+    )
+    # Only on a question asked from an explanation (#814).
+    stored_explanation_context = context.get("explanation_context")
+    explanation_context = (
+        dict(stored_explanation_context)
+        if isinstance(stored_explanation_context, Mapping)
         else None
     )
 
@@ -1448,6 +1468,7 @@ def generate_for_command(committed: CommittedMessage) -> SendMessageResponse:
                     images=attachment_images,
                     quote=_quote_payload(committed.quote),
                     practice_context=practice_context,
+                    explanation_context=explanation_context,
                     follow_up=follow_up,
                 ),
                 ask_answer.Asker(

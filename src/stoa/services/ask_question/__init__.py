@@ -53,6 +53,31 @@ SweepSummary = _sweep.SweepSummary
 """What one `sweep` run did, counted by outcome."""
 
 
+def has_stored_command(
+    conversation_id: str, idempotency_key: str, *, owner_id: str, fingerprint: str
+) -> bool:
+    """Whether this caller already sent this very message under this key.
+
+    A retry of a message already taken is replayed from what was stored, so
+    the route need not resolve again what the first request named (#814): an
+    explanation withdrawn since must not turn the retry into a refusal.
+    """
+    try:
+        state = _store.read_message_command_result(
+            conversation_id,
+            idempotency_key,
+            owner_id=owner_id,
+            fingerprint=fingerprint,
+            now_epoch=int(datetime.now(timezone.utc).timestamp()),
+        )
+    except Exception:
+        return False
+    return state.command is not None and state.disposition not in {
+        _store.MessageCommandDisposition.IDEMPOTENCY_CONFLICT,
+        _store.MessageCommandDisposition.EXPIRED,
+    }
+
+
 def submit(
     actor: Actor,
     conversation: Mapping[str, object],
@@ -62,6 +87,7 @@ def submit(
     conversation_id: str,
     student_id: str,
     practice_context: Mapping[str, object] | None = None,
+    explanation_context: Mapping[str, object] | None = None,
     new_conversation_generation: int | None = None,
 ) -> Answered | Accepted:
     """Commit the student's message, then answer it here or hand it over.
@@ -69,7 +95,8 @@ def submit(
     `actor` and `conversation` are what the route authorized; `fingerprint` is
     the request's (`message_request_fingerprint`), compared against a stored
     command before anything else is read; `practice_context` is the exercise
-    the route already resolved. A command already stored under this key is
+    the route already resolved, and `explanation_context` the explanation the
+    student is reading (#814), resolved there too. A command already stored under this key is
     replayed, waited for or resumed instead of claimed again.
 
     `new_conversation_generation` is set only for the first message of a
@@ -89,6 +116,7 @@ def submit(
         "fingerprint": fingerprint,
         "existing": None,
         "practice_context": practice_context,
+        "explanation_context": explanation_context,
     }
     if new_conversation_generation is not None:
         command_context["account_fence_generation"] = new_conversation_generation

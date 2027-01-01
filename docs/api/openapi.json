@@ -2726,6 +2726,16 @@
       "CreateConversationRequest": {
         "additionalProperties": false,
         "properties": {
+          "explanationContext": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/ExplanationContextReference"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
           "grade": {
             "title": "Grade",
             "type": "string"
@@ -4917,6 +4927,36 @@
           "books"
         ],
         "title": "ExplanationContents",
+        "type": "object"
+      },
+      "ExplanationContextReference": {
+        "additionalProperties": false,
+        "description": "The explanation a question is asked from, named by id only (#814).\n\nThe words are read from the published explanation by these ids; a client\nthat sends its own is refused rather than believed. `partId` is the part\n(a step, or a section of a long page) the student is on, when it knows.",
+        "properties": {
+          "partId": {
+            "anyOf": [
+              {
+                "maxLength": 64,
+                "minLength": 1,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Partid"
+          },
+          "unitId": {
+            "maxLength": 160,
+            "minLength": 1,
+            "title": "Unitid",
+            "type": "string"
+          }
+        },
+        "required": [
+          "unitId"
+        ],
+        "title": "ExplanationContextReference",
         "type": "object"
       },
       "ExplanationPart": {
@@ -13522,6 +13562,16 @@
           "content": {
             "title": "Content",
             "type": "string"
+          },
+          "explanationContext": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/ExplanationContextReference"
+              },
+              {
+                "type": "null"
+              }
+            ]
           },
           "idempotencyKey": {
             "maxLength": 64,
@@ -28845,6 +28895,7 @@
             "challengeId"
           ],
           "serviceEnforced": [
+            "explanations.ask_context",
             "practice_context_service.resolve"
           ]
         }
@@ -29274,6 +29325,7 @@
           ],
           "serviceEnforced": [
             "ask_question.submit",
+            "explanations.ask_context",
             "practice_context_service.resolve"
           ]
         }
@@ -29398,6 +29450,7 @@
           ],
           "serviceEnforced": [
             "ask_question.submit",
+            "explanations.ask_context",
             "practice_context_service.resolve"
           ]
         }
