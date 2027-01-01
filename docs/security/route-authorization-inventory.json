@@ -1088,6 +1088,38 @@
     "sensitive": true
   },
   {
+    "authorization": [
+      {
+        "action": "read",
+        "capability": null,
+        "purpose": "self_service",
+        "resource_type": "practice"
+      }
+    ],
+    "classification": "authorized",
+    "family": "explanations",
+    "identifiers": [],
+    "method": "GET",
+    "path": "/explanations",
+    "sensitive": true
+  },
+  {
+    "authorization": [
+      {
+        "action": "read",
+        "capability": null,
+        "purpose": "self_service",
+        "resource_type": "practice"
+      }
+    ],
+    "classification": "authorized",
+    "family": "explanations",
+    "identifiers": [],
+    "method": "GET",
+    "path": "/explanations/{unit_id}",
+    "sensitive": true
+  },
+  {
     "authorization": [],
     "classification": "authenticated-global",
     "family": "files",
@@ -3570,6 +3602,22 @@
     "identifiers": [],
     "method": "POST",
     "path": "/conversations/{conv_id}/upload-codes",
+    "sensitive": true
+  },
+  {
+    "authorization": [
+      {
+        "action": "update",
+        "capability": null,
+        "purpose": "self_service",
+        "resource_type": "practice"
+      }
+    ],
+    "classification": "authorized",
+    "family": "explanations",
+    "identifiers": [],
+    "method": "POST",
+    "path": "/explanations/{unit_id}/read",
     "sensitive": true
   },
   {

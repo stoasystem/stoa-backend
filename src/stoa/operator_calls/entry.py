@@ -36,7 +36,7 @@ from pydantic import BaseModel, ValidationError
 from stoa import config
 from stoa.db.repositories import security_audit_repo
 from stoa.operator_calls import accounts, caller_identity, catalog, deletions, invitations
-from stoa.operator_calls import curriculum, overview, parent_links
+from stoa.operator_calls import curriculum, explanations, overview, parent_links
 from stoa.operator_calls import teacher_help, usage_periods
 from stoa.operator_calls.outcome import OperatorCallRefused, Outcome
 from stoa.rule_violation import RuleViolation
@@ -72,6 +72,11 @@ RUNNERS: Mapping[str, Runner] = {
     "rollback_lesson": curriculum.rollback_lesson,
     "archive_lesson_version": curriculum.archive_lesson_version,
     "withdraw_lesson": curriculum.withdraw_lesson,
+    "get_explanation_state": explanations.get_explanation_state,
+    "dry_run_explanation_import": explanations.dry_run_explanation_import,
+    "apply_explanation_import": explanations.apply_explanation_import,
+    "publish_explanation_drafts": explanations.publish_explanation_drafts,
+    "withdraw_explanation": explanations.withdraw_explanation,
 }
 
 _AGENT_PATTERN = re.compile(r"[^A-Za-z0-9._-]")

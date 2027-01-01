@@ -152,4 +152,10 @@ TEXT: dict[str, dict[str, str]] = {
         "fr": "Ce thème est introuvable.",
         "it": "Questo argomento non è stato trovato.",
     },
+    "error.explanation_not_found": {
+        "de": "Zu diesem Wissenspunkt gibt es keine Erklärung.",
+        "en": "There is no explanation for this knowledge point.",
+        "fr": "Il n'y a pas d'explication pour ce point de connaissance.",
+        "it": "Non c'è una spiegazione per questo punto di conoscenza.",
+    },
 }

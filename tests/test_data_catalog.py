@@ -378,6 +378,8 @@ FIELDS_READ_BY_HAND: Mapping[str, str] = {
     "curriculum_pointer": "curriculum_ops_repo: manifest, version, updated_by",
     "curriculum_publish_manifest": "curriculum_ops_service: authored-content manifest",
     "curriculum_version": "curriculum_ops_service: authored-content version",
+    "explanation_audit_event": "explanations._audit: action, versions, reason, at; no account",
+    "explanation_import": "explanations.apply_import: import id, rows of unit/version ids",
     "learning_assignment": "adaptive_learning_service: student_id, created_by; repo adds owner_id",
     "moderation_event": "moderation_service._event: actor_id, student_id",
     "practice_quiz_paper": "practice_repo: the quiz scope's lesson/unit ids",

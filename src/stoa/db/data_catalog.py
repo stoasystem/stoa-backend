@@ -598,6 +598,8 @@ _ENTRIES: tuple[DataType, ...] = (
         "voice_transcription_day", _repo("voice_transcription_usage_repo"), _owner("student_id")
     ),
     DataType("lighthouse_chat_day", _repo("lighthouse_chat_usage_repo"), _owner("student_id")),
+    # That a student read an explanation (#814); never evidence of learning.
+    DataType("explanation_read", _repo("explanation_repo"), _owner("student_id")),
     # -- billing (excluded from deletion) ----------------------------------------------
     DataType("allowance_plan", _repo("billing_fact_repo"), (), _not(_BILLING, "parent_id")),
     DataType(
@@ -731,6 +733,12 @@ _ENTRIES: tuple[DataType, ...] = (
     DataType("curriculum_publish_manifest", _repo("curriculum_ops_repo"), ()),
     DataType("curriculum_version", _repo("curriculum_ops_repo"), ()),
     DataType("practice_challenge_pointer", _repo("practice_repo"), ()),
+    # Explanations of knowledge points (#814): content only.
+    DataType("explanation_version", _repo("explanation_repo"), ()),
+    DataType("explanation_published", _repo("explanation_repo"), ()),
+    DataType("explanation_toc_entry", _repo("explanation_repo"), ()),
+    DataType("explanation_audit_event", _repo("explanation_repo"), ()),
+    DataType("explanation_import", _repo("explanation_repo"), ()),
     # -- conversations, attachments, uploads -------------------------------------------
     DataType(
         "conversation", "stoa.services.learning_session", _owner("student_id", "owner_id")
@@ -1256,6 +1264,7 @@ DELETIONS: Final[Mapping[str, Deletion]] = {
     "voice_question_consent_change": _DELETE,
     "voice_transcription_day": _DELETE,
     "lighthouse_chat_day": _DELETE,
+    "explanation_read": _DELETE,
     "allowance_counter": _DELETE,
     "allowance_effect": _DELETE,
     "provider_usage_evidence": _DELETE,

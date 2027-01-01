@@ -133,6 +133,11 @@ def test_the_operation_list_is_exactly_this() -> None:
         "rollback_lesson": catalog.Effect.WRITE,
         "archive_lesson_version": catalog.Effect.WRITE,
         "withdraw_lesson": catalog.Effect.WRITE,
+        "get_explanation_state": catalog.Effect.READ,
+        "dry_run_explanation_import": catalog.Effect.READ,
+        "apply_explanation_import": catalog.Effect.WRITE,
+        "publish_explanation_drafts": catalog.Effect.WRITE,
+        "withdraw_explanation": catalog.Effect.WRITE,
     }
     assert set(entry.RUNNERS) == set(catalog.OPERATIONS_BY_NAME)
 

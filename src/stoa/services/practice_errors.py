@@ -40,6 +40,9 @@ class PracticeErrorCode(StrEnum):
     CURRICULUM_LESSON_NOT_FOUND = "curriculum_lesson_not_found"
     SUBJECT_UNKNOWN = "subject_unknown"
     TOPIC_NOT_FOUND = "topic_not_found"
+    # No published explanation of this knowledge point (#814): never published,
+    # only a draft, or withdrawn.
+    EXPLANATION_NOT_FOUND = "explanation_not_found"
 
     @property
     def contract(self) -> RuleContract:
@@ -83,6 +86,7 @@ PRACTICE_ERROR_REGISTRY: dict[PracticeErrorCode, RuleContract] = {
     # field when it was written (#354).
     _C.SUBJECT_UNKNOWN: RuleContract(422, "correct_input", public_fields=frozenset({"fields"})),
     _C.TOPIC_NOT_FOUND: _GONE,
+    _C.EXPLANATION_NOT_FOUND: _GONE,
 }
 
 register_codes("practice", PracticeErrorCode, PRACTICE_ERROR_REGISTRY)

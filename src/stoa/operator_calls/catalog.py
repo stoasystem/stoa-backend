@@ -600,6 +600,118 @@ class ArchiveLessonVersionArguments(_Arguments):
         return self
 
 
+# -- explanations (#814) ------------------------------------------------------------
+
+_UNIT_ID_DESCRIPTION = "The knowledge point (unit) the explanation teaches, e.g. math-fractions-intro."
+_IMPORT_ID_DESCRIPTION = (
+    "The importId dry_run_explanation_import gave for the manifest, e.g. explimport_..."
+)
+_EXPLANATION_MANIFEST_DESCRIPTION = (
+    "The explanation manifest: operatorNote and explanations, a list of explanation "
+    "documents ({unitId, form: steps|page, parts: [{id, heading?, blocks}]}), every text "
+    "in de, en, fr and it. At most 100 explanations and 4 MB as JSON. The stoa-admin MCP "
+    "server also takes manifestPath, a local .json file it reads into this field."
+)
+_UNIT_LIST_DESCRIPTION = "Unit ids; at most 100."
+
+
+def _unit_ids(values: list[str] | None) -> list[str] | None:
+    if values is None:
+        return None
+    cleaned = [value.strip() for value in values]
+    if any(not value for value in cleaned):
+        raise ValueError("a unit id must not be blank")
+    return cleaned
+
+
+class GetExplanationStateArguments(_Arguments):
+    unitId: str = Field(min_length=1, max_length=160, description=_UNIT_ID_DESCRIPTION)
+    auditLimit: int = Field(
+        default=10, ge=0, le=50, description="How many of the newest publishes and withdrawals to show."
+    )
+
+
+class DryRunExplanationImportArguments(_Arguments):
+    manifest: dict[str, Any] = Field(description=_EXPLANATION_MANIFEST_DESCRIPTION)
+
+
+class ApplyExplanationImportArguments(_Arguments):
+    importId: str = Field(min_length=1, max_length=64, description=_IMPORT_ID_DESCRIPTION)
+    confirmationCode: str = Field(
+        min_length=1,
+        max_length=64,
+        description="The confirmationCode the dry run gave for this same manifest.",
+    )
+    manifest: dict[str, Any] = Field(description=_EXPLANATION_MANIFEST_DESCRIPTION)
+    dryRun: bool = Field(strict=True, description=DRY_RUN_DESCRIPTION)
+
+
+class PublishExplanationDraftsArguments(_Arguments):
+    importId: str = Field(min_length=1, max_length=64, description=_IMPORT_ID_DESCRIPTION)
+    onlyUnitIds: list[str] | None = Field(
+        default=None,
+        max_length=100,
+        description="Publish only these explanations of the import. " + _UNIT_LIST_DESCRIPTION,
+    )
+    excludeUnitIds: list[str] = Field(
+        default_factory=list,
+        max_length=100,
+        description="Leave these explanations of the import out. " + _UNIT_LIST_DESCRIPTION,
+    )
+    confirmationCode: str | None = Field(
+        default=None,
+        max_length=64,
+        description=(
+            "Required when dryRun is false: the confirmationCode of the dry run the "
+            "person agreed to. Refused if the plan changed since."
+        ),
+    )
+    confirmReplacements: list[str] = Field(
+        default_factory=list,
+        max_length=100,
+        description=(
+            "Required when the dry run listed `replacements`: exactly those unit ids, "
+            "after the person agreed that each replaces the explanation students read "
+            "now. Leave empty when it listed none."
+        ),
+    )
+    reason: str = Field(
+        default="",
+        max_length=300,
+        description="Optional, e.g. 'Pilot: fractions and decimals.' Kept in each explanation's audit.",
+    )
+    dryRun: bool = Field(strict=True, description=DRY_RUN_DESCRIPTION)
+
+    @model_validator(mode="after")
+    def _clean_lists(self) -> "PublishExplanationDraftsArguments":
+        self.onlyUnitIds = _unit_ids(self.onlyUnitIds)
+        self.excludeUnitIds = _unit_ids(self.excludeUnitIds) or []
+        self.confirmReplacements = _unit_ids(self.confirmReplacements) or []
+        return self
+
+
+class WithdrawExplanationArguments(_Arguments):
+    unitId: str = Field(min_length=1, max_length=160, description=_UNIT_ID_DESCRIPTION)
+    reason: str = Field(
+        min_length=1,
+        max_length=300,
+        description="Why, e.g. 'The video in French has the wrong subtitles.' Kept in the audit.",
+    )
+    expectedPublishedVersionId: str | None = Field(
+        default=None,
+        max_length=128,
+        description="Required when dryRun is false: the published version the dry run showed. "
+        "Refused if another version went live since.",
+    )
+    dryRun: bool = Field(strict=True, description=DRY_RUN_DESCRIPTION)
+
+    @model_validator(mode="after")
+    def _reason_says_something(self) -> "WithdrawExplanationArguments":
+        if not self.reason.strip():
+            raise ValueError("reason must not be blank")
+        return self
+
+
 @dataclass(frozen=True, slots=True)
 class OperationSpec:
     name: str
@@ -1055,6 +1167,89 @@ OPERATIONS: tuple[OperationSpec, ...] = (
             "recorded in the audit trail with its reason."
         ),
         arguments=WithdrawLessonArguments,
+        destructive=True,
+    ),
+    OperationSpec(
+        name="get_explanation_state",
+        effect=Effect.READ,
+        title="Show an explanation's versions",
+        description=(
+            "Read only. Shows the explanation of one knowledge point, named by unitId: "
+            "its constellation zone, the version students read (liveVersionId, null when "
+            "none is published), every version newest first with the languages it lacks "
+            "and whether it has a video, and the newest publishes and withdrawals. Every "
+            "call is recorded in the audit trail."
+        ),
+        arguments=GetExplanationStateArguments,
+    ),
+    OperationSpec(
+        name="dry_run_explanation_import",
+        effect=Effect.READ,
+        title="Check an explanation manifest",
+        description=(
+            "Read only. Checks an explanation manifest without writing anything and "
+            "answers with an importId, a confirmationCode, a summary and each row's "
+            "action: create (the knowledge point has no explanation yet), update (a new "
+            "version), skip (the same as its newest version) or error (with the fields "
+            "and codes at fault, e.g. a block type that does not exist or a unit on no "
+            "constellation zone). missingLocales lists, per language, the fields with "
+            "nothing in it: such a draft can be imported but not published. Every call "
+            "is recorded in the audit trail."
+        ),
+        arguments=DryRunExplanationImportArguments,
+    ),
+    OperationSpec(
+        name="apply_explanation_import",
+        effect=Effect.WRITE,
+        title="Import explanations as drafts",
+        description=(
+            "Changes data. Students see no change. Before calling, confirm with the "
+            "person: run dry_run_explanation_import (or this with dryRun=true), show them "
+            "the summary and the rows, and only call with dryRun=false, passing the same "
+            "manifest, importId and confirmationCode, once they have said yes. Writes "
+            "the new versions as drafts; refused while any row has an error. Importing "
+            "the same manifest again changes nothing. Publish with "
+            "publish_explanation_drafts. Every call, dry runs included, is recorded in "
+            "the audit trail."
+        ),
+        arguments=ApplyExplanationImportArguments,
+    ),
+    OperationSpec(
+        name="publish_explanation_drafts",
+        effect=Effect.WRITE,
+        title="Publish an import's explanations",
+        description=(
+            "Changes data. Students see the result. Before calling, confirm with the "
+            "person: run with dryRun=true first, show them which explanations would be "
+            "published (toPublish), which replace one students read now (replacements), "
+            "and which are blocked because a language is missing (blocked, with what is "
+            "missing), and only call with dryRun=false, passing the dry run's "
+            "confirmationCode and, in confirmReplacements, exactly the replacements, "
+            "once they have said yes. Refused while any selected explanation lacks "
+            "anything in de, en, fr or it, including a video's address or subtitles: "
+            "leave it out with excludeUnitIds or import it again complete. Publishes one "
+            "explanation after another and stops at the first that changed since the "
+            "dry run, saying how far it got. Every call, dry runs included, is recorded "
+            "in the audit trail."
+        ),
+        arguments=PublishExplanationDraftsArguments,
+    ),
+    OperationSpec(
+        name="withdraw_explanation",
+        effect=Effect.WRITE,
+        title="Withdraw an explanation",
+        description=(
+            "Changes data. Students see the result. Before calling, confirm with the "
+            "person: run with dryRun=true first, show them the published version that "
+            "would be withdrawn, and only call with dryRun=false, passing that version "
+            "as expectedPublishedVersionId, once they have said yes. The explanation "
+            "disappears from the students' table of contents and can no longer be "
+            "opened; its drafts and the students' read marks are kept. To bring it back, "
+            "publish a draft again. Refused if another version went live since the dry "
+            "run. Every call, dry runs included, is recorded in the audit trail with its "
+            "reason."
+        ),
+        arguments=WithdrawExplanationArguments,
         destructive=True,
     ),
 )
