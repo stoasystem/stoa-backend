@@ -2,9 +2,9 @@
 
 `happened` looks up what the happening's kind tells, to whom, in which words and
 under which fixed id, and hands that to the bell (`_bell.create_event`), which
-fans out to realtime and push, and to the email channel (`_email`) for the two
-kinds that also go out by email: an offer to a teacher and a weekly report
-(#687). It never raises to the caller: a failure is logged with the
+fans out to realtime and push, and to the email channel (`_email`) for the three
+kinds that also go out by email: an offer to a teacher, a request waiting while
+a teacher is away (#866) and a weekly report (#687). It never raises to the caller: a failure is logged with the
 happening's event type and the exception type only, never its text, which can
 carry a student's content (#79).
 
@@ -15,11 +15,12 @@ on the report what became of the email, so it is told (`EmailResult`).
 from __future__ import annotations
 
 from collections.abc import Callable, Mapping
+from datetime import datetime, timedelta
 from typing import Any, overload
 
 from stoa.aws import Kind
 from stoa.db.dynamodb import stored_int
-from stoa.db.repositories import account_deletion_repo
+from stoa.db.repositories import account_deletion_repo, notification_repo
 from stoa.services import (
     curriculum_service,
     learning_profile_service,
@@ -40,6 +41,7 @@ from stoa.services.notifications._happenings import (
     HelpOfferClosed,
     HelpOffered,
     HelpRequestExpired,
+    HelpWaitsForAwayTeacher,
     ModerationCaseOpened,
     ModerationCaseUpdated,
     SubscriptionRequestChanged,
@@ -50,6 +52,9 @@ from stoa.services.notifications._happenings import (
 )
 
 logger = _bell.logger
+
+#: A teacher gets at most one email about a waiting request in this long (#866).
+WAITING_EMAIL_INTERVAL = timedelta(hours=1)
 
 
 @overload
@@ -252,21 +257,10 @@ def _dispatch_reminder_email(
     happening: HelpOffered, *, subject_name: str, request_id: str, locale: str
 ) -> str | None:
     """The reminder email of one offer, unless the teacher switched it off; None when not tried."""
-    teacher_id = happening.teacher_id
-    if not _preferences.dispatch_email_enabled(teacher_id):
+    recipient = _dispatch_email_address(happening.teacher_id)
+    if recipient is None:
         return None
-    from stoa.db.repositories import user_repo
-
-    recipient = safe_text((user_repo.get_user(teacher_id) or {}).get("email"))
-    if not recipient:
-        logger.warning("dispatch_reminder_email_skipped reason=no_address")
-        return None
-    conversation = happening.conversation
-    # The offer is about the student's request: its send record is theirs.
-    student_id = str(conversation.get("student_id") or "")
-    generation = stored_int(conversation.get("account_fence_generation"))
-    if generation is None or generation <= 0:
-        generation = account_deletion_repo.require_active_account_fence(student_id)["generation"]
+    student_id, generation = _request_owner(happening.conversation)
     message = _email.dispatch_reminder_message(
         subject_name=subject_name,
         request_id=request_id,
@@ -278,12 +272,111 @@ def _dispatch_reminder_email(
         happening_id=happening.event_id,
         owner_id=student_id,
         generation=generation,
-        recipient_user_id=teacher_id,
+        recipient_user_id=happening.teacher_id,
         recipient=recipient,
         subject=message.subject,
         html=message.html,
         locale=locale,
         # Bounded well inside the request's 29 seconds (`aws.DISPATCH_REMINDER_SES_CONFIG`).
+        ses_kind=Kind.SES_DISPATCH_REMINDER,
+    )
+
+
+def _dispatch_email_address(teacher_id: str) -> str | None:
+    """Where a teacher's emails about requests go; None when switched off or without an address."""
+    if not _preferences.dispatch_email_enabled(teacher_id):
+        return None
+    from stoa.db.repositories import user_repo
+
+    recipient = safe_text((user_repo.get_user(teacher_id) or {}).get("email"))
+    if not recipient:
+        logger.warning("dispatch_reminder_email_skipped reason=no_address")
+        return None
+    return recipient
+
+
+def _request_owner(conversation: Mapping[str, Any]) -> tuple[str, int]:
+    """The student a request is about, whose the send record of its email is, and their generation."""
+    student_id = str(conversation.get("student_id") or "")
+    generation = stored_int(conversation.get("account_fence_generation"))
+    if generation is None or generation <= 0:
+        generation = account_deletion_repo.require_active_account_fence(student_id)["generation"]
+    return student_id, generation
+
+
+def _help_waits(happening: HelpWaitsForAwayTeacher) -> None:
+    """A teacher who is away hears that a request they could take waits (#866).
+
+    Told again on every sweep while that is so: the bell row is stored the
+    first time, and the email goes out once, at the first telling that finds
+    the teacher without one of these in the last `WAITING_EMAIL_INTERVAL`. The
+    bell follows the teacher's preferences; the email has the dispatch
+    reminder's switch and unsubscribe link. Both are in the teacher's own
+    language and name the subject and nothing of the student.
+    """
+    if best_effort_disabled():
+        return
+    conversation = happening.conversation
+    teacher_id = happening.teacher_id
+    locale = recipient_locale(teacher_id)
+    subject_name = learning_profile_service.subject_name(conversation.get("subject"), locale)
+    if notification_repo.get_event(happening.event_id) is None:
+        request_id = str(conversation.get("escalation_request_id") or "")
+        _bell.create_event_safe(
+            recipient_id=teacher_id,
+            recipient_role="teacher",
+            event_type=happening.event_type,
+            # Opens the teacher's workspace: the request is not offered to them.
+            target_type="question",
+            target_id=request_id,
+            title=message_catalog.text("teacher_help.waiting.title", locale),
+            summary=message_catalog.text(
+                "teacher_help.waiting.summary", locale, subject=subject_name
+            ),
+            metadata={"request_id": request_id},
+            actor_role="system",
+            # The request is the student's: their account's deletion takes this with it.
+            owner_id=str(conversation.get("student_id") or ""),
+            account_fence_generation=conversation.get("account_fence_generation"),
+            event_id=happening.event_id,
+        )
+    status = _waiting_request_email(happening, subject_name=subject_name, locale=locale)
+    if status not in {None, _email.ACCEPTED}:
+        logger.warning("waiting_request_email_failed status=%s", status)
+
+
+def _waiting_request_email(
+    happening: HelpWaitsForAwayTeacher, *, subject_name: str, locale: str
+) -> str | None:
+    """The email of one waiting request; None when not tried now."""
+    teacher_id = happening.teacher_id
+    student_id, generation = _request_owner(happening.conversation)
+    if _email.decided(
+        happening_id=happening.event_id, owner_id=student_id, generation=generation
+    ):
+        return None
+    recipient = _dispatch_email_address(teacher_id)
+    if recipient is None:
+        return None
+    now = datetime.fromisoformat(happening.now)
+    if not notification_repo.claim_waiting_email(
+        teacher_id,
+        emailed_at=now.isoformat(),
+        unless_after=(now - WAITING_EMAIL_INTERVAL).isoformat(),
+        expires_at=int((now + WAITING_EMAIL_INTERVAL).timestamp()),
+    ):
+        return None
+    message = _email.waiting_request_message(subject_name=subject_name, locale=locale)
+    return _email.send_once(
+        kind=EmailKind.DISPATCH_REMINDER,
+        happening_id=happening.event_id,
+        owner_id=student_id,
+        generation=generation,
+        recipient_user_id=teacher_id,
+        recipient=recipient,
+        subject=message.subject,
+        html=message.html,
+        locale=locale,
         ses_kind=Kind.SES_DISPATCH_REMINDER,
     )
 
@@ -441,6 +534,7 @@ _HANDLERS: dict[type, Callable[[Any], Any]] = {
     HelpRequestExpired: _request_expired,
     HelpOffered: _help_offered,
     TeacherPausedAfterLapse: _teacher_paused,
+    HelpWaitsForAwayTeacher: _help_waits,
     HelpOfferClosed: _offer_closed,
     ModerationCaseOpened: _moderation_opened,
     ModerationCaseUpdated: _moderation_updated,

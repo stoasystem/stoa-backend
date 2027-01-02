@@ -267,6 +267,7 @@ SCENARIOS: dict[str, tuple[Callable[[], None], bool]] = {
     "help_offered": (lambda: tell.help_offered(standing=False), False),
     "help_offered_standing": (lambda: tell.help_offered(standing=True), False),
     "teacher_paused": (tell.teacher_paused, False),
+    "request_waits_while_away": (tell.request_waits_while_away, False),
     "offer_closed_expired": (lambda: tell.offer_closed("expired"), False),
     "offer_closed_reassigned": (lambda: tell.offer_closed("reassigned"), False),
     "offer_closed_withdrawn": (lambda: tell.offer_closed("withdrawn"), False),

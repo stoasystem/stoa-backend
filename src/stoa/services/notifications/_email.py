@@ -125,6 +125,48 @@ def send_once(
     return str(result.get("status") or "")
 
 
+def decided(*, happening_id: str, owner_id: str, generation: int) -> bool:
+    """Whether this happening's email went out, or will not be tried again."""
+    return _ledger.delivery_decided(
+        owner_id=owner_id, generation=generation, operation_id=operation_id(happening_id)
+    )
+
+
+def waiting_request_message(*, subject_name: str, locale: str) -> email_layout.Rendered:
+    """The email to a teacher who is away while a request waits (#866), before its footer.
+
+    As the dispatch reminder, it names the subject and nothing of the student.
+    The link opens the teacher's workspace: the request is not theirs yet.
+    """
+
+    def copy(key: str) -> str:
+        return message_catalog.text(f"teacher_help.waiting.{key}", locale)
+
+    return email_layout.render(
+        subject=copy("email.subject"),
+        title=copy("title"),
+        greeting=email_layout.greeting(None, locale),
+        blocks=[
+            email_layout.Paragraph(copy("email.intro")),
+            email_layout.Paragraph(
+                message_catalog.text(
+                    "email.dispatch_reminder.subject_line", locale, subject=subject_name
+                )
+            ),
+            email_layout.Paragraph(copy("email.how")),
+            email_layout.Action(
+                copy("email.action"), f"{config.settings().app_base_url.rstrip('/')}/teacher"
+            ),
+            email_layout.Paragraph(
+                message_catalog.text("teacher_help.dispatched.email.footer", locale), small=True
+            ),
+        ],
+        locale=locale,
+        footer_reason=None,
+        questions=False,
+    )
+
+
 def dispatch_reminder_message(
     *, subject_name: str, request_id: str, minutes: int, locale: str
 ) -> email_layout.Rendered:

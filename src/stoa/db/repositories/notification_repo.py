@@ -14,7 +14,7 @@ from uuid import uuid4
 
 from boto3.dynamodb.conditions import Attr, Key
 
-from stoa.db import data_catalog
+from stoa.db import data_catalog, owner_registry
 from stoa.db import table as db_table
 from stoa.db.dynamodb import stored_int
 from stoa.db.repositories import account_deletion_repo, billing_fact_repo
@@ -56,6 +56,7 @@ NOTIFICATION_WRITER_REGISTRY = frozenset(
         "put_event",
         "update_event",
         "put_preferences",
+        "claim_waiting_email",
         "put_push_token",
         "update_push_token",
         "register_delivery_intent",
@@ -417,6 +418,15 @@ def _strong_delivery_intent(
         ConsistentRead=True,
     )
     return _optional_item(response.get("Item"))
+
+
+def delivery_outcome(*, scope: DeliveryIntentScope, operation_id: str) -> str:
+    """Where one delivery stands, read strongly; empty when it was never begun."""
+    response = _get_item(
+        db_table.table(), Key=_delivery_key(scope, operation_id), ConsistentRead=True
+    )
+    item = _optional_item(response.get("Item")) or {}
+    return str(item.get("outcome_status") or item.get("status") or "")
 
 
 def _begun_claim_from_intent(
@@ -1038,6 +1048,55 @@ def get_preferences(user_id: str) -> NotificationItem | None:
         db_table.table(), Key={"PK": preference_pk(user_id), "SK": "META"}
     )
     return _optional_item(response.get("Item"))
+
+
+#: The row beside a teacher's profile that says when they were last emailed about
+#: a request waiting while they are away (#866). The table drops it once it no
+#: longer holds back another.
+WAITING_EMAIL_ENTITY = "teacher_waiting_email"
+WAITING_EMAIL_SK = "WAITING_EMAIL"
+
+
+def claim_waiting_email(
+    user_id: str, *, emailed_at: str, unless_after: str, expires_at: int
+) -> bool:
+    """Take the teacher's one email of the hour; False when they had one after `unless_after`.
+
+    Taken before the email is sent, so two sweeps at once cannot both send one.
+    Behind the teacher's account fence, so a deleted account gains no row.
+    """
+    key = {"PK": f"USER#{user_id}", "SK": WAITING_EMAIL_SK}
+    operations = [
+        {
+            "Update": {
+                "Key": key,
+                "UpdateExpression": (
+                    "SET entity_type = :entity, user_id = :user_id, "
+                    "emailed_at = :emailed_at, expires_at = :expires_at"
+                ),
+                "ConditionExpression": (
+                    "attribute_not_exists(emailed_at) OR emailed_at <= :unless_after"
+                ),
+                "ExpressionAttributeValues": {
+                    ":entity": WAITING_EMAIL_ENTITY,
+                    ":user_id": user_id,
+                    ":emailed_at": emailed_at,
+                    ":expires_at": expires_at,
+                    ":unless_after": unless_after,
+                },
+            }
+        }
+    ]
+    try:
+        db_table.fenced(
+            user_id,
+            operations,
+            any_generation=True,
+            rows=owner_registry.rows_after(key, operations),
+        )
+    except db_table.WriteRefused:
+        return False
+    return True
 
 
 # -- Where a push device is found (#624) -----------------------------------------------

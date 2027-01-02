@@ -12,6 +12,7 @@ same happening told twice - a retried write, a job that runs again - is
 refused by the store the second time and reaches nobody twice:
 
 - the five help-request happenings keep the ids they had (no migration);
+- a request waits while a teacher is away: the request and the teacher (#866);
 - a moderation case opened: the case; updated: the case and the change (the
   case history entry the update or note wrote), so each update still reaches
   the reporter once, and a retry of the same one does not;
@@ -122,6 +123,30 @@ class TeacherPausedAfterLapse:
     @property
     def event_id(self) -> str:
         return f"teacher-dispatch-paused-{self.dispatch_id}"
+
+
+@dataclass(frozen=True)
+class HelpWaitsForAwayTeacher:
+    """A help request waits with nobody to offer it to, and this teacher, who could take it, is away (#866).
+
+    Not an offer: whoever opens STOA first is offered it by the sweep. Safe to
+    tell on every sweep while it is still so: the bell row is stored once, and
+    the email goes out once, as soon as the teacher has had none of these in
+    the last hour.
+    """
+
+    conversation: Mapping[str, Any]
+    teacher_id: str
+    now: str
+
+    event_type = "teacher_help_waiting"
+
+    @property
+    def event_id(self) -> str:
+        # A conversation asks for a teacher once (#189), so its request is told
+        # to one teacher once. Digested: an id names no teacher.
+        request_id = str(self.conversation.get("escalation_request_id") or "")
+        return f"teacher-help-waiting-{request_id}-{_short_digest(self.teacher_id)}"
 
 
 @dataclass(frozen=True)
@@ -272,6 +297,7 @@ Happening = (
     | HelpRequestExpired
     | HelpOffered
     | TeacherPausedAfterLapse
+    | HelpWaitsForAwayTeacher
     | HelpOfferClosed
     | ModerationCaseOpened
     | ModerationCaseUpdated

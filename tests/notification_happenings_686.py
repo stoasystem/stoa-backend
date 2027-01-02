@@ -101,6 +101,14 @@ def teacher_paused() -> None:
     )
 
 
+def request_waits_while_away() -> None:
+    notifications.happened(
+        notifications.HelpWaitsForAwayTeacher(
+            conversation=CONVERSATION, teacher_id=TEACHER, now="2026-11-28T10:10:00+00:00"
+        )
+    )
+
+
 def offer_closed(state: str) -> None:
     help_offered(standing=False)
     notifications.happened(

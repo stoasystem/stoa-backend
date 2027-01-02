@@ -479,6 +479,23 @@ def add_listing_fields(profile: Mapping[str, object], *, table: object | None = 
     return True
 
 
+def list_teacher_account_ids(*, table: object | None = None) -> list[str]:
+    """Every account that can take dispatch by its role, seen lately or not (#866).
+
+    From the account listing (GSI-Listing), not a scan. Eventually consistent,
+    so the caller reads the profiles it acts on by key.
+    """
+    rows = db_table.rows(
+        "query",
+        table=table,
+        key=ACCOUNT_LIST_INDEX_KEY,
+        IndexName=ACCOUNT_LIST_INDEX,
+        KeyConditionExpression=Key("listing").eq(account_deletion_repo.ACCOUNT_LISTING),
+        FilterExpression=Attr("SK").eq("PROFILE") & Attr("role").is_in(["teacher", "admin"]),
+    )
+    return list(dict.fromkeys(str(row["user_id"]) for row in rows if row.get("user_id")))
+
+
 #: The row beside a teacher's profile that says when they last had STOA open
 #: (#472). Its own row, so the heartbeat never moves the profile's version.
 TEACHER_SEEN_SK = "DISPATCH_SEEN"

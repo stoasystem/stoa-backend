@@ -12,8 +12,9 @@ reader can switch off, and the one fixed id the happening has. The same
 happening told twice is stored and sent once, on every channel. `happened`
 never raises; building a happening raises only for what the caller got wrong.
 
-Two kinds go out by email (#687): an offer to a teacher (beside its bell row)
-and a parent's weekly report (by email only). The package reads the reader's
+Three kinds go out by email (#687): an offer to a teacher and a request that
+waits while the teacher is away (#866), both beside their bell row, and a
+parent's weekly report (by email only). The package reads the reader's
 switch, adds the unsubscribe line and headers, and sends once; for a weekly
 report `happened` says what became of the email (`EmailResult`), which the
 report service records.
@@ -49,6 +50,7 @@ from stoa.services.notifications._happenings import (
     HelpOfferClosed,
     HelpOffered,
     HelpRequestExpired,
+    HelpWaitsForAwayTeacher,
     ModerationCaseOpened,
     ModerationCaseUpdated,
     SubscriptionRequestChanged,
@@ -72,6 +74,7 @@ __all__ = [
     "HelpOfferClosed",
     "HelpOffered",
     "HelpRequestExpired",
+    "HelpWaitsForAwayTeacher",
     "ModerationCaseOpened",
     "ModerationCaseUpdated",
     "OFFER_STATES",

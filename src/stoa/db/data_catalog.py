@@ -472,6 +472,7 @@ _ENTRIES: tuple[DataType, ...] = (
         _not(_ADMIN, "approved_by"),
     ),
     DataType("teacher_seen", _repo("user_repo"), _owner("user_id")),
+    DataType("teacher_waiting_email", _repo("notification_repo"), _owner("user_id")),
     DataType("password_change_code", "stoa.services.password_change_code_service", ()),
     DataType("password_change_send_quota", "stoa.services.password_change_code_service", ()),
     DataType("invitation_claim_throttle", "stoa.routers.auth", ()),
@@ -1247,6 +1248,7 @@ DELETIONS: Final[Mapping[str, Deletion]] = {
         "deletion_flow", "records that the sign-in provider's user was revoked"
     ),
     "teacher_seen": _kept("expires", "one day"),
+    "teacher_waiting_email": _DELETE,
     "subscription_request": _kept(
         "not_deletion_data", "billing, excluded as subscription_billing_accounting"
     ),
