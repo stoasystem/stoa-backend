@@ -46,6 +46,8 @@ class Message:
     quote: object = None
     structured: object = None
     target_unit_id: str | None = None
+    # A student's message: the exercise it was asked beside (#449).
+    practice_challenge_id: str | None = None
     # A system message: which event wrote it.
     system_event: str | None = None
 
@@ -74,6 +76,7 @@ def message_from_row(row: Mapping[str, Any]) -> Message:
         quote=row.get("quote"),
         structured=row.get("structured"),
         target_unit_id=_optional_text(row.get("target_unit_id")),
+        practice_challenge_id=_optional_text(row.get("practice_challenge_id")),
         system_event=_optional_text(row.get("system_event")),
     )
 

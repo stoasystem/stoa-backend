@@ -1046,6 +1046,40 @@ def list_wrong_answers(student_id: str, *, table: Any | None = None) -> list[dic
     )
 
 
+#: What a teacher is shown of the answers to the exercise asked about.
+_ANSWER_FIELDS = (
+    "PK",
+    "SK",
+    "attempt_id",
+    "challenge_id",
+    "submitted_answer",
+    "student_answer",
+    "created_at",
+)
+
+
+def list_answers_to(
+    student_id: str, challenge_id: str, *, table: Any | None = None
+) -> list[dict]:
+    """The student's answers to one exercise, in no order, with only `_ANSWER_FIELDS`.
+
+    The answers are keyed by their own ids, so the table reads every one of the
+    student's: not for a poll.
+    """
+    table = table or db_table.table()
+    names = {f"#f{index}": name for index, name in enumerate(_ANSWER_FIELDS)}
+    return _query_all_challenge_pages(
+        table,
+        KeyConditionExpression=(
+            Key("PK").eq(f"ATTEMPTS#{student_id}") & Key("SK").begins_with("ATTEMPT#")
+        ),
+        FilterExpression=Attr("challenge_id").eq(challenge_id),
+        ProjectionExpression=", ".join(names),
+        ExpressionAttributeNames=names,
+        ConsistentRead=True,
+    )
+
+
 def mark_attempt_rollups_complete(
     student_id: str, *, at: str | None = None, table: Any | None = None
 ) -> None:

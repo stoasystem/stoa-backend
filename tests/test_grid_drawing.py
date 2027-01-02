@@ -261,7 +261,7 @@ def test_answering_records_the_drawing_and_shows_the_solution_after(
 
     mistake = practice_projection_service.build_mistake_projection(receipt)
     assert mistake.model_dump(by_alias=True)["yourAnswer"]["points"][0] == {"label": "P", "x": 1, "y": 1}
-    assert practice_context_service._answer_text(receipt) == "P(1|1); Q(6|1); R(6|4); S(1|4); PQRS"  # noqa: SLF001
+    assert practice_context_service.answer_text(receipt) == "P(1|1); Q(6|1); R(6|4); S(1|4); PQRS"
 
 
 # ── geometry ─────────────────────────────────────────────────────────────────

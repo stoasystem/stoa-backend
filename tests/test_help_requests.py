@@ -899,7 +899,7 @@ def test_a_teacher_reads_the_stored_status_never_the_students(stored) -> None:
     assert (view.request_id, view.conversation_id, view.student_id) == (CONV, CONV, STUDENT)
     # The subject is the canonical id, whatever spelling the row stored (#662).
     assert (view.subject, view.grade, view.request_message) == ("math", "6", "Step 2?")
-    assert view.sla == help_requests.sla(record)
+    assert view.sla == help_requests.sla(record, now=at(5))
 
 
 def test_a_request_is_dated_when_asked_else_when_changed_else_now() -> None:
@@ -912,6 +912,54 @@ def test_a_request_is_dated_when_asked_else_when_changed_else_now() -> None:
     assert (view.request_id, view.subject, view.status, view.request_message) == (CONV, None, "pending", None)
     # A subject the platform does not teach is no subject either, never a made-up one (#662).
     assert help_requests.teacher_view({**base, "subject": "chemistry"}, now=at(3)).subject is None
+
+
+# ── the first reply still owed ───────────────────────────────────────────────
+
+
+def _waiting(**fields) -> dict:
+    return {"conversation_id": CONV, "escalation_status": "pending", "escalated_at": at(), **fields}
+
+
+@pytest.mark.parametrize("stored", ["pending", "in_progress"])
+@pytest.mark.parametrize(
+    ("minutes", "bucket"), [(20, "within_target"), (21, "at_risk"), (30, "at_risk"), (31, "breached")]
+)
+def test_a_request_still_owed_a_reply_is_judged_by_how_long_it_has_waited(stored, minutes, bucket) -> None:
+    sla = help_requests.teacher_view(_waiting(escalation_status=stored), now=at(minutes)).sla
+
+    assert sla["status"] == bucket
+    # The wait so far is not a response time.
+    assert sla["requestToFirstActionMinutes"] is None
+
+
+def test_a_replied_request_keeps_the_time_its_reply_took() -> None:
+    sla = help_requests.sla(
+        _waiting(escalation_status="in_progress", first_teacher_action_at=at(7)), now=at(300)
+    )
+
+    assert (sla["status"], sla["requestToFirstActionMinutes"]) == ("within_target", 7)
+
+
+@pytest.mark.parametrize("ended", ["resolved", "withdrawn", "expired"])
+def test_a_request_ended_without_a_reply_is_not_judged(ended) -> None:
+    sla = help_requests.sla(_waiting(escalation_status=ended), now=at(300))
+
+    assert (sla["status"], sla["requestToFirstActionMinutes"]) == ("unknown", None)
+
+
+def test_a_classroom_request_waits_until_a_teacher_takes_it() -> None:
+    """Help in the classroom is spoken: once it is taken no written reply is owed."""
+    assert help_requests.sla(_waiting(mode="classroom"), now=at(31))["status"] == "breached"
+    taken = _waiting(mode="classroom", escalation_status="in_progress", accepted_at=at(5))
+    assert help_requests.sla(taken, now=at(31))["status"] == "unknown"
+
+
+def test_the_wait_so_far_stays_out_of_the_admin_statistics() -> None:
+    metrics = help_requests.sla_metrics(_waiting())
+
+    assert metrics["sla_request_to_first_reply_seconds"] is None
+    assert metrics["teacher_first_reply_sla_bucket"] is None
 
 
 # ── the teacher's moves tell the student (#233) ──────────────────────────────

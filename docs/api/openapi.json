@@ -15670,6 +15670,16 @@
             "title": "Notes",
             "type": "array"
           },
+          "practiceContext": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/TeacherPracticeContext"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
           "requestId": {
             "title": "Requestid",
             "type": "string"
@@ -15972,6 +15982,100 @@
           "teacher"
         ],
         "title": "TeacherNoteOut",
+        "type": "object"
+      },
+      "TeacherPracticeContext": {
+        "description": "The exercise the student asked from, as they left it when asking for a teacher.\n\nThe client's `PracticeTeacherRequestContext`. A required text the exercise\ndoes not carry is empty; an optional field nothing recorded is null.",
+        "properties": {
+          "attempts": {
+            "title": "Attempts",
+            "type": "integer"
+          },
+          "challengeId": {
+            "title": "Challengeid",
+            "type": "string"
+          },
+          "challengePrompt": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Challengeprompt"
+          },
+          "gradeLevel": {
+            "title": "Gradelevel",
+            "type": "string"
+          },
+          "hintViewed": {
+            "anyOf": [
+              {
+                "type": "boolean"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Hintviewed"
+          },
+          "lessonId": {
+            "title": "Lessonid",
+            "type": "string"
+          },
+          "source": {
+            "const": "practice",
+            "default": "practice",
+            "title": "Source",
+            "type": "string"
+          },
+          "studentAnswer": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Studentanswer"
+          },
+          "subjectId": {
+            "title": "Subjectid",
+            "type": "string"
+          },
+          "topic": {
+            "title": "Topic",
+            "type": "string"
+          },
+          "topicId": {
+            "title": "Topicid",
+            "type": "string"
+          },
+          "unitId": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Unitid"
+          }
+        },
+        "required": [
+          "subjectId",
+          "gradeLevel",
+          "topicId",
+          "lessonId",
+          "challengeId",
+          "topic",
+          "attempts"
+        ],
+        "title": "TeacherPracticeContext",
         "type": "object"
       },
       "TeacherPrepQuestion": {
@@ -37877,7 +37981,7 @@
     },
     "/teachers/me/help-requests/{request_id}": {
       "get": {
-        "description": "Get full detail of a specific help request including conversation messages.\n\n`view=live` is the poll: it leaves the student's evidence unread, so\n`commonErrorCause` and `aiHelpedStars` come back empty.",
+        "description": "Get full detail of a specific help request including conversation messages.\n\n`view=live` is the poll: it leaves the student's evidence unread, so\n`commonErrorCause`, `aiHelpedStars` and `practiceContext` come back empty\nand the client keeps those it loaded.",
         "operationId": "get_help_request_teachers_me_help_requests__request_id__get",
         "parameters": [
           {
