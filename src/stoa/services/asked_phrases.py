@@ -118,7 +118,7 @@ def _sliding(answer: str, prompts: list[str]) -> Iterator[str]:
 def _named_stretch(answer: str, prompts: list[str]) -> Iterator[str]:
     """`ON=300/10=30 cm` for `die Wurfweite ON`."""
     said = re.fullmatch(r"([a-z]{2})=(.+)", answer)
-    asked = re.search(r"\b(?:Wurfweite|Strecke|Länge|Entfernung) \$?([A-Z]{2})\b", _asked(prompts))
+    asked = re.search(r"\b(?:Wurfweite|Länge|Entfernung) \$?([A-Z]{2})\b", _asked(prompts))
     if said is not None and asked is not None and said.group(1) in {asked.group(1).lower(), asked.group(1)[::-1].lower()} and (
         value := _worked_out(said.group(2))
     ) is not None:

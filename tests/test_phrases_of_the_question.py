@@ -670,6 +670,101 @@ EXERCISES = {'kb-m-p121-q3': {'prompt': 'Runde 2.46 auf eine Nachkommastelle.',
                                                    'numero)',
                                          'correct_answer': '30',
                                          'accepted_answers': ['30 franchi svizzeri']}}},
+ 'kb-m-133-q3': {'prompt': 'Der Punkt $P$ liegt auf der Mittelsenkrechten der Strecke $AB$, '
+                           '$PA=2x+1$, $PB=3x-4$. Bestimme $x$.',
+                 'correct_answer': '5',
+                 'accepted_answers': ['x=5'],
+                 'explanation': 'Ein Punkt auf der Mittelsenkrechten ist von beiden Endpunkten '
+                                'gleich weit entfernt: $2x+1=3x-4$, also $x=5$ (dann ist '
+                                '$PA=PB=11$).',
+                 'subject_id': 'mathematics',
+                 'translations': {'en': {'prompt': 'Point $P$ lies on the perpendicular bisector '
+                                                   'of segment $AB$, $PA=2x+1$, $PB=3x-4$. Find '
+                                                   '$x$.',
+                                         'correct_answer': '5'},
+                                  'fr': {'prompt': 'Le point $P$ est sur la médiatrice du segment '
+                                                   '$AB$, $PA=2x+1$, $PB=3x-4$. Trouve $x$.',
+                                         'correct_answer': '5'},
+                                  'it': {'prompt': "Il punto $P$ sta sull'asse del segmento $AB$, "
+                                                   '$PA=2x+1$, $PB=3x-4$. Trova $x$.',
+                                         'correct_answer': '5'}}},
+ 'kb-m-282-q3': {'prompt': 'Die Strecke $AB$ ist 10 cm lang und bildet mit der Bildebene einen '
+                           'Winkel von 60°; die Projektionsstrahlen stehen senkrecht auf der '
+                           'Bildebene. Berechne die Länge der Orthogonalprojektion von $AB$. '
+                           '(Einheit: cm)',
+                 'correct_answer': '5',
+                 'accepted_answers': ['5 cm'],
+                 'explanation': 'Länge der Projektion$=AB\\times\\cos '
+                                '60^{\\circ}=10\\times\\frac{1}{2}=5$ cm.',
+                 'subject_id': 'mathematics',
+                 'translations': {'en': {'prompt': 'Segment $AB$ is 10 cm long and makes an angle '
+                                                   'of 60° with the projection plane; the '
+                                                   'projecting lines are perpendicular to the '
+                                                   'plane. Find the length of the orthogonal '
+                                                   'projection of $AB$. (Unit: cm)',
+                                         'correct_answer': '5'},
+                                  'fr': {'prompt': 'Le segment $AB$ mesure 10 cm et forme un angle '
+                                                   'de 60° avec le plan de projection\xa0; les '
+                                                   'droites de projection sont perpendiculaires au '
+                                                   'plan. Calcule la longueur de la projection '
+                                                   'orthogonale de $AB$. (Unité\xa0: cm)',
+                                         'correct_answer': '5'},
+                                  'it': {'prompt': 'Il segmento $AB$ è lungo 10 cm e forma un '
+                                                   'angolo di 60° con il piano di proiezione; le '
+                                                   'rette proiettanti sono perpendicolari al '
+                                                   'piano. Calcola la lunghezza della proiezione '
+                                                   'ortogonale di $AB$. (Unità: cm)',
+                                         'correct_answer': '5'}}},
+ 'kb-m-h144-q4': {'prompt': '$A(0, 0, 0)$, $B(0, 3, 0)$. Wie gross ist die $y$-Koordinate des '
+                            'Vektors, der zur gerichteten Strecke $AB$ gehört?',
+                  'correct_answer': '3',
+                  'explanation': '$y$-Koordinate des Endpunkts minus $y$-Koordinate des '
+                                 'Anfangspunkts: $3-0=3$.',
+                  'subject_id': 'mathematics',
+                  'translations': {'en': {'prompt': '$A(0, 0, 0)$, $B(0, 3, 0)$. What is the '
+                                                    '$y$-coordinate of the vector given by the '
+                                                    'directed segment $AB$?',
+                                          'correct_answer': '3'},
+                                   'fr': {'prompt': '$A(0 ; 0 ; 0)$, $B(0 ; 3 ; 0)$. Quelle est '
+                                                    "l'ordonnée du vecteur représenté par le "
+                                                    'segment orienté $AB$\xa0?',
+                                          'correct_answer': '3'},
+                                   'it': {'prompt': "$A(0; 0; 0)$, $B(0; 3; 0)$. Qual è l'ordinata "
+                                                    'del vettore rappresentato dal segmento '
+                                                    'orientato $AB$?',
+                                          'correct_answer': '3'}}},
+ 'kb-m-005-q4': {'prompt': 'Auf der Zahlengeraden steht der Punkt $A$ für $-3$, der Punkt $B$ '
+                           'liegt rechts vom Nullpunkt, und $A$ und $B$ sind 5 voneinander '
+                           'entfernt. Für welche Zahl steht der Mittelpunkt der Strecke $AB$? (Als '
+                           'gekürzten Bruch oder als Dezimalzahl)',
+                 'correct_answer': '-1/2',
+                 'accepted_answers': ['-0.5', '-.5'],
+                 'explanation': '$B$ liegt rechts vom Nullpunkt, also steht $B$ für $-3 + 5 = 2$; '
+                                'der Mittelpunkt steht für $(-3 + 2) : 2 = -\\frac{1}{2}$.',
+                 'subject_id': 'mathematics',
+                 'translations': {'en': {'prompt': 'On the number line, point $A$ stands for $-3$, '
+                                                   'point $B$ lies to the right of the origin, and '
+                                                   '$A$ and $B$ are 5 apart. Which number does the '
+                                                   'midpoint of segment $AB$ stand for? (As a '
+                                                   'fraction in lowest terms or as a decimal)',
+                                         'correct_answer': '-1/2',
+                                         'accepted_answers': ['-0.5', '-.5']},
+                                  'fr': {'prompt': 'Sur la droite numérique, le point $A$ '
+                                                   'représente $-3$, le point $B$ est à droite de '
+                                                   "l'origine, et $A$ et $B$ sont à une distance "
+                                                   "de 5 l'un de l'autre. Quel nombre représente "
+                                                   'le milieu du segment $AB$\xa0? (Sous forme de '
+                                                   'fraction irréductible ou de nombre décimal)',
+                                         'correct_answer': '-1/2',
+                                         'accepted_answers': ['-0.5', '-.5']},
+                                  'it': {'prompt': 'Sulla retta numerica il punto $A$ rappresenta '
+                                                   '$-3$, il punto $B$ si trova a destra '
+                                                   "dell'origine e $A$ e $B$ distano 5. Quale "
+                                                   'numero rappresenta il punto medio del segmento '
+                                                   '$AB$? (Come frazione ridotta ai minimi termini '
+                                                   'o come numero decimale)',
+                                         'correct_answer': '-1/2',
+                                         'accepted_answers': ['-0.5', '-.5']}}},
  'kb-m-p214-q2': {'prompt': 'Der Gesamtbetrag ist fest. Bei einem Stückpreis von 4 Fr. kannst du 6 '
                             'Stück kaufen. Wie viele Stück kannst du bei einem Stückpreis von 3 '
                             'Fr. kaufen?',
@@ -930,6 +1025,10 @@ RIGHT = [
     ('kb-p-074-q2', ('fr',), '30 Fr. par mois'),
     ('kb-p-074-q2', ('it',), '30 Fr. al mese'),
     ('kb-p-074-q2', ('it',), '30 Fr. questo mese'),
+    ('kb-m-133-q3', ('de', 'en', 'fr', 'it'), 'x=5'),
+    ('kb-m-282-q3', ('de', 'en', 'fr', 'it'), '5 cm'),
+    ('kb-m-h144-q4', ('de', 'en', 'fr', 'it'), 'y=3'),
+    ('kb-m-005-q4', ('de', 'en', 'fr', 'it'), '-0.5'),
     ('kb-m-p214-q2', ('de', 'en', 'fr', 'it'), '8'),
     ('zap-stoa-zap1-2012-3-v1', ('en',), '1.50 CHF each'),
     ('zap-stoa-zap1-2012-3-v1', ('en',), 'CHF 1.50 each'),
@@ -1081,6 +1180,15 @@ WRONG = [
     ('kb-p-074-q2', ('en',), '30 CHF per day'),
     ('kb-p-074-q2', ('fr',), '30 Fr. par jour'),
     ('kb-p-074-q2', ('it',), '30 Fr. al giorno'),
+    ('kb-m-133-q3', ('de', 'en', 'fr', 'it'), 'AB=5'),
+    ('kb-m-133-q3', ('de', 'en', 'fr', 'it'), 'BA=5'),
+    ('kb-m-282-q3', ('de', 'en', 'fr', 'it'), 'AB=5'),
+    ('kb-m-282-q3', ('de', 'en', 'fr', 'it'), 'BA=5'),
+    ('kb-m-282-q3', ('de', 'en', 'fr', 'it'), 'AB=5 cm'),
+    ('kb-m-h144-q4', ('de', 'en', 'fr', 'it'), 'AB=3'),
+    ('kb-m-h144-q4', ('de', 'en', 'fr', 'it'), 'BA=3'),
+    ('kb-m-005-q4', ('de', 'en', 'fr', 'it'), 'AB=-1/2'),
+    ('kb-m-005-q4', ('de', 'en', 'fr', 'it'), 'BA=-1/2'),
     ('kb-m-p214-q2', ('de', 'en', 'fr', 'it'), 'je 8'),
     ('kb-m-p214-q2', ('de', 'en', 'fr', 'it'), '8 each'),
     ('zap-stoa-zap1-2012-3-v1', ('en',), '1.50 CHF in total'),
