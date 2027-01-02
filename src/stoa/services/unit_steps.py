@@ -8,7 +8,9 @@ with a unit in a chain of `=` has to be the same one. Units are read as typed, f
 from __future__ import annotations
 
 from collections.abc import Iterator
+from fractions import Fraction
 from functools import lru_cache
+import math
 import re
 
 from stoa.services import asked_form, working_form, worded_form
@@ -70,6 +72,13 @@ def _typed(text: str) -> str:
     return re.sub(r"(?<=\d)\s*[×*xX⋅]\s*(?=\d)|\s*·\s*", "·", text).strip().rstrip(".")
 
 
+def _as_float(worth: Fraction) -> float:
+    try:
+        return float(worth)
+    except OverflowError:
+        return math.inf  # `10^999`, as great as no value of an exercise
+
+
 def _values(submitted: str) -> tuple[str, list[tuple[float, str]], str] | None:
     """The name, every value with its unit, and the last side as typed."""
     named = _NAMED.fullmatch(submitted) if len(submitted) <= _LONGEST else None
@@ -88,7 +97,7 @@ def _values(submitted: str) -> tuple[str, list[tuple[float, str]], str] | None:
         if worth is None:
             worth = worded_form.value_of(number)
         if worth is not None:
-            values.append((float(worth), said.group(2) or ""))
+            values.append((_as_float(worth), said.group(2) or ""))
     return (named.group(1) or "", values, sides[-1]) if values and _SIDE.fullmatch(_typed(sides[-1])) else None
 
 

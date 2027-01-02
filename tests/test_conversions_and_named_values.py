@@ -1414,6 +1414,9 @@ def test_wrong_stays_wrong(exercise: str, locales: tuple[str, ...], answer: str)
     [
         "U=" + "10^-4 V=" * 200 + "0.1 mV",
         "U=10^" + "9" * 400 + " V=0.1 mV",
+        "U=10^999 V=0.1 mV",
+        "U=-10^999 V=10^999 mV",
+        "U=10^999·10^99 V=0.1 mV",
         "U=" + "9" * 400 + " V=0.1 mV",
         "U=10^-4 " + "V·" * 200 + "V=0.1 mV",
         "q=" + "1-p=" * 200 + "4/5",
