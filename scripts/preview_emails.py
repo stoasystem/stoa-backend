@@ -70,6 +70,13 @@ def emails(locale: str) -> dict[str, tuple[str, str]]:
         kind=EmailKind.DISPATCH_REMINDER,
         locale=locale,
     )
+    waiting = _email.waiting_request_message(subject_name="Mathematik", locale=locale)
+    waiting_html = _email.with_unsubscribe_footer(
+        waiting.html,
+        recipient_user_id=SAMPLE_USER,
+        kind=EmailKind.DISPATCH_REMINDER,
+        locale=locale,
+    )
     weekly_html = _email.with_unsubscribe_footer(
         _weekly_report(locale),
         recipient_user_id=SAMPLE_USER,
@@ -85,6 +92,7 @@ def emails(locale: str) -> dict[str, tuple[str, str]]:
         "teacher_activation": (teacher.subject, teacher.html),
         "password_code": (code.subject, code.html),
         "dispatch_reminder": (dispatch.subject, dispatch_html),
+        "waiting_request": (waiting.subject, waiting_html),
         "weekly_report": (report_service.weekly_report_subject("Lea", locale), weekly_html),
     }
 

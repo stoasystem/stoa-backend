@@ -2497,6 +2497,316 @@
    }
   ]
  },
+ "request_waits_while_away": {
+  "bells": {
+   "admin-686": [],
+   "parent-686": [],
+   "student-686": [],
+   "teacher-686": [
+    {
+     "actorId": null,
+     "actorRole": "system",
+     "archivedAt": null,
+     "createdAt": "<time>",
+     "deliveryCategory": "teacher_responses",
+     "deliveryChannels": {
+      "in_app": {
+       "decision": "stored",
+       "enabled": true
+      },
+      "push": {
+       "decision": "deferred_push",
+       "enabled": true
+      },
+      "realtime": {
+       "configured": true,
+       "decision": "attempted",
+       "enabled": true
+      }
+     },
+     "eventId": "teacher-help-waiting-req-686-569101b39551d8a3a033eee2",
+     "eventType": "teacher_help_waiting",
+     "metadata": {
+      "delivery_decision": {
+       "category": "teacher_responses",
+       "channels": {
+        "in_app": {
+         "decision": "stored",
+         "enabled": true
+        },
+        "push": {
+         "decision": "deferred_push",
+         "enabled": true
+        },
+        "realtime": {
+         "configured": true,
+         "decision": "attempted",
+         "enabled": true
+        }
+       }
+      },
+      "push_delivery_attempts": [
+       {
+        "attempted_at": "<time>",
+        "channel": "push",
+        "delivery_id": "push-1a9ee2aaa5cde1a956809cc9a8e809478a8bcdf0",
+        "provider": "fcm",
+        "provider_mode": "provider_ready",
+        "provider_result": {},
+        "status": "sent",
+        "template": "stoa-default",
+        "token_count": "1",
+        "token_references": [
+         "ref-5e59eb77b8d8"
+        ]
+       }
+      ],
+      "request_id": "req-686",
+      "websocket_delivery_attempts": [
+       {
+        "attempted_at": "<time>",
+        "delivery_id": "websocket-09b9b6117d2d82199c5315c2f9feeb3208da6d83",
+        "results": [
+         {
+          "connection_id": "connection-b753825bb5aa0fc0",
+          "status": "delivered"
+         }
+        ],
+        "target_channels": [
+         "user:teacher-686"
+        ],
+        "target_count": "1"
+       }
+      ]
+     },
+     "readAt": null,
+     "recipientId": "teacher-686",
+     "recipientRole": "teacher",
+     "status": "created",
+     "summary": "Matière : Mathématiques. Aucun enseignant n'est libre pour le moment. Ouvrez STOA pour accepter la demande tant qu'elle est encore ouverte.",
+     "targetId": "req-686",
+     "targetType": "question",
+     "title": "Une demande d'aide est en attente"
+    }
+   ]
+  },
+  "email": [
+   {
+    "Content": {
+     "Simple": {
+      "Body": {
+       "Html": {
+        "Charset": "UTF-8",
+        "Data": "<!doctype html>\n<html lang=\"fr\">\n<head>\n<meta charset=\"utf-8\">\n<meta name=\"viewport\" content=\"width=device-width, initial-scale=1\">\n<meta name=\"color-scheme\" content=\"light\">\n<title>STOA – Une demande d&#x27;aide attend un enseignant</title>\n</head>\n<body style=\"margin:0;padding:0;background:#f4f2ef;\">\n<table role=\"presentation\" width=\"100%\" cellpadding=\"0\" cellspacing=\"0\" style=\"background:#f4f2ef;padding:24px 12px;\">\n<tr><td align=\"center\">\n<table role=\"presentation\" width=\"100%\" cellpadding=\"0\" cellspacing=\"0\" style=\"max-width:600px;background:#ffffff;border-radius:12px;border:1px solid #e6e1da;\">\n<tr><td style=\"padding:28px 36px 8px;\">\n<img src=\"https://app.stoaedu.ch/email/stoa-logo.png\" width=\"132\" alt=\"STOA\" style=\"display:block;border:0;height:auto;\">\n</td></tr>\n<tr><td style=\"padding:16px 36px 0;font-family:Helvetica,Arial,sans-serif;color:#2b2523;\">\n<h1 style=\"margin:0 0 18px;font-size:22px;line-height:1.3;font-weight:700;color:#5c1620;\">Une demande d&#x27;aide est en attente</h1>\n<p style=\"margin:0 0 14px;font-size:16px;line-height:1.6;color:#2b2523;\">Bonjour,</p><p style=\"margin:0 0 14px;font-size:16px;line-height:1.6;color:#2b2523;\">Une demande d&#x27;aide est en attente et aucun enseignant n&#x27;est libre pour le moment.</p><p style=\"margin:0 0 14px;font-size:16px;line-height:1.6;color:#2b2523;\">Matière : Mathématiques</p><p style=\"margin:0 0 14px;font-size:16px;line-height:1.6;color:#2b2523;\">Ouvrez STOA et laissez-le ouvert : si la demande est toujours en attente, elle vous sera proposée en quelques minutes.</p><table role=\"presentation\" cellpadding=\"0\" cellspacing=\"0\" style=\"margin:6px 0 22px;\"><tr><td style=\"border-radius:8px;background:#7a1f2b;\"><a href=\"https://app.stoaedu.ch/teacher\" style=\"display:inline-block;padding:13px 26px;font-family:Helvetica,Arial,sans-serif;font-size:16px;font-weight:700;color:#ffffff;text-decoration:none;border-radius:8px;\">Ouvrir STOA</a></td></tr></table><p data-text-part=\"skip\" style=\"margin:0 0 22px;font-size:13px;line-height:1.6;color:#8a817c;\">Si le bouton ne fonctionne pas, copiez ce lien dans votre navigateur :<br><a href=\"https://app.stoaedu.ch/teacher\" style=\"color:#7a1f2b;word-break:break-all;\">https://app.stoaedu.ch/teacher</a></p><p style=\"margin:0 0 14px;font-size:14px;line-height:1.6;color:#6b625e;\">Vous pouvez désactiver ce rappel dans les paramètres de notification de STOA.</p><p style=\"margin:0 0 28px;font-size:16px;line-height:1.6;color:#2b2523;\">Cordialement<br>L&#x27;équipe STOA</p>\n</td></tr>\n<tr><td style=\"padding:18px 36px 24px;background:#faf8f5;border-top:1px solid #eee8e1;border-radius:0 0 12px 12px;font-family:Helvetica,Arial,sans-serif;font-size:12px;line-height:1.6;color:#8a817c;\">\n<strong style=\"color:#5c1620;\">STOA</strong> · Accompagnement scolaire pour les élèves<br>\nZürich · <a href=\"mailto:info@stoaedu.ch\" style=\"color:#8a817c;\">info@stoaedu.ch</a> · <a href=\"https://stoaedu.ch\" style=\"color:#8a817c;\">stoaedu.ch</a>\n<p style=\"margin:8px 0 0;font-size:12px;line-height:1.6;color:#8a817c;\">Vous recevez cet e-mail parce que STOA vous attribue des demandes d&#x27;aide. <a href=\"https://app.stoaedu.ch/unsubscribe?token=eyJjIjoiZGlzcGF0Y2hfcmVtaW5kZXIiLCJrIjoiZGV2ZWxvcG1lbnQtdjEiLCJ1IjoidGVhY2hlci02ODYifQ.Qil3eJBIuj3jICNVM5ubvIZUgGz1Nxjfhp2Btmfbvfw\" style=\"color:#8a817c;\">Se désabonner de ces e-mails</a></p><!--stoa:footer-end-->\n</td></tr>\n</table>\n</td></tr>\n</table>\n</body>\n</html>"
+       },
+       "Text": {
+        "Charset": "UTF-8",
+        "Data": "Une demande d'aide est en attente\n\nBonjour,\n\nUne demande d'aide est en attente et aucun enseignant n'est libre pour le moment.\n\nMatière : Mathématiques\n\nOuvrez STOA et laissez-le ouvert : si la demande est toujours en attente, elle vous sera proposée en quelques minutes.\n\nOuvrir STOA: https://app.stoaedu.ch/teacher\n\nVous pouvez désactiver ce rappel dans les paramètres de notification de STOA.\n\nCordialement\nL'équipe STOA\n\nSTOA · Accompagnement scolaire pour les élèves\n\nZürich · info@stoaedu.ch · https://stoaedu.ch\n\nVous recevez cet e-mail parce que STOA vous attribue des demandes d'aide. Se désabonner de ces e-mails: https://app.stoaedu.ch/unsubscribe?token=eyJjIjoiZGlzcGF0Y2hfcmVtaW5kZXIiLCJrIjoiZGV2ZWxvcG1lbnQtdjEiLCJ1IjoidGVhY2hlci02ODYifQ.Qil3eJBIuj3jICNVM5ubvIZUgGz1Nxjfhp2Btmfbvfw\n"
+       }
+      },
+      "Headers": [
+       {
+        "Name": "List-Unsubscribe",
+        "Value": "<https://api.stoaedu.ch/notifications/email-unsubscribe?token=eyJjIjoiZGlzcGF0Y2hfcmVtaW5kZXIiLCJrIjoiZGV2ZWxvcG1lbnQtdjEiLCJ1IjoidGVhY2hlci02ODYifQ.Qil3eJBIuj3jICNVM5ubvIZUgGz1Nxjfhp2Btmfbvfw>"
+       },
+       {
+        "Name": "List-Unsubscribe-Post",
+        "Value": "List-Unsubscribe=One-Click"
+       }
+      ],
+      "Subject": {
+       "Charset": "UTF-8",
+       "Data": "STOA – Une demande d'aide attend un enseignant"
+      }
+     }
+    },
+    "Destination": {
+     "ToAddresses": [
+      "teacher-686@stoa.test"
+     ]
+    },
+    "FromEmailAddress": "STOA <noreply@stoa.test>",
+    "ReplyToAddresses": [
+     "info@stoaedu.ch"
+    ]
+   }
+  ],
+  "events": [
+   {
+    "PK": "NOTIFICATION#teacher-help-waiting-req-686-569101b39551d8a3a033eee2",
+    "SK": "META",
+    "account_fence_generation": "4",
+    "actor_role": "system",
+    "category": "teacher_responses",
+    "created_at": "<time>",
+    "entity_type": "notification_event",
+    "event_id": "teacher-help-waiting-req-686-569101b39551d8a3a033eee2",
+    "event_type": "teacher_help_waiting",
+    "event_version": "1",
+    "listed_at": "<time>",
+    "listing": "notification_event",
+    "metadata": {
+     "delivery_decision": {
+      "category": "teacher_responses",
+      "channels": {
+       "in_app": {
+        "decision": "stored",
+        "enabled": true
+       },
+       "push": {
+        "decision": "deferred_push",
+        "enabled": true
+       },
+       "realtime": {
+        "configured": true,
+        "decision": "attempted",
+        "enabled": true
+       }
+      }
+     },
+     "push_delivery_attempts": [
+      {
+       "attempted_at": "<time>",
+       "channel": "push",
+       "delivery_id": "push-1a9ee2aaa5cde1a956809cc9a8e809478a8bcdf0",
+       "provider": "fcm",
+       "provider_mode": "provider_ready",
+       "provider_result": {},
+       "status": "sent",
+       "template": "stoa-default",
+       "token_count": "1",
+       "token_references": [
+        "ref-5e59eb77b8d8"
+       ]
+      }
+     ],
+     "request_id": "req-686",
+     "websocket_delivery_attempts": [
+      {
+       "attempted_at": "<time>",
+       "delivery_id": "websocket-09b9b6117d2d82199c5315c2f9feeb3208da6d83",
+       "results": [
+        {
+         "connection_id": "connection-b753825bb5aa0fc0",
+         "status": "delivered"
+        }
+       ],
+       "target_channels": [
+        "user:teacher-686"
+       ],
+       "target_count": "1"
+      }
+     ]
+    },
+    "owner_classification": "private_owner",
+    "owner_id": "student-686",
+    "owner_target_id": "req-686",
+    "owner_target_type": "question",
+    "recipient_id": "teacher-686",
+    "recipient_role": "teacher",
+    "schema_version": "notification-event.v3",
+    "status": "created",
+    "summary": "Matière : Mathématiques. Aucun enseignant n'est libre pour le moment. Ouvrez STOA pour accepter la demande tant qu'elle est encore ouverte.",
+    "sweep_bucket": "notification_inbox#user#teacher-686",
+    "sweep_due_at": "<time>",
+    "target_id": "req-686",
+    "target_type": "question",
+    "title": "Une demande d'aide est en attente"
+   }
+  ],
+  "intents": [
+   {
+    "channel": "email",
+    "event_ids": [
+     "teacher-help-waiting-req-686-569101b39551d8a3a033eee2"
+    ],
+    "operation_id": "email-teacher-help-waiting-req-686-569101b39551d8a3a033eee2",
+    "outcome_status": "accepted",
+    "status": "accepted"
+   },
+   {
+    "channel": "push",
+    "event_ids": [
+     "teacher-help-waiting-req-686-569101b39551d8a3a033eee2"
+    ],
+    "operation_id": "push-1a9ee2aaa5cde1a956809cc9a8e809478a8bcdf0",
+    "outcome_status": "accepted",
+    "status": "accepted"
+   },
+   {
+    "channel": "websocket",
+    "event_ids": [
+     "teacher-help-waiting-req-686-569101b39551d8a3a033eee2"
+    ],
+    "operation_id": "websocket-a76b115649c1affd224ab9f8025c03a338366bea",
+    "outcome_status": "accepted",
+    "status": "accepted"
+   }
+  ],
+  "push": [
+   {
+    "body": {
+     "body": "Matière : Mathématiques. Aucun enseignant n'est libre pour le moment. Ouvrez STOA pour accepter la demande tant qu'elle est encore ouverte.",
+     "data": {
+      "eventId": "teacher-help-waiting-req-686-569101b39551d8a3a033eee2",
+      "eventType": "teacher_help_waiting",
+      "targetId": "req-686",
+      "targetType": "question"
+     },
+     "deliveryId": "push-1a9ee2aaa5cde1a956809cc9a8e809478a8bcdf0",
+     "template": "stoa-default",
+     "title": "Une demande d'aide est en attente",
+     "tokenReferences": [
+      "push-10866c9185d91ede"
+     ]
+    },
+    "headers": {
+     "Authorization": "Bearer push-key",
+     "Content-type": "application/json"
+    },
+    "url": "https://push.stoa.test/send"
+   }
+  ],
+  "realtime": [
+   {
+    "connection_id": "conn-teacher-686",
+    "data": {
+     "createdAt": "<time>",
+     "deliveryAttempt": 1,
+     "deliveryId": "websocket-a76b115649c1affd224ab9f8025c03a338366bea",
+     "eventId": "teacher-help-waiting-req-686-569101b39551d8a3a033eee2",
+     "eventType": "teacher_help_waiting",
+     "metadata": {
+      "delivery_decision": {
+       "category": "teacher_responses",
+       "channels": {
+        "in_app": {
+         "decision": "stored",
+         "enabled": true
+        },
+        "push": {
+         "decision": "deferred_push",
+         "enabled": true
+        },
+        "realtime": {
+         "configured": true,
+         "decision": "attempted",
+         "enabled": true
+        }
+       }
+      },
+      "request_id": "req-686"
+     },
+     "recipientId": "teacher-686",
+     "recipientRole": "teacher",
+     "summary": "Matière : Mathématiques. Aucun enseignant n'est libre pour le moment. Ouvrez STOA pour accepter la demande tant qu'elle est encore ouverte.",
+     "targetId": "req-686",
+     "targetType": "question",
+     "title": "Une demande d'aide est en attente"
+    }
+   }
+  ]
+ },
  "subscription_request_approved": {
   "bells": {
    "admin-686": [],

@@ -37,11 +37,11 @@ def _preview_module():
     return module
 
 
-NOTIFICATION_EMAILS = {"dispatch_reminder", "weekly_report"}
+NOTIFICATION_EMAILS = {"dispatch_reminder", "waiting_request", "weekly_report"}
 
 
 @pytest.mark.parametrize("locale", LOCALES)
-def test_all_five_emails_wear_the_frame_in_every_language(locale):
+def test_all_six_emails_wear_the_frame_in_every_language(locale):
     rendered = _preview_module().emails(locale)
     # The letters to parents have a frame of their own (tests/test_family_letters.py).
     del rendered["trial_invitation"], rendered["welcome"]
@@ -51,6 +51,7 @@ def test_all_five_emails_wear_the_frame_in_every_language(locale):
         "teacher_activation",
         "password_code",
         "dispatch_reminder",
+        "waiting_request",
         "weekly_report",
     }
     logo = escape(config.settings().email_logo_url, quote=True)

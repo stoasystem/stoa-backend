@@ -17,6 +17,7 @@ EVENT_CATEGORY_BY_TYPE = {
     "teacher_help_expired": "teacher_responses",
     "teacher_help_dispatched": "teacher_responses",
     "teacher_dispatch_paused": "teacher_responses",
+    "teacher_help_waiting": "teacher_responses",
     "moderation_case_update": "admin_operations",
     "subscription_request_update": "admin_operations",
 }

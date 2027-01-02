@@ -86,6 +86,12 @@ class AuthoritativeDeliveryBatch:
     event_set_digest: str
 
 
+#: The statuses after which an intent is never tried again.
+FINAL_STATUSES = frozenset(
+    {"accepted", "provider_acceptance_unknown", "canceled_account_deletion"}
+)
+
+
 LegacyOwnerResolver = Callable[
     [Mapping[str, Any], Any], tuple[str, int | None] | None
 ]
@@ -407,6 +413,14 @@ def run_authoritative_delivery(
     )
     return {"delivery_id": operation_id, "status": str(result.get("status") or "")}
 
+
+
+def delivery_decided(*, owner_id: str, generation: int, operation_id: str) -> bool:
+    """Whether one of an account's deliveries has come to an end, sent or not."""
+    scope = notification_repo.DeliveryIntentScope.private_owner(
+        owner_id=owner_id, generation=generation
+    )
+    return notification_repo.delivery_outcome(scope=scope, operation_id=operation_id) in FINAL_STATUSES
 
 
 def run_delivery_intent(

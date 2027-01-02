@@ -3,7 +3,8 @@
 Asking for a human teacher dispatches the question inside the request. When
 that fails, or when the teacher it reached never accepts, nothing else was
 watching and the student waited on nobody. This runs on a schedule and puts
-those questions back in front of a teacher.
+those questions back in front of a teacher. A request it still finds nobody for
+is told to the teachers who could take it but are away (#866).
 """
 
 from __future__ import annotations
@@ -11,7 +12,7 @@ from __future__ import annotations
 import logging
 from typing import Any
 
-from stoa.services import help_requests
+from stoa.services import away_teacher_notice, help_requests
 
 logger = logging.getLogger(__name__)
 
@@ -34,6 +35,13 @@ def handler(event: dict[str, Any], _context: Any) -> dict[str, Any]:
         len(outcome.get("conversationsDispatched", [])),
         len(outcome.get("conversationsExpired", [])),
     )
+    try:
+        # After the sweep, so a request it could offer bothers nobody who is away.
+        away_teacher_notice.tell_away_teachers()
+    except Exception:  # noqa: BLE001
+        # The offers are made; the next run tells whoever this one did not.
+        logger.exception("Telling teachers who are away failed")
+
     return {
         "status": "completed",
         "reassigned": outcome["reassigned"],

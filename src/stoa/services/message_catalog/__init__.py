@@ -263,6 +263,70 @@ _COPY: dict[str, dict[str, str]] = {
         "fr": "Vous pouvez désactiver ce rappel dans les paramètres de notification de STOA.",
         "it": "Può disattivare questo promemoria nelle impostazioni delle notifiche di STOA.",
     },
+    # ── a request waits while the teacher is away (#866) ─────────────────
+    #
+    # Not an offer: whoever opens STOA first gets it, so nothing here promises
+    # the request. The email's footer is the dispatch reminder's.
+    "teacher_help.waiting.title": {
+        "de": "Eine Hilfeanfrage wartet",
+        "en": "A help request is waiting",
+        "fr": "Une demande d'aide est en attente",
+        "it": "Una richiesta di aiuto è in attesa",
+    },
+    "teacher_help.waiting.summary": {
+        "de": (
+            "Fach: {subject}. Gerade ist keine Lehrperson frei. "
+            "Öffnen Sie STOA, um die Anfrage anzunehmen, solange sie noch offen ist."
+        ),
+        "en": (
+            "Subject: {subject}. No teacher is free right now. "
+            "Open STOA to accept the request while it is still open."
+        ),
+        "fr": (
+            "Matière : {subject}. Aucun enseignant n'est libre pour le moment. "
+            "Ouvrez STOA pour accepter la demande tant qu'elle est encore ouverte."
+        ),
+        "it": (
+            "Materia: {subject}. Al momento nessun insegnante è libero. "
+            "Apra STOA per accettare la richiesta finché è ancora aperta."
+        ),
+    },
+    "teacher_help.waiting.email.subject": {
+        "de": "STOA – Eine Hilfeanfrage wartet auf eine Lehrperson",
+        "en": "STOA – A help request is waiting for a teacher",
+        "fr": "STOA – Une demande d'aide attend un enseignant",
+        "it": "STOA – Una richiesta di aiuto attende un insegnante",
+    },
+    "teacher_help.waiting.email.intro": {
+        "de": "Eine Hilfeanfrage wartet, und gerade ist keine Lehrperson frei.",
+        "en": "A help request is waiting, and no teacher is free right now.",
+        "fr": "Une demande d'aide est en attente et aucun enseignant n'est libre pour le moment.",
+        "it": "Una richiesta di aiuto è in attesa e al momento nessun insegnante è libero.",
+    },
+    "teacher_help.waiting.email.how": {
+        "de": (
+            "Öffnen Sie STOA und lassen Sie es geöffnet: Ist die Anfrage noch offen, "
+            "wird sie Ihnen innerhalb weniger Minuten angeboten."
+        ),
+        "en": (
+            "Open STOA and keep it open: if the request is still waiting, "
+            "it will be offered to you within a few minutes."
+        ),
+        "fr": (
+            "Ouvrez STOA et laissez-le ouvert : si la demande est toujours en attente, "
+            "elle vous sera proposée en quelques minutes."
+        ),
+        "it": (
+            "Apra STOA e lo lasci aperto: se la richiesta è ancora in attesa, "
+            "Le verrà proposta entro pochi minuti."
+        ),
+    },
+    "teacher_help.waiting.email.action": {
+        "de": "STOA öffnen",
+        "en": "Open STOA",
+        "fr": "Ouvrir STOA",
+        "it": "Apri STOA",
+    },
     # ── subjects, by `curriculum_service.SUPPORTED_SUBJECTS` id ────
     "subject.math": {
         "de": "Mathematik",
