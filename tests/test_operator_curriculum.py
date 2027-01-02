@@ -581,7 +581,7 @@ def test_a_rollback_puts_the_previous_version_back_after_a_dry_run(table, publis
     assert _live(LIVE) == second
 
     _refused(
-        _call("rollback_lesson", {"publicLessonId": LIVE, "reason": "Wrong key.", "dryRun": False}),
+        _rollback(LIVE, dry=False, versionId=first),
         "expected_version_required",
     )
     _refused(
@@ -589,6 +589,7 @@ def test_a_rollback_puts_the_previous_version_back_after_a_dry_run(table, publis
             "rollback_lesson",
             {
                 "publicLessonId": LIVE,
+                "versionId": first,
                 "reason": "Wrong key.",
                 "expectedPublishedVersionId": first,
                 "dryRun": False,
@@ -601,6 +602,7 @@ def test_a_rollback_puts_the_previous_version_back_after_a_dry_run(table, publis
             "rollback_lesson",
             {
                 "publicLessonId": LIVE,
+                "versionId": first,
                 "reason": "Wrong key.",
                 "expectedPublishedVersionId": second,
                 "dryRun": False,
@@ -797,3 +799,208 @@ def test_active_assignments_refuse_taking_a_lesson_offline(table) -> None:
     _refused(_withdraw(LIVE, dry=False, expected=live), "active_assignments_block_archive")
     assert _live(LIVE) == live
     assert practice_repo.get_challenge(f"{LIVE}-q01") is not None
+
+
+# -- releases that were cut off, and lessons brought back (#786) -------------------------
+
+
+class _Killed(BaseException):
+    pass
+
+
+def _cut_off(monkeypatch: pytest.MonkeyPatch, call) -> None:
+    """Run `call` and kill it right after the pointer moved, before any row is written."""
+    with monkeypatch.context() as patch:
+
+        def killed(*args: Any, **kwargs: Any) -> None:
+            raise _Killed
+
+        patch.setattr(curriculum_ops_repo, "put_published_projection", killed)
+        patch.setattr(curriculum_ops_repo, "remove_published_projection", killed)
+        with pytest.raises(_Killed):
+            call()
+
+
+def _rollback(public_id: str, *, dry: bool, **extra: Any) -> dict:
+    return _call(
+        "rollback_lesson",
+        {"publicLessonId": public_id, "reason": "Wrong key.", "dryRun": dry, **extra},
+    )
+
+
+def _answer(public_id: str) -> str | None:
+    challenge = practice_repo.get_challenge(f"{public_id}-q01")
+    return challenge["correct_answer"] if challenge else None
+
+
+def test_a_bulk_publish_finishes_a_lesson_whose_publication_was_cut_off(table, monkeypatch) -> None:
+    migration = _ok(_apply(_manifest(_lesson(NEW_1), _lesson(NEW_2))))
+    versions = {row["publicLessonId"]: row["versionId"] for row in migration["rows"]}
+    curriculum_ops_service.submit_review(NEW_1, versions[NEW_1], CONSOLE)
+    curriculum_ops_service.approve(NEW_1, versions[NEW_1], CONSOLE)
+    _cut_off(
+        monkeypatch,
+        lambda: curriculum_ops_service.publish(
+            NEW_1, versions[NEW_1], CONSOLE, expected_published_version_id=None
+        ),
+    )
+    assert _live(NEW_1) == versions[NEW_1] and practice_repo.get_lesson(NEW_1) is None
+    state = _ok(_call("get_lesson_state", {"publicLessonId": NEW_1}))
+    assert state["releaseFinished"] is False
+
+    plan = _ok(_publish(migration["migrationId"], dry=True))
+    rows = {row["publicLessonId"]: row for row in plan["rows"]}
+    assert rows[NEW_1]["state"] == "publish_unfinished" and rows[NEW_1]["steps"] == ["publish"]
+    assert plan["toPublish"] == 2
+
+    assert _ok(_confirmed_publish(migration["migrationId"]))["published"] == [NEW_1, NEW_2]
+    assert _answer(NEW_1) == "1"
+    state = _ok(_call("get_lesson_state", {"publicLessonId": NEW_1}))
+    assert state["releaseFinished"] is True
+    assert _ok(_publish(migration["migrationId"], dry=True))["toPublish"] == 0
+
+
+def test_a_rollback_that_was_cut_off_is_finished_by_the_same_call(table, monkeypatch) -> None:
+    first = _console_publish(LIVE)
+    second = _console_publish(LIVE, answer="4/4", expected=first)
+    call = partial(
+        _rollback, LIVE, dry=False, versionId=first, expectedPublishedVersionId=second
+    )
+    _cut_off(monkeypatch, call)
+    assert _live(LIVE) == first and _answer(LIVE) == "4/4"
+    dry = _ok(_rollback(LIVE, dry=True, versionId=first))
+    assert dry["finishesCutOffRelease"] is True and dry["wouldBeRefused"] is None
+
+    result = _ok(call())
+
+    assert result["status"] == "rolled_back" and result["publishedVersionId"] == first
+    assert _live(LIVE) == first and _answer(LIVE) == "1"
+    _refused(_rollback(LIVE, dry=True, versionId=first), "already_live")
+
+
+def test_a_lesson_taken_offline_is_brought_back(table, monkeypatch) -> None:
+    live = _console_publish(LIVE)
+    _ok(_withdraw(LIVE, dry=False, expected=live))
+    state = _ok(_call("get_lesson_state", {"publicLessonId": LIVE}))
+    assert state["publishedVersionId"] is None and state["withdrawnVersionId"] == live
+
+    plan = _ok(_rollback(LIVE, dry=True))
+    assert plan["liveVersionId"] is None and plan["rollbackToVersionId"] == live
+    assert plan["wouldBeRefused"] is None
+    assert plan["missingTitleLocales"] == ["en", "fr", "it"]
+    _refused(
+        _rollback(LIVE, dry=False, versionId=live, expectedPublishedVersionId=live),
+        "stale_pointer",
+    )
+    # The version the dry run showed has to be named: by now it could be another.
+    _refused(_rollback(LIVE, dry=False), "version_required")
+
+    call = partial(_rollback, LIVE, dry=False, versionId=live)
+    _cut_off(monkeypatch, call)
+    result = _ok(call())
+
+    assert result["publishedVersionId"] == live and _live(LIVE) == live
+    assert _answer(LIVE) == "1"
+
+
+def test_a_lesson_whose_exercise_ids_were_taken_is_not_brought_back(table) -> None:
+    live = _console_publish(LIVE)
+    _ok(_withdraw(LIVE, dry=False, expected=live))
+    payload = {**_lesson(NEW_1), "exercises": [_exercise(LIVE)]}
+    payload.pop("publish")
+    draft = curriculum_ops_service.create_lesson_draft(payload, CONSOLE)["versionId"]
+    curriculum_ops_service.submit_review(NEW_1, draft, CONSOLE)
+    curriculum_ops_service.approve(NEW_1, draft, CONSOLE)
+    curriculum_ops_service.publish(NEW_1, draft, CONSOLE, expected_published_version_id=None)
+
+    assert _ok(_rollback(LIVE, dry=True))["wouldBeRefused"]["code"] == "exercise_id_conflict"
+    _refused(_rollback(LIVE, dry=False, versionId=live), "exercise_id_conflict")
+    assert _live(LIVE) is None
+
+
+def test_a_withdrawal_that_was_cut_off_is_finished_by_the_same_call(table, monkeypatch) -> None:
+    live = _console_publish(LIVE)
+    call = partial(_withdraw, LIVE, dry=False, expected=live)
+    _cut_off(monkeypatch, call)
+    assert _live(LIVE) is None and _answer(LIVE) == "1"
+    dry = _ok(_withdraw(LIVE, dry=True))
+    assert dry["finishesCutOffWithdrawal"] is True and dry["withdrawnVersionId"] == live
+    _refused(_withdraw(LIVE, dry=False), "expected_version_required")
+    _refused(_withdraw(LIVE, dry=False, expected="lessonv_other"), "stale_pointer")
+
+    result = _ok(call())
+
+    assert result["status"] == "withdrawn" and result["removedExercises"] == 1
+    assert _answer(LIVE) is None and practice_repo.get_lesson(LIVE) is None
+    # The answer may have been lost: the same call once more says so again.
+    assert _ok(call())["removedExercises"] == 0
+
+
+def test_finishing_a_withdrawal_does_not_take_a_lesson_offline_that_came_back(
+    table, monkeypatch
+) -> None:
+    live = _console_publish(LIVE)
+    _cut_off(monkeypatch, partial(_withdraw, LIVE, dry=False, expected=live))
+    finish = {
+        "publicLessonId": LIVE,
+        "reason": "Finish it.",
+        "dryRun": False,
+        "withdrawnVersionId": live,
+    }
+    before = dict(table.rows)
+    _ok(_rollback(LIVE, dry=False, versionId=live))
+
+    _refused(_call("withdraw_lesson", finish), "stale_pointer")
+    assert _live(LIVE) == live and _answer(LIVE) == "1"
+
+    table.rows.clear()
+    table.rows.update(before)
+    assert _ok(_call("withdraw_lesson", finish))["status"] == "withdrawn"
+    assert _answer(LIVE) is None
+
+
+def test_a_bulk_publish_leaves_a_lesson_whose_withdrawal_was_cut_off(table, monkeypatch) -> None:
+    migration = _ok(_apply(_manifest(_lesson(NEW_1))))
+    version = migration["rows"][0]["versionId"]
+    curriculum_ops_service.submit_review(NEW_1, version, CONSOLE)
+    curriculum_ops_service.approve(NEW_1, version, CONSOLE)
+    _cut_off(
+        monkeypatch,
+        lambda: curriculum_ops_service.publish(
+            NEW_1, version, CONSOLE, expected_published_version_id=None
+        ),
+    )
+    confirmed = _ok(_publish(migration["migrationId"], dry=True))["confirmationCode"]
+    _cut_off(monkeypatch, partial(_withdraw, NEW_1, dry=False, expected=version))
+
+    plan = _ok(_publish(migration["migrationId"], dry=True))
+
+    assert plan["toPublish"] == 0 and plan["rows"][0]["skipReason"] == "archived"
+    assert plan["confirmationCode"] != confirmed
+
+
+def test_the_dry_run_says_when_a_cut_off_release_cannot_be_finished(table, monkeypatch) -> None:
+    """Another lesson took its exercise id before its rows were written."""
+    migration = _ok(_apply(_manifest(_lesson(NEW_1), _lesson(NEW_2))))
+    version = {row["publicLessonId"]: row["versionId"] for row in migration["rows"]}[NEW_1]
+    curriculum_ops_service.submit_review(NEW_1, version, CONSOLE)
+    curriculum_ops_service.approve(NEW_1, version, CONSOLE)
+    _cut_off(
+        monkeypatch,
+        lambda: curriculum_ops_service.publish(
+            NEW_1, version, CONSOLE, expected_published_version_id=None
+        ),
+    )
+    payload = {**_lesson(LIVE), "exercises": [_exercise(NEW_1)]}
+    payload.pop("publish")
+    draft = curriculum_ops_service.create_lesson_draft(payload, CONSOLE)["versionId"]
+    curriculum_ops_service.submit_review(LIVE, draft, CONSOLE)
+    curriculum_ops_service.approve(LIVE, draft, CONSOLE)
+    curriculum_ops_service.publish(LIVE, draft, CONSOLE, expected_published_version_id=None)
+
+    dry = _ok(_rollback(NEW_1, dry=True, versionId=version))
+    assert dry["finishesCutOffRelease"] is True
+    assert dry["wouldBeRefused"]["code"] == "exercise_id_conflict"
+    plan = _ok(_publish(migration["migrationId"], dry=True))
+    assert plan["toPublish"] == 1
+    assert _ok(_confirmed_publish(migration["migrationId"]))["published"] == [NEW_2]

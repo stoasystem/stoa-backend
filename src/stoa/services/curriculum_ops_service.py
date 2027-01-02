@@ -20,6 +20,7 @@ from stoa.services import (
     exercise_localization,
     exercise_passage,
     grid_drawing,
+    lesson_release,
     lesson_sections,
     multi_select,
 )
@@ -39,8 +40,6 @@ CURRICULUM_CAPABILITIES = {
     MIGRATION_OPERATOR_CAPABILITY,
 }
 REVIEWABLE_STATES = {"draft", "changes_requested"}
-PUBLISHABLE_STATES = {"approved"}
-ROLLBACK_STATES = {"approved", "published", "superseded", "archived"}
 
 LESSON_FIELD_ALIASES = {
     "title": "title",
@@ -136,7 +135,7 @@ def list_worklist(status: str | None = None, limit: int = 100) -> dict[str, Any]
     def shown(version: dict[str, Any], published: dict[str, str]) -> bool:
         if not status:
             return True
-        return _effective_state(version, published.get(str(version.get("public_id")))) == status
+        return lesson_release.shown_state(version, published.get(str(version.get("public_id")))) == status
 
     rows = curriculum_ops_repo.list_worklist(want=limit, keep=shown)
     items = [
@@ -155,12 +154,8 @@ def list_worklist(status: str | None = None, limit: int = 100) -> dict[str, Any]
 
 def preview_lesson(public_id: str, version_id: str) -> dict[str, Any]:
     version = _existing_version(public_id, version_id)
-    pointer = curriculum_ops_repo.get_pointer(public_id) or {}
-    published_version_id = pointer.get("published_version_id")
     return _lesson_version_response(
-        version,
-        published_version_id if isinstance(published_version_id, str) else None,
-        include_content=True,
+        version, lesson_release.current(public_id).version_id, include_content=True
     )
 
 
@@ -326,61 +321,27 @@ def publish(
     expected_published_version_id: str | None,
     reason: str | None = None,
 ) -> dict[str, Any]:
+    """Make an approved version live. The same call again finishes one that was cut off."""
     _require_capability(user, PUBLISHER_CAPABILITY)
-    version = _existing_version(public_id, version_id)
-    _require_state(version, PUBLISHABLE_STATES, CurriculumErrorCode.NOT_APPROVED)
-    _validate_publish_ready(version["lesson"], version.get("exercises") or [], level="publish")
-    pointer = curriculum_ops_repo.get_pointer(public_id) or {}
-    if pointer.get("published_version_id") == version_id:
-        return {
-            "status": "published",
-            "idempotent": True,
-            "manifest": {"manifestId": pointer.get("manifest_id")},
-            "version": _version_response(version),
-        }
-    try:
-        curriculum_ops_repo.assert_exercise_ids_available(version)
-    except curriculum_ops_repo.ExerciseIdConflictError as exc:
-        _audit(
-            public_id,
-            user,
-            "publish_refused",
-            version["state"],
-            version["state"],
-            version_id,
-            "exercise_id_conflict",
-        )
-        raise RuleViolation(CurriculumErrorCode.EXERCISE_ID_CONFLICT) from exc
 
-    now = _now()
-    manifest = _manifest(public_id, version, pointer, user, now, reason)
-    curriculum_ops_repo.put_manifest(manifest)
-    try:
-        pointer = curriculum_ops_repo.set_published_pointer(
-            public_id=public_id,
-            version_id=version_id,
-            manifest_id=manifest["manifest_id"],
-            expected_published_version_id=expected_published_version_id,
-            actor_id=_actor_id(user),
-            updated_at=now,
-        )
-    except curriculum_ops_repo.StalePointerError as exc:
-        _audit(public_id, user, "publish_refused", version["state"], version["state"], version_id, "stale_pointer")
-        raise RuleViolation(CurriculumErrorCode.STALE_POINTER) from exc
+    def check(version: dict[str, Any]) -> None:
+        _validate_publish_ready(version["lesson"], version.get("exercises") or [], level="publish")
 
-    curriculum_ops_repo.put_published_projection(version, manifest)
-    curriculum_cache.touch_catalog_stamp()
-    updated = _with_state(version, "published", user)
-    updated["published_at"] = now
-    curriculum_ops_repo.put_version(updated)
-    curriculum_analytics_service.record_publish_event(updated, operation="publish")
-    _audit(public_id, user, "publish", version["state"], "published", version_id, reason)
+    release = lesson_release.go_live(
+        public_id,
+        version_id,
+        _actor(user),
+        operation="publish",
+        expected_live_version_id=expected_published_version_id,
+        reason=reason,
+        check=check,
+    )
     return {
         "status": "published",
-        "idempotent": False,
-        "manifest": _manifest_response(manifest),
-        "pointer": _pointer_response(pointer),
-        "version": _version_response(updated),
+        "idempotent": not release.changed,
+        "manifest": _manifest_response(release.manifest),
+        "pointer": _pointer_response(release.pointer),
+        "version": _version_response(release.version),
     }
 
 
@@ -392,47 +353,28 @@ def rollback(
     expected_published_version_id: str | None,
     reason: str,
 ) -> dict[str, Any]:
+    """Make a version that was approved before live again; also after a withdrawal."""
     _require_capability(user, PUBLISHER_CAPABILITY)
-    version = _existing_version(public_id, version_id)
-    _require_state(version, ROLLBACK_STATES, CurriculumErrorCode.ROLLBACK_TARGET_NOT_PUBLISHABLE)
-    try:
-        curriculum_ops_repo.assert_exercise_ids_available(version)
-    except curriculum_ops_repo.ExerciseIdConflictError as exc:
-        raise RuleViolation(CurriculumErrorCode.EXERCISE_ID_CONFLICT) from exc
-    pointer = curriculum_ops_repo.get_pointer(public_id) or {}
-    now = _now()
-    manifest = _manifest(public_id, version, pointer, user, now, reason, operation="rollback")
-    curriculum_ops_repo.put_manifest(manifest)
-    try:
-        pointer = curriculum_ops_repo.set_published_pointer(
-            public_id=public_id,
-            version_id=version_id,
-            manifest_id=manifest["manifest_id"],
-            expected_published_version_id=expected_published_version_id,
-            actor_id=_actor_id(user),
-            updated_at=now,
-        )
-    except curriculum_ops_repo.StalePointerError as exc:
-        raise RuleViolation(CurriculumErrorCode.STALE_POINTER) from exc
-    curriculum_ops_repo.put_published_projection(version, manifest)
-    curriculum_cache.touch_catalog_stamp()
-    curriculum_analytics_service.record_publish_event(version, operation="publish")
-    published_version_id = pointer.get("published_version_id")
-    if not isinstance(published_version_id, str):
-        raise RuntimeError("invalid curriculum published pointer")
-    _audit(public_id, user, "rollback", published_version_id, version_id, version_id, reason)
+    release = lesson_release.go_live(
+        public_id,
+        version_id,
+        _actor(user),
+        operation="rollback",
+        expected_live_version_id=expected_published_version_id,
+        reason=reason,
+    )
     return {
         "status": "rolled_back",
-        "manifest": _manifest_response(manifest),
-        "pointer": _pointer_response(pointer),
+        "idempotent": not release.changed,
+        "manifest": _manifest_response(release.manifest),
+        "pointer": _pointer_response(release.pointer),
     }
 
 
 def archive(public_id: str, version_id: str, user: dict[str, Any], *, reason: str) -> dict[str, Any]:
     _require_capability(user, PUBLISHER_CAPABILITY)
     version = _existing_version(public_id, version_id)
-    pointer = curriculum_ops_repo.get_pointer(public_id) or {}
-    if pointer.get("published_version_id") == version_id:
+    if lesson_release.current(public_id).version_id == version_id:
         # Archiving leaves what students read in place; `withdraw` takes it offline.
         _audit(
             public_id,
@@ -479,42 +421,17 @@ def withdraw(
     exercise ids are freed. What students did with it stays: answers, review cards
     (a card whose exercise is gone is no longer offered) and progress."""
     _require_capability(user, PUBLISHER_CAPABILITY)
-    pointer = curriculum_ops_repo.get_pointer(public_id) or {}
-    live = pointer.get("published_version_id")
-    if live != expected_published_version_id:
-        raise RuleViolation(CurriculumErrorCode.STALE_POINTER)
-    version = _existing_version(public_id, expected_published_version_id)
-    if curriculum_ops_repo.list_active_assignment_refs(public_id):
-        _audit(
-            public_id,
-            user,
-            "withdraw_refused",
-            "published",
-            "published",
-            expected_published_version_id,
-            "active_assignments_block_archive",
-        )
-        raise RuleViolation(CurriculumErrorCode.ACTIVE_ASSIGNMENTS_BLOCK_ARCHIVE)
-    now = _now()
-    try:
-        removed = curriculum_ops_repo.withdraw_published_projection(
-            public_id=public_id,
-            expected_published_version_id=expected_published_version_id,
-            actor_id=_actor_id(user),
-            updated_at=now,
-        )
-    except curriculum_ops_repo.StalePointerError as exc:
-        raise RuleViolation(CurriculumErrorCode.STALE_POINTER) from exc
-    updated = _with_state(version, "archived", user)
-    updated["archive_reason"] = reason
-    curriculum_ops_repo.put_version(updated)
-    curriculum_cache.touch_catalog_stamp()
-    curriculum_analytics_service.record_publish_event(updated, operation="withdraw")
-    _audit(public_id, user, "withdraw", "published", "archived", expected_published_version_id, reason)
+    offline = lesson_release.go_offline(
+        public_id,
+        _actor(user),
+        expected_live_version_id=expected_published_version_id,
+        reason=reason,
+    )
     return {
         "status": "withdrawn",
-        "withdrawnVersionId": expected_published_version_id,
-        "removedExercises": removed,
+        "idempotent": not offline.changed,
+        "withdrawnVersionId": offline.withdrawn_version_id,
+        "removedExercises": offline.removed_exercises,
     }
 
 
@@ -1160,36 +1077,6 @@ def _exercise_id(item: dict[str, Any]) -> str:
     return exercise_id
 
 
-def _manifest(
-    public_id: str,
-    version: dict[str, Any],
-    pointer: dict[str, Any],
-    user: dict[str, Any],
-    now: str,
-    reason: str | None,
-    *,
-    operation: str = "publish",
-) -> dict[str, Any]:
-    return {
-        "manifest_id": f"manifest_{uuid4().hex}",
-        "public_id": public_id,
-        "operation": operation,
-        "lesson_version_id": version["version_id"],
-        "exercise_version_ids": [
-            {
-                "exercise_id": item["exercise_id"],
-                "version_id": version["version_id"],
-                "order": item["order"],
-            }
-            for item in version.get("exercises") or []
-        ],
-        "previous_published_version_id": pointer.get("published_version_id"),
-        "created_by": _actor_id(user),
-        "created_at": now,
-        "reason": reason,
-    }
-
-
 def _audit(
     public_id: str,
     user: dict[str, Any],
@@ -1241,26 +1128,12 @@ def _lesson_version_response(
     """A version as the console sees it next to its lesson's live version (#111).
 
     `publishedVersionId` is the lesson's pointer, which the console sends back as
-    `expectedPublishedVersionId`. The state is read against it rather than stored:
-    the live version is `published` whatever state it was rolled back from, and a
-    version that was published and has since been replaced is `superseded`. The
-    stored rows keep the state they were last written with, so nothing is migrated."""
+    `expectedPublishedVersionId`. The state is read against it, not as stored
+    (`lesson_release.shown_state`)."""
     response = _version_response(version, include_content=include_content)
-    response["state"] = _effective_state(version, published_version_id)
+    response["state"] = lesson_release.shown_state(version, published_version_id)
     response["publishedVersionId"] = published_version_id
     return response
-
-
-def _effective_state(version: dict[str, Any], published_version_id: str | None) -> Any:
-    stored = version.get("state")
-    # A lesson without a live version has nothing to be replaced by.
-    if published_version_id is None:
-        return stored
-    if version.get("version_id") == published_version_id:
-        return "published"
-    if stored == "published":
-        return "superseded"
-    return stored
 
 
 def _pointer_response(pointer: dict[str, Any]) -> dict[str, Any]:
@@ -1295,6 +1168,14 @@ def _audit_response(event: dict[str, Any]) -> dict[str, Any]:
         "actorCapabilities": event.get("actor_capabilities") or [],
         "createdAt": event.get("created_at"),
     }
+
+
+def _actor(user: dict[str, Any]) -> lesson_release.Actor:
+    return lesson_release.Actor(
+        id=_actor_id(user),
+        role=user.get("role"),
+        capabilities=tuple(sorted(curriculum_capabilities(user))),
+    )
 
 
 def _actor_id(user: dict[str, Any]) -> str:

@@ -79,36 +79,38 @@ def _install_curriculum_ops_repo(monkeypatch, active_refs=None):
         current = pointers.get(item["public_id"], {})
         pointers[item["public_id"]] = {**current, **dict(item)}
 
-    def set_published_pointer(
-        *,
-        public_id,
-        version_id,
-        manifest_id,
-        expected_published_version_id,
-        actor_id,
-        updated_at,
-    ):
+    def start_release(manifest, *, seen):
+        public_id = manifest["public_id"]
         current = pointers.get(public_id, {"public_id": public_id})
-        current_published = current.get("published_version_id")
-        if expected_published_version_id != current_published:
+        if seen.get("published_version_id") != current.get("published_version_id"):
             raise repo.StalePointerError("stale")
-        updated = {
+        manifests.append(dict(manifest))
+        pointers[public_id] = {
             **current,
             "public_id": public_id,
-            "published_version_id": version_id,
-            "manifest_id": manifest_id,
-            "updated_by": actor_id,
-            "updated_at": updated_at,
+            "published_version_id": manifest["lesson_version_id"],
+            "manifest_id": manifest["manifest_id"],
+            "unfinished_release": manifest["manifest_id"],
+            "updated_by": manifest["created_by"],
+            "updated_at": manifest["created_at"],
         }
-        pointers[public_id] = updated
-        return dict(updated)
+
+    def append_audit_event_once(public_id, event):
+        audits.append((public_id, dict(event)))
+        return True
 
     monkeypatch.setattr(repo, "put_version", put_version)
     monkeypatch.setattr(repo, "get_version", get_version)
     monkeypatch.setattr(repo, "put_pointer", put_pointer)
     monkeypatch.setattr(repo, "get_pointer", lambda public_id: dict(pointers.get(public_id, {})))
-    monkeypatch.setattr(repo, "set_published_pointer", set_published_pointer)
-    monkeypatch.setattr(repo, "put_manifest", lambda item: manifests.append(dict(item)))
+    monkeypatch.setattr(repo, "start_release", start_release)
+    monkeypatch.setattr(repo, "put_released_version", lambda item, release_id: put_version(item))
+    monkeypatch.setattr(
+        repo,
+        "finish_release",
+        lambda public_id, release_id: pointers[public_id].pop("unfinished_release"),
+    )
+    monkeypatch.setattr(repo, "append_audit_event_once", append_audit_event_once)
     monkeypatch.setattr(
         repo,
         "put_published_projection",
