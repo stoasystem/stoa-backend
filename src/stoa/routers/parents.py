@@ -42,6 +42,7 @@ from stoa.services import (
     account_operations_service,
     allowance_service,
     billing_reconciliation_service,
+    child_progress,
     current_relationship,
     learning_profile_service,
     locale_service,
@@ -208,6 +209,49 @@ class ParentChildSummaryResponse(BaseModel):
     recentActivity: list[ParentChildActivity]
     # Every star with an exercise answered right, in the catalog's order.
     starAnswers: list[ParentChildStarAnswers] = Field(default_factory=list)
+
+
+class ParentChildNextStar(BaseModel):
+    """The star the child's own map points to next, and whether they have begun it."""
+
+    unitId: str
+    title: str
+    started: bool
+
+
+class ParentChildSubjectProgress(BaseModel):
+    subjectId: str
+    lit: int
+    inProgress: int
+    total: int
+    next: ParentChildNextStar | None = None
+
+
+class ParentChildProgressWeek(BaseModel):
+    # The Zurich Monday, `YYYY-MM-DD`.
+    weekStart: str
+    starsLit: int
+    lessonsCompleted: int
+    studyDays: int
+
+
+class ParentChildLitStar(BaseModel):
+    unitId: str
+    title: str
+    subjectId: str
+    litAt: str
+
+
+class ParentChildLearningProgressResponse(BaseModel):
+    """What the child's own home shows them, for a parent (`child_progress`)."""
+
+    studyStreak: int
+    practisedToday: bool
+    reviewDue: int
+    subjects: list[ParentChildSubjectProgress]
+    # Four weeks, oldest first; the last is this week.
+    weeks: list[ParentChildProgressWeek]
+    recentlyLit: list[ParentChildLitStar]
 
 
 class LearningSubjectDefinition(BaseModel):
@@ -1378,6 +1422,32 @@ async def get_child_summary(
             _parent_activity(entry) for entry in student_activity.newest_first(activities, 5)
         ],
         starAnswers=_star_answers(evidence),
+    )
+
+
+@router.get(
+    "/me/children/{child_id}/learning-progress",
+    response_model=ParentChildLearningProgressResponse,
+)
+async def get_child_learning_progress(
+    child_id: str,
+    actor: Actor = Depends(get_actor),
+    authorized_child: AuthorizedResource = Depends(_parent_child_read),
+):
+    """Stars per subject, the next one, streak, reviews due and the last four weeks.
+
+    Writes nothing to the child's rows.
+    """
+    child = dict(authorized_child.value)
+    evidence = student_evidence.for_student(
+        authorized_child.ref.student_id,
+        locale=locale_service.reader_locale(actor.user_id),
+        marks_rollups=False,
+    )
+    return child_progress.for_parent(
+        evidence,
+        student_grade=child.get("grade"),
+        chosen_subject_ids=learning_profile_service.chosen_subjects(child),
     )
 
 

@@ -783,9 +783,15 @@ def _wrong_answers(evidence: StudentEvidence) -> dict[str, int]:
 
 
 def _lit_facts(
-    evidence: StudentEvidence, states: Mapping[str, knowledge_mastery_service.UnitMastery]
+    evidence: StudentEvidence,
+    states: Mapping[str, knowledge_mastery_service.UnitMastery],
+    *,
+    record: bool = True,
 ) -> dict[str, knowledge_mastery_service.LitFact]:
     """This student's lightings, with the ones not seen before written down.
+
+    Without `record` nothing is written: a page opened by somebody else, a
+    parent's, leaves the ledger for the student's own next visit.
 
     The read model is where a lighting is first noticed, because it is the only
     place that holds the whole judgement. The writes are the new ones only, so a
@@ -805,6 +811,8 @@ def _lit_facts(
         ledger_open=ledger_open,
         now=datetime.now(timezone.utc).isoformat(),
     )
+    if not record:
+        return facts
     try:
         for fact in fresh:
             practice_repo.record_lit_unit(
@@ -848,12 +856,14 @@ def knowledge_map(
     view: str = "full",
     student_grade: str | None = None,
     chosen_subject_ids: Sequence[str] = (),
+    record_lightings: bool = True,
 ) -> dict[str, Any]:
     """The whole sky for one student, with `subject_id` as the galaxy in focus.
 
     `student_grade` is the year group on the student's profile, as stored.
     `chosen_subject_ids` are the subjects the student ticked on their profile:
     taken as much as a subject they have progress in (#321).
+    `record_lightings` is off for a reader other than the student (`_lit_facts`).
     """
     evidence.read_all(MAP_PARTITIONS)
     catalog = evidence.content.catalog
@@ -889,7 +899,7 @@ def knowledge_map(
         # grows - unticking a subject with progress in it does not drop it.
         enrolled_subject_ids=evidence.subjects_taken
         | frozenset(curriculum_service.subject_key(item) for item in chosen_subject_ids),
-        lit_facts=_lit_facts(evidence, states),
+        lit_facts=_lit_facts(evidence, states, record=record_lightings),
         star_quiz_retry_at=evidence.star_quiz_retry_at,
         star_quiz_lost=evidence.star_quiz_lost,
         wrong_answers_by_unit=_wrong_answers(evidence),

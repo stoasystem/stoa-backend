@@ -9050,6 +9050,134 @@
         "title": "ParentChildHistoryResponse",
         "type": "object"
       },
+      "ParentChildLearningProgressResponse": {
+        "description": "What the child's own home shows them, for a parent (`child_progress`).",
+        "properties": {
+          "practisedToday": {
+            "title": "Practisedtoday",
+            "type": "boolean"
+          },
+          "recentlyLit": {
+            "items": {
+              "$ref": "#/components/schemas/ParentChildLitStar"
+            },
+            "title": "Recentlylit",
+            "type": "array"
+          },
+          "reviewDue": {
+            "title": "Reviewdue",
+            "type": "integer"
+          },
+          "studyStreak": {
+            "title": "Studystreak",
+            "type": "integer"
+          },
+          "subjects": {
+            "items": {
+              "$ref": "#/components/schemas/ParentChildSubjectProgress"
+            },
+            "title": "Subjects",
+            "type": "array"
+          },
+          "weeks": {
+            "items": {
+              "$ref": "#/components/schemas/ParentChildProgressWeek"
+            },
+            "title": "Weeks",
+            "type": "array"
+          }
+        },
+        "required": [
+          "studyStreak",
+          "practisedToday",
+          "reviewDue",
+          "subjects",
+          "weeks",
+          "recentlyLit"
+        ],
+        "title": "ParentChildLearningProgressResponse",
+        "type": "object"
+      },
+      "ParentChildLitStar": {
+        "properties": {
+          "litAt": {
+            "title": "Litat",
+            "type": "string"
+          },
+          "subjectId": {
+            "title": "Subjectid",
+            "type": "string"
+          },
+          "title": {
+            "title": "Title",
+            "type": "string"
+          },
+          "unitId": {
+            "title": "Unitid",
+            "type": "string"
+          }
+        },
+        "required": [
+          "unitId",
+          "title",
+          "subjectId",
+          "litAt"
+        ],
+        "title": "ParentChildLitStar",
+        "type": "object"
+      },
+      "ParentChildNextStar": {
+        "description": "The star the child's own map points to next, and whether they have begun it.",
+        "properties": {
+          "started": {
+            "title": "Started",
+            "type": "boolean"
+          },
+          "title": {
+            "title": "Title",
+            "type": "string"
+          },
+          "unitId": {
+            "title": "Unitid",
+            "type": "string"
+          }
+        },
+        "required": [
+          "unitId",
+          "title",
+          "started"
+        ],
+        "title": "ParentChildNextStar",
+        "type": "object"
+      },
+      "ParentChildProgressWeek": {
+        "properties": {
+          "lessonsCompleted": {
+            "title": "Lessonscompleted",
+            "type": "integer"
+          },
+          "starsLit": {
+            "title": "Starslit",
+            "type": "integer"
+          },
+          "studyDays": {
+            "title": "Studydays",
+            "type": "integer"
+          },
+          "weekStart": {
+            "title": "Weekstart",
+            "type": "string"
+          }
+        },
+        "required": [
+          "weekStart",
+          "starsLit",
+          "lessonsCompleted",
+          "studyDays"
+        ],
+        "title": "ParentChildProgressWeek",
+        "type": "object"
+      },
       "ParentChildReportDetail": {
         "properties": {
           "aiResolved": {
@@ -9344,6 +9472,44 @@
           "askedAi"
         ],
         "title": "ParentChildStarAnswers",
+        "type": "object"
+      },
+      "ParentChildSubjectProgress": {
+        "properties": {
+          "inProgress": {
+            "title": "Inprogress",
+            "type": "integer"
+          },
+          "lit": {
+            "title": "Lit",
+            "type": "integer"
+          },
+          "next": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/ParentChildNextStar"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "subjectId": {
+            "title": "Subjectid",
+            "type": "string"
+          },
+          "total": {
+            "title": "Total",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "subjectId",
+          "lit",
+          "inProgress",
+          "total"
+        ],
+        "title": "ParentChildSubjectProgress",
         "type": "object"
       },
       "ParentChildSummaryResponse": {
@@ -32073,6 +32239,88 @@
           }
         ],
         "summary": "Get Child Learning Profile",
+        "tags": [
+          "parents"
+        ],
+        "x-stoa-authorization": {
+          "authorization": [
+            {
+              "action": "read",
+              "capability": null,
+              "purpose": "parent_oversight",
+              "resource_type": "student"
+            }
+          ],
+          "classification": "authorized",
+          "identifiers": [
+            "child_id"
+          ]
+        }
+      }
+    },
+    "/parents/me/children/{child_id}/learning-progress": {
+      "get": {
+        "description": "Stars per subject, the next one, streak, reviews due and the last four weeks.\n\nWrites nothing to the child's rows.",
+        "operationId": "get_child_learning_progress_parents_me_children__child_id__learning_progress_get",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "child_id",
+            "required": true,
+            "schema": {
+              "title": "Child Id",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ParentChildLearningProgressResponse"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/UnauthenticatedResponse"
+                }
+              }
+            },
+            "description": "No usable bearer token"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          },
+          "default": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RuleViolationResponse"
+                }
+              }
+            },
+            "description": "A rule violation (`stoa.rule_violation`)"
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "summary": "Get Child Learning Progress",
         "tags": [
           "parents"
         ],
