@@ -20,6 +20,7 @@ from stoa.db.repositories import (
 from stoa.services import (
     account_lifecycle,
     account_provisioning_service,
+    curriculum_service,
     locale_service,
     one_off_email,
     teacher_identity_provider,
@@ -344,19 +345,25 @@ def activate_from_invitation(
         return _resume_activation(existing, provider=provider, now=instant)
 
     user_id = f"teacher_{sha256(command_id.encode()).hexdigest()[:24]}"
+    application_version = _positive_version(
+        invitation.get("application_version"),
+        AccountErrorCode.INVITATION_APPLICATION_STATE_INVALID,
+    )
+    # Read before the invitation is consumed: a failed read here leaves it usable.
+    application = teacher_application_repo.get_application_version(
+        str(invitation["application_id"]), application_version
+    )
     command = teacher_application_repo.create_activation_command(
         {
             "command_id": command_id,
             "application_id": invitation["application_id"],
-            "application_version": _positive_version(
-                invitation.get("application_version"),
-                AccountErrorCode.INVITATION_APPLICATION_STATE_INVALID,
-            ),
+            "application_version": application_version,
             "invitation_id": invitation["invitation_id"],
             "verified_email": email,
             "issuer": issuer.strip().rstrip("/"),
             "subject": subject.strip(),
             "user_id": user_id,
+            "teaching_subjects": _taught_subjects((application or {}).get("subjects")),
             "status": "pending",
             "version": 1,
             "created_at": instant.isoformat(),
@@ -465,7 +472,13 @@ def _resume_activation(command: dict[str, Any], *, provider: Any, now: datetime)
             email=command["verified_email"],
             account_status="pending_review",
             created_by=command["command_id"],
-            extra_fields={"activation_command_id": command["command_id"]},
+            # Written only when the row is created, never on a resume, so a retry
+            # cannot overwrite subjects the teacher has changed since. No dispatch
+            # status goes with them: the teacher's first save decides that (#871).
+            extra_fields={
+                "activation_command_id": command["command_id"],
+                **user_repo.teacher_subject_fields(command.get("teaching_subjects") or []),
+            },
             now=lambda: now,
         )
     except AccountViolation as exc:
@@ -640,6 +653,12 @@ def _subjects(value: Any) -> list[str]:
             AccountErrorCode.INVALID_APPLICATION_FIELD, params={"field": "subjects"}
         )
     return [_bounded(item, 80, "subjects") for item in value]
+
+
+def _taught_subjects(values: Any) -> list[str]:
+    """The approved subjects the platform teaches, as canonical ids, each once."""
+    canonical = (curriculum_service.subject_id(value) for value in values or [])
+    return list(dict.fromkeys(subject for subject in canonical if subject))
 
 
 def _timestamp(now: Callable[[], datetime] | None) -> str:
