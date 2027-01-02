@@ -646,6 +646,15 @@ def stored_teacher_subjects(profile: Mapping[str, object] | None) -> list[str]:
     return []
 
 
+def teacher_subject_fields(subjects: list[str]) -> dict[str, list[str]]:
+    """The fields a new teacher profile carries its subjects in, all alike.
+
+    Every field `stored_teacher_subjects` falls back through, as
+    `update_teacher_availability` writes them; none when there are no subjects.
+    """
+    return {field: list(subjects) for field in TEACHER_SUBJECT_FIELDS} if subjects else {}
+
+
 def update_teacher_availability(
     user_id: str,
     *,

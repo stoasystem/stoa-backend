@@ -24,11 +24,14 @@ from stoa.db.repositories import (
     account_deletion_repo,
     account_email_claim_repo,
     account_number_repo,
+    teacher_application_repo,
+    user_repo,
 )
 from stoa.services import (
     account_provisioning_service,
     one_off_email,
     teacher_application_service,
+    teacher_dispatch_service,
 )
 
 
@@ -165,14 +168,19 @@ def _moment(offset_seconds: int = 0) -> datetime:
     return MOMENT + timedelta(seconds=offset_seconds)
 
 
-def _approve(delivered: list[dict[str, Any]], *, email: str = CANDIDATE) -> str:
+def _approve(
+    delivered: list[dict[str, Any]],
+    *,
+    email: str = CANDIDATE,
+    subjects: tuple[str, ...] = ("mathematics",),
+) -> str:
     """Take one candidacy to an approved version and return the delivered token."""
     application = teacher_application_service.submit_application(
         {
             "email": email,
             "email_verified": True,
             "full_name": "Alex Muster",
-            "subjects": ["mathematics"],
+            "subjects": list(subjects),
             "statement": "I teach mathematics offline.",
         },
         now=_moment,
@@ -681,3 +689,120 @@ def test_调用方的附加字段改不动身份(table: TeacherTable) -> None:
     assert profile["account_status"] == "pending_review"
     assert TEACHER_NUMBER.match(str(profile["account_number"]))
     assert profile["activation_command_id"] == "kept"
+
+
+# ---------------------------------------------------------------------------
+# #871：激活时带上审核通过的科目
+# ---------------------------------------------------------------------------
+
+
+def _dispatch_to(table: TeacherTable, user_id: str, subject: str) -> str:
+    """What the real dispatch ranking says of this teacher, online, for one question."""
+    now = _moment(180).isoformat()
+    plan = teacher_dispatch_service.plan_dispatch(
+        {"question_id": "q-871", "subject": subject, "status": "escalated"},
+        [{**_profile(table, user_id), "account_fence_generation": 1, "dispatch_seen_at": now}],
+        now=now,
+    )
+    return "selected" if plan["selected"] else str(plan["refused"][0]["refusalCode"])
+
+
+def test_激活后资料里有审核通过的科目_不教的忽略(
+    table: TeacherTable, delivered: list[dict[str, Any]]
+) -> None:
+    """Canonical ids, each once, in every field the one reading falls back through."""
+    token = _approve(
+        delivered, subjects=("Mathematik", "mathematics", "Chemistry", " Physik ")
+    )
+    profile = _profile(table, _activate(token)["userId"])
+
+    assert user_repo.stored_teacher_subjects(profile) == ["math", "physics"]
+    for field in user_repo.TEACHER_SUBJECT_FIELDS:
+        assert profile[field] == ["math", "physics"]
+
+
+def test_带入科目不会自动接单_老师打开后才派得到对应科目(
+    table: TeacherTable, delivered: list[dict[str, Any]]
+) -> None:
+    user_id = _activate(_approve(delivered))["userId"]
+    assert user_repo.stored_teacher_availability(_profile(table, user_id)) is None
+    assert _dispatch_to(table, user_id, "math") == "not_available"
+
+    # The first save still makes a teacher available, and keeps the subjects it left out.
+    user_repo.update_teacher_availability(
+        user_id,
+        subjects=None,
+        weekly_availability=None,
+        updated_at=_moment(120).isoformat(),
+    )
+
+    assert user_repo.stored_teacher_availability(_profile(table, user_id)) == "available"
+    assert _dispatch_to(table, user_id, "math") == "selected"
+    assert _dispatch_to(table, user_id, "physics") == "subject_mismatch"
+
+
+@pytest.mark.parametrize("changed", [["german"], []])
+def test_续做激活不覆盖后来改过的科目(
+    table: TeacherTable, delivered: list[dict[str, Any]], changed: list[str]
+) -> None:
+    """A cleared list counts as a change too: it is not a gap for a retry to fill."""
+    token = _approve(delivered)
+    provider = TeacherProvider(group_failures=1)
+    with pytest.raises(RuleViolation):
+        _activate(token, provider=provider)
+    user_id = str(table.profiles()[0]["user_id"])
+    assert user_repo.stored_teacher_subjects(_profile(table, user_id)) == ["math"]
+    user_repo.update_teacher_availability(
+        user_id,
+        subjects=changed,
+        weekly_availability=None,
+        updated_at=_moment(90).isoformat(),
+    )
+
+    resumed = teacher_application_service.activate_from_invitation(
+        token=token,
+        verified_email=CANDIDATE,
+        issuer=ISSUER,
+        subject="sub-resumed",
+        provider=provider,
+        now=lambda: _moment(120),
+    )
+
+    assert resumed["status"] == "active"
+    assert user_repo.stored_teacher_subjects(_profile(table, user_id)) == changed
+
+
+def test_审核通过的科目平台都不教时资料里不写科目(
+    table: TeacherTable, delivered: list[dict[str, Any]]
+) -> None:
+    profile = _profile(
+        table, _activate(_approve(delivered, subjects=("Chemistry",)))["userId"]
+    )
+    assert not set(user_repo.TEACHER_SUBJECT_FIELDS) & set(profile)
+
+
+def test_管理员直接邀请的老师没有申请_资料里仍然没有科目(
+    table: TeacherTable, delivered: list[dict[str, Any]]
+) -> None:
+    account_provisioning_service.invite_account(
+        actor=_admin(), role="teacher", email=CANDIDATE, full_name="Alex Muster", now=_moment
+    )
+    assert not set(user_repo.TEACHER_SUBJECT_FIELDS) & set(table.profiles()[0])
+
+
+def test_读不到申请时不消耗邀请_可以再激活(
+    table: TeacherTable, delivered: list[dict[str, Any]], monkeypatch: pytest.MonkeyPatch
+) -> None:
+    token = _approve(delivered)
+
+    def unavailable(*_args: object) -> None:
+        raise db_table.TableUnavailable("down")
+
+    with monkeypatch.context() as broken:
+        broken.setattr(teacher_application_repo, "get_application_version", unavailable)
+        with pytest.raises(db_table.TableUnavailable):
+            _activate(token)
+    assert _invitation_row(table)["status"] == "issued"
+
+    activated = _activate(token)
+    assert user_repo.stored_teacher_subjects(_profile(table, activated["userId"])) == ["math"]
