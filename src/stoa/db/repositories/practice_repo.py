@@ -594,17 +594,12 @@ def get_all_challenges(
     return sorted(items, key=lambda x: (x.get("lesson_id", ""), x.get("order", 0)))
 
 
-def get_challenge(challenge_id: str) -> dict | None:
-    """Resolve one opaque ID through an answer-free pointer and exact row key."""
-    if not isinstance(challenge_id, str) or not challenge_id.strip():
-        return None
-    table = db_table.table()
-    pointer = _optional_item(
-        _get_item(
-            table,
-            Key={"PK": CHALLENGE_POINTER_PK, "SK": f"CHALLENGE#{challenge_id}"},
-        ).get("Item")
-    )
+def _challenge_pointer_key(challenge_id: str) -> dict[str, str]:
+    return {"PK": CHALLENGE_POINTER_PK, "SK": f"CHALLENGE#{challenge_id}"}
+
+
+def _pointed_key(challenge_id: str, pointer: Mapping[str, Any] | None) -> dict[str, str] | None:
+    """The key of the row a challenge's pointer names, or None for one that names none."""
     if pointer is None or set(pointer) != _POINTER_FIELDS:
         return None
     target_sk = pointer.get("target_sk")
@@ -618,23 +613,62 @@ def get_challenge(challenge_id: str) -> dict | None:
         or not target_sk.startswith("CHALLENGE#")
     ):
         return None
-    challenge = _optional_item(
-        _get_item(
-            table,
-            Key={"PK": pointer["target_pk"], "SK": target_sk},
-        ).get("Item")
+    return {"PK": "PRACTICE", "SK": target_sk}
+
+
+def _is_pointed_row(pointer: Mapping[str, Any], challenge: dict | None) -> bool:
+    """Whether `challenge` is the exact version its pointer names."""
+    return (
+        challenge is not None
+        and _valid_versioned_challenge(challenge)
+        and challenge.get("PK") == pointer["target_pk"]
+        and challenge.get("SK") == pointer["target_sk"]
+        and challenge.get("challenge_id") == pointer["challenge_id"]
+        and challenge.get("challenge_version") == pointer.get("challenge_version")
+        and challenge.get("challenge_content_hash") == pointer.get("challenge_content_hash")
     )
-    if challenge is None or not _valid_versioned_challenge(challenge):
+
+
+def get_challenge(challenge_id: str) -> dict | None:
+    """Resolve one opaque ID through an answer-free pointer and exact row key."""
+    if not isinstance(challenge_id, str) or not challenge_id.strip():
         return None
-    if (
-        challenge.get("PK") != pointer["target_pk"]
-        or challenge.get("SK") != pointer["target_sk"]
-        or challenge.get("challenge_id") != challenge_id
-        or challenge.get("challenge_version") != pointer.get("challenge_version")
-        or challenge.get("challenge_content_hash") != pointer.get("challenge_content_hash")
-    ):
+    table = db_table.table()
+    pointer = _optional_item(
+        _get_item(table, Key=_challenge_pointer_key(challenge_id)).get("Item")
+    )
+    key = _pointed_key(challenge_id, pointer)
+    if pointer is None or key is None:
         return None
-    return challenge
+    challenge = _optional_item(_get_item(table, Key=key).get("Item"))
+    return challenge if _is_pointed_row(pointer, challenge) else None
+
+
+def get_challenges_by_id(challenge_ids: Iterable[str]) -> dict[str, dict]:
+    """Each of these challenges that `get_challenge` would find, by id.
+
+    Two batch reads per hundred ids, the pointers and then the rows they name;
+    an id whose pointer is gone costs no second read.
+    """
+    wanted = {
+        challenge_id: _challenge_pointer_key(challenge_id)
+        for challenge_id in challenge_ids
+        if isinstance(challenge_id, str) and challenge_id.strip()
+    }
+    pointers = db_table.get_many(wanted.values())
+    named: dict[str, tuple[dict[str, Any], dict[str, str]]] = {}
+    for challenge_id, pointer_key in wanted.items():
+        pointer = pointers.get((pointer_key["PK"], pointer_key["SK"]))
+        key = _pointed_key(challenge_id, pointer)
+        if pointer is not None and key is not None:
+            named[challenge_id] = (pointer, key)
+    rows = db_table.get_many(key for _pointer, key in named.values())
+    found: dict[str, dict] = {}
+    for challenge_id, (pointer, key) in named.items():
+        row = rows.get((key["PK"], key["SK"]))
+        if row is not None and _is_pointed_row(pointer, row):
+            found[challenge_id] = row
+    return found
 
 
 def get_units(topic_id: str) -> list[dict]:

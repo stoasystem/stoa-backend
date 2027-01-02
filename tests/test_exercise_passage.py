@@ -87,9 +87,9 @@ def test_an_exercise_without_one_is_sent_without_the_field() -> None:
 def test_a_review_card_brings_the_passage(monkeypatch: pytest.MonkeyPatch) -> None:
     cards = [{"challenge_id": "c1", "due_at": "2026-12-01T00:00:00+00:00"}]
     monkeypatch.setattr(
-        student_evidence, "for_student", lambda *_a, **_k: SimpleNamespace(due_cards=cards)
+        student_evidence, "for_student", lambda *_a, **_k: SimpleNamespace(due_cards_on_stars=cards)
     )
-    monkeypatch.setattr(practice_repo, "get_challenge", lambda _id: ROW)
+    monkeypatch.setattr(practice_repo, "get_challenges_by_id", lambda _ids: {"c1": ROW})
     [card] = review_service.due_review(student_id="s1", locale="fr")["items"]
     assert card["passage"] == PASSAGE and card["prompt"] == "Combien de minutes ?"
     assert ReviewCard.model_validate(card).passage

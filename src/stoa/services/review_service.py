@@ -8,11 +8,12 @@ of the question to attempt again.
 from __future__ import annotations
 
 import logging
-from collections.abc import Mapping
+from collections.abc import Mapping, Sequence
 from dataclasses import replace
 from datetime import datetime, timezone
 from typing import Any
 
+from stoa.db import table as db_table
 from stoa.db.repositories import practice_repo, review_repo
 from stoa.models.practice import DEFAULT_CHALLENGE_TYPE
 from stoa.services import (
@@ -27,6 +28,8 @@ from stoa.services import (
 logger = logging.getLogger(__name__)
 
 DEFAULT_DUE_LIMIT = 20
+#: How many cards past the first page are looked up at a time: one batch read's keys.
+LOOKUP_CHUNK = db_table.BATCH_GET_KEY_LIMIT
 
 
 def _text(value: Any) -> str:
@@ -114,6 +117,35 @@ def _reason(card: Mapping[str, Any], *, now: datetime, locale: str) -> dict[str,
     }
 
 
+def _askable(
+    cards: Sequence[dict[str, Any]], limit: int
+) -> list[tuple[dict[str, Any], dict[str, Any]]]:
+    """The first `limit` of these cards whose question still exists, each with it.
+
+    A question withdrawn from the curriculum is never answered again, so its
+    card is never rescheduled and stays at the front for good: the page is cut
+    after such cards are passed over, not before. The first page is looked up on
+    its own, which is all most students need, then a hundred cards at a time.
+    Each look-up is at most two batch reads, so N due cards cost at most
+    2 * (1 + ceil((N - limit) / 100)) of them, and half that when what is passed
+    over was withdrawn with its pointer.
+    """
+    found: list[tuple[dict[str, Any], dict[str, Any]]] = []
+    start, size = 0, limit
+    while start < len(cards) and len(found) < limit:
+        chunk = cards[start : start + size]
+        challenges = practice_repo.get_challenges_by_id(
+            _text(card.get("challenge_id")) for card in chunk
+        )
+        found.extend(
+            (card, challenge)
+            for card in chunk
+            if (challenge := challenges.get(_text(card.get("challenge_id"))))
+        )
+        start, size = start + size, LOOKUP_CHUNK
+    return found[:limit]
+
+
 def due_review(
     *,
     student_id: str,
@@ -123,7 +155,12 @@ def due_review(
     locale: str = "de",
 ) -> dict[str, Any]:
     """The questions waiting for this student, with the content to attempt them,
-    in `locale` where a question has a translation."""
+    in `locale` where a question has a translation.
+
+    At most `limit`, soonest due first, of the cards that can be asked: on a
+    star the map shows, as `review_summary` counts them, and with a question
+    that is still in the curriculum.
+    """
     moment = now or datetime.now(timezone.utc)
     evidence = student_evidence.for_student(student_id, locale=locale, now=moment)
     selected: tuple[dict[str, Any], ...] | None = None
@@ -133,18 +170,12 @@ def due_review(
         # its badge on the map says there is work. Placed by the star map's own
         # rule (`StudentEvidence.card_unit`), so the two numbers agree.
         selected = evidence.due_cards_in(unit_id)
-        cards = list(selected[:limit])
-    else:
-        cards = list(evidence.due_cards[:limit])
 
     items: list[dict[str, Any]] = []
-    for card in cards:
+    for card, challenge in _askable(
+        evidence.due_cards_on_stars if selected is None else selected, limit
+    ):
         challenge_id = _text(card.get("challenge_id"))
-        challenge = practice_repo.get_challenge(challenge_id) if challenge_id else None
-        if not challenge:
-            # The question was withdrawn from the curriculum since it was
-            # answered; there is nothing to review.
-            continue
         shown = exercise_localization.localized(challenge, locale)
         items.append(
             {
@@ -174,9 +205,11 @@ def due_review(
 
     return {
         "items": items,
-        # For a selected unit this is the whole set, so it matches the map's
-        # reviewDue even when a question has since been withdrawn and cannot be
-        # offered. Unselected, it stays the page count it has always been.
+        # For a selected unit this is the whole set, the number the map shows as
+        # its reviewDue. Neither counts a question the curriculum no longer
+        # lists; where the lesson rows cannot tell, or are a moment behind, a
+        # question may still be counted that `_askable` then finds gone.
+        # Unselected, it stays the page count it has always been.
         "dueCount": len(items) if selected is None else len(selected),
         "generatedAt": moment.astimezone(timezone.utc).isoformat(),
     }
