@@ -1188,6 +1188,18 @@ class StudentEvidence:
     def due_cards_in(self, unit_id: str) -> tuple[dict[str, Any], ...]:
         return tuple(card for card in self.due_cards if self.card_unit(card) == unit_id)
 
+    def _on_a_star(self, card: Mapping[str, Any]) -> bool:
+        """Whether the card counts in a unit the catalog shows (`card_unit`)."""
+        stars = self._once(
+            "stars", lambda: frozenset(str(unit["id"]) for unit in self.content.units if unit.get("id"))
+        )
+        return self.card_unit(card) in stars
+
+    @property
+    def due_cards_on_stars(self) -> tuple[dict[str, Any], ...]:
+        """The due cards `review_schedule` counts, soonest first."""
+        return tuple(card for card in self.due_cards if self._on_a_star(card))
+
     @property
     def review_due_by_unit(self) -> dict[str, int]:
         """How many cards are due in each unit, by `card_unit`.
@@ -1215,14 +1227,10 @@ class StudentEvidence:
         """
 
         def build() -> ReviewSchedule:
-            stars = {str(unit["id"]) for unit in self.content.units if unit.get("id")}
-            times = [
-                str(card.get("due_at", ""))
-                for card in self._card_times()
-                if self.card_unit(card) in stars
-            ]
+            cards = [card for card in self._card_times() if self._on_a_star(card)]
+            times = [str(card.get("due_at", "")) for card in cards]
             return ReviewSchedule(
-                due=sum(due for unit, due in self.review_due_by_unit.items() if unit in stars),
+                due=len(self._due(cards)),
                 scheduled=len(times),
                 next_due_at=min((at for at in times if at > self.now.isoformat()), default=""),
             )

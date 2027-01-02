@@ -39,6 +39,22 @@ def use_table(monkeypatch) -> FakeTable:
     return table
 
 
+def use_curriculum(monkeypatch, *challenges: dict) -> None:
+    """The lesson of `CHALLENGE` under a star, with these of its questions still in it."""
+    lesson = {"id": CHALLENGE["lesson_id"], "unitId": "brueche-u1"}
+    monkeypatch.setattr(
+        curriculum_service,
+        "list_catalog",
+        lambda **_kwargs: {"units": [{"id": "brueche-u1"}], "lessons": [lesson]},
+    )
+    stored = {challenge["challenge_id"]: challenge for challenge in challenges}
+    monkeypatch.setattr(
+        review_service.practice_repo,
+        "get_challenges_by_id",
+        lambda ids: {found: stored[found] for found in ids if found in stored},
+    )
+
+
 def _due(at: datetime) -> list[dict]:
     """The cards student-1 has due at `at`, as a request then reads them."""
     return list(student_evidence.for_student("student-1", now=at).due_cards)
@@ -117,9 +133,7 @@ def test_answering_the_same_question_again_moves_its_schedule(monkeypatch):
 
 def test_the_due_list_hands_back_the_question_to_attempt(monkeypatch):
     use_table(monkeypatch)
-    monkeypatch.setattr(
-        review_service.practice_repo, "get_challenge", lambda challenge_id: CHALLENGE
-    )
+    use_curriculum(monkeypatch, CHALLENGE)
     review_service.record_answer(
         student_id="student-1", challenge=CHALLENGE, correct=False, answered_at=NOW
     )
@@ -135,7 +149,7 @@ def test_the_due_list_hands_back_the_question_to_attempt(monkeypatch):
 
 def test_a_withdrawn_question_is_not_offered_for_review(monkeypatch):
     use_table(monkeypatch)
-    monkeypatch.setattr(review_service.practice_repo, "get_challenge", lambda challenge_id: None)
+    use_curriculum(monkeypatch)
     review_service.record_answer(
         student_id="student-1", challenge=CHALLENGE, correct=False, answered_at=NOW
     )
@@ -268,7 +282,7 @@ def test_the_streak_falls_back_to_lessons_when_study_days_cannot_be_read(monkeyp
 
 def test_a_missed_question_comes_back_saying_it_was_missed(monkeypatch):
     use_table(monkeypatch)
-    monkeypatch.setattr(review_service.practice_repo, "get_challenge", lambda challenge_id: CHALLENGE)
+    use_curriculum(monkeypatch, CHALLENGE)
     review_service.record_answer(
         student_id="student-1", challenge=CHALLENGE, correct=False, answered_at=NOW
     )
@@ -289,7 +303,7 @@ def test_a_missed_question_comes_back_saying_it_was_missed(monkeypatch):
 
 def test_a_question_left_late_reports_the_days_and_the_band(monkeypatch):
     use_table(monkeypatch)
-    monkeypatch.setattr(review_service.practice_repo, "get_challenge", lambda challenge_id: CHALLENGE)
+    use_curriculum(monkeypatch, CHALLENGE)
     review_service.record_answer(
         student_id="student-1", challenge=CHALLENGE, correct=True, answered_at=NOW
     )
@@ -309,7 +323,7 @@ def test_a_question_left_late_reports_the_days_and_the_band(monkeypatch):
 
 def test_a_card_stored_without_its_schedule_still_comes_back(monkeypatch):
     table = use_table(monkeypatch)
-    monkeypatch.setattr(review_service.practice_repo, "get_challenge", lambda challenge_id: CHALLENGE)
+    use_curriculum(monkeypatch, CHALLENGE)
     review_service.record_answer(
         student_id="student-1", challenge=CHALLENGE, correct=False, answered_at=NOW
     )

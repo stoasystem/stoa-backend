@@ -309,6 +309,9 @@ def test_no_pre_answer_projection_carries_the_key(
     review_service.record_answer(
         student_id="student-1", challenge=hotspots, correct=False, answered_at=NOW
     )
+    # Only a card under a star the map shows is asked; the seed has no such unit.
+    unit = {key: hotspots[key] for key in ("unit_id", "topic_id", "subject_id")}
+    published.seed({"PK": "PRACTICE", "SK": f"UNIT#{unit['unit_id']}", **unit})
     due = review_service.due_review(
         student_id="student-1", now=NOW + timedelta(hours=1), locale=locale
     )
