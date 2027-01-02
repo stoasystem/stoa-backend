@@ -4,6 +4,8 @@
 - **the other body**: `v_2=-2` for the first of two balls;
 - **a state for the change**: `Q_1=20` for `Um wie viele μC nimmt die Ladung zu?`;
 - **another place in a row**: `a_14=4080` for `Figur 15`, `h_4=0.1` for the fifth class;
+- **another sum**: `S_9=100` and `a_10=100` for the 10 terms of `1+3+5+…+19`;
+- **friction at rest**: `μ_0=0.5` for a body that moves;
 - **a part of the fraction**: `a=2/3` where the prompt wants the form `a/b`.
 
 A name without an index is not looked at but in the first and the last case.
@@ -38,6 +40,19 @@ def wants_a_over_b(prompt: str) -> bool:
     return _FORM_A_B.search(prompt) is not None and re.search(r"\$[^$]*(?<![a-zA-Z\\])[ab](?![a-zA-Z])[^$]*\$", prompt) is None
 
 
+_SUM_TO = re.compile(r"\bWie gross ist \$(\d{1,4})\+(\d{1,4})\+(?:\d{1,4}\+)*\\[lc]?dots\+(\d{1,4})\$")
+
+
+@lru_cache(maxsize=1024)
+def terms_of_the_sum(prompt: str) -> int | None:
+    """How many terms the sum `$1+3+5+\\ldots+19$` has that the prompt asks for."""
+    asked = _SUM_TO.search(prompt)
+    if asked is None:
+        return None
+    first, second, last = map(int, asked.groups())
+    return (last - first) // (second - first) + 1 if second > first and (last - first) % (second - first) == 0 else None
+
+
 @lru_cache(maxsize=1024)
 def _refused(prompt: str) -> tuple[frozenset[str], int | None, frozenset[int]]:
     """The letters without an index that are something else; the one index that fits, where one
@@ -49,10 +64,14 @@ def _refused(prompt: str) -> tuple[frozenset[str], int | None, frozenset[int]]:
         if re.search(rf"\$\s*{letter}\s*(?:=[^$]*)?\$", prompt)
         and len(set(re.findall(rf"\$\s*{letter}_\{{?(\d)\}}?\s*\$", prompt))) > 1
     }
+    if re.search(r"\bmagnetischer? fluss\b", question) and "$" not in question:
+        whole |= {"b"}  # the flux density
     if wants_a_over_b(prompt):
         whole |= {"a", "b"}
     if _CHANGES.search(question) and "$" not in question:
         return frozenset(whole), None, frozenset({1, 2})
+    if "gleitreibungszahl" in question:
+        return frozenset(whole), None, frozenset({0})
     rows = [int(first or second) for first, second in _BY_NUMBER.findall(question)]
     rows += [_ORDINALS[stem] for stem in _BY_ORDINAL.findall(question)]
     if len(set(rows)) == 1:
@@ -75,4 +94,6 @@ def names_another(answer: str, by_author: frozenset[tuple[str, ...]], prompt: st
     if not said.group(2):
         return said.group(1) in letters
     index = int(said.group(2)[:6])
+    if (terms := terms_of_the_sum(prompt)) is not None:
+        return said.group(1) not in "sσ" or index != terms
     return index in others or only is not None and index != only

@@ -1473,7 +1473,7 @@ _NAME_FIRST = re.compile(r"\s*((?!C\s*\()[^\W\d_](?:_?\w)?(?:\([^()]*\))?)\s*=(.
 def with_binomials(submitted: str, prompt: str) -> list[str]:
     """The result of `C(8,2)=28` or `C(4,2)·2^2=24`, if each step is right. Read as typed:
     normalized, `8,2` is a decimal. Not where the prompt may have a point `C`."""
-    submitted = _N_OVER_K.sub(r"C(\1,\2)", submitted)
+    submitted = re.sub(r"(?<=\d!)\s?(?=\d{1,2}!)", "·", _N_OVER_K.sub(r"C(\1,\2)", submitted))  # `2!3!`
     if (arranged := _ARRANGED.search(submitted)) is not None and re.search(rf"(?<!\d){arranged.group(1)}(?!\d)", prompt):
         submitted = _ARRANGED.sub(r"\1P\2", submitted)
     if len(submitted) > _LONGEST_CALCULATION or not any(

@@ -5,6 +5,9 @@
 - **two named values, one of them worked out**: `AC=8;AB=√(36+64)=10`;
 - **a size divided**: `d=|-30|/5=6`; **a ratio in letters**: `c/a=3/5` for the eccentricity;
 - **the place, then the value there**: `x=2;f(2)=-3` for the least value of `$f$`;
+- **a percentage after its number**: `80·30%=24`;
+- **parts up to the whole**: `2/3=24;1/3=12;3/3=36`, and what is worked out from there;
+- **powers of ten step by step**: `5·10^-6·400=2·10^-3;2·10^-3·0.5=0.001`;
 - **roots multiplied**: `2·√10·√(1/10)=2`, and `π` as `√10` where the prompt takes `$\\pi^{2}=10$`.
 
 Every side and every step has to be true. What a reading leaves is judged like any other answer.
@@ -162,7 +165,85 @@ def _product_of_roots(answer: str, prompts: list[str]) -> Iterator[str]:
         yield said.group(1) + last
 
 
+def _written_otherwise(answer: str, _prompts: list[str]) -> Iterator[str]:
+    """`80·30%` as `80·30/100`, and the result `10^-3` as `1·10^-3`."""
+    turned = re.sub(r"(?<![\d.·:/^%])(\d+(?:\.\d+)?)·(\d+(?:\.\d+)?)%(?![·:/^])", r"\1·\2/100", answer)
+    turned = re.sub(r"(?<==)(?=10\^-?\d)", "1·", turned)
+    if turned != answer and "=" in answer:
+        yield turned
+
+
+def _solved_and_on(answer: str, prompts: list[str]) -> Iterator[str]:
+    """`9x=180;x=20;4x=80;180-80=100`: on from the pupil's own unknown in more than one step."""
+    steps = [step.strip() for step in re.split(r";|, | ?(?:→|⇒) ?", solution_form._TYPED_ARROW.sub(" ⇒ ", answer))]
+    at = next((place for place, step in enumerate(steps) if re.fullmatch(rf"[a-z]={_NUMBER}", step)), 0)
+    if not 1 <= at <= len(steps) - 3 or len(steps) > 8:
+        return
+    letter, _, value = steps[at].partition("=")
+    if any(re.search(rf"(?<![A-Za-z\\]){letter}(?![A-Za-z])", formula, re.IGNORECASE) for formula in re.findall(r"\$([^$]+)\$", prompts[0])):
+        return
+
+    def of_the_letter(step: str) -> bool:
+        return set(re.findall(r"[a-z]", step)) == {letter} and solution_form.holds(step, letter, value) and not all(
+            solution_form.holds(step, letter, f"{value}{by}") for by in ("+1", "-1")
+        )
+
+    if not all(of_the_letter(equation) for equation in steps[:at]):
+        return
+    known = [value]
+    for step in steps[at + 1 :]:
+        if not (of_the_letter(step) or any(solution_form._uses(one, step) for one in known) and working_form._same(step.split("="))):
+            return
+        known.append(step.rpartition("=")[2])
+    *_others, last = steps
+    if re.fullmatch(_NUMBER, known[-1]) and not re.search("[a-z]", last) and solution_form._uses(known[-2], last):
+        yield known[-1]
+
+
+_PART = re.compile(r"(\d{1,3})/([1-9]\d{0,2})=(\d+(?:\.\d+)?)")
+
+
+def _parts_to_the_whole(answer: str, _prompts: list[str]) -> Iterator[str]:
+    """`3/8=9;1/8=3;8/8=24;24:2·3=36`: parts of one whole, the whole, and on from it."""
+    steps = [step.strip() for step in re.split(r";|, | ?(?:→|⇒) ?", answer)]
+    whole = None
+    for at, step in enumerate(steps[:8]):
+        part = _PART.fullmatch(step)
+        if part is None or part.group(1) == "0":
+            return
+        size = worded_form.number(part.group(3)) / worded_form.number(f"{part.group(1)}/{part.group(2)}")
+        if whole not in {None, size}:
+            return
+        whole = size
+        if part.group(1) != part.group(2):
+            continue
+        known, rest = part.group(3), steps[at + 1 :]
+        for later in rest:
+            if later.count("=") < 1 or not solution_form._uses(known, later) or not working_form._same(later.split("=")):
+                return
+            known = later.rpartition("=")[2]
+        if at and len(rest) <= 4:
+            yield known
+        return
+
+
+def _powers_step_by_step(answer: str, _prompts: list[str]) -> Iterator[str]:
+    steps = [step.strip() for step in re.split(r";|, | ?(?:→|⇒) ?", answer)]
+    if not 2 <= len(steps) <= 6 or "10^" not in answer:
+        return
+    known = None
+    for step in steps:
+        *sides, last = step.split("=")
+        result = re.fullmatch(r"([\d.·^-]+)((?: [^\W\d_]\S*)?)", last)
+        worth = [working_form._powers_of_ten(side) for side in (*sides, result.group(1))] if result is not None and sides else [None]
+        if None in worth or len(set(worth)) != 1 or known is not None and not re.match(rf"{re.escape(known)}(?![\d.])|.*·{re.escape(known)}$", sides[0]):
+            return
+        known, unit = result.group(1), result.group(2)  # type: ignore[union-attr]
+    yield f"{known}{unit}"
+
+
 _RULES = (
+    _written_otherwise, _solved_and_on, _parts_to_the_whole, _powers_step_by_step,
     _made_simpler_first, _unknown_first, _some_worked_out, _sizes_worked_out, _eccentricity, _place_then_value, _product_of_roots,
 )
 
