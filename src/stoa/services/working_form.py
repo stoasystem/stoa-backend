@@ -391,6 +391,75 @@ _PART_IS = re.compile(r"(\d{1,4}/[1-9]\d{0,3})=(\d+(?:\.\d+)?)((?: [^\W\d_]+\.?)
 _IS_PERCENT = re.compile(r"(?:(\d+(?:\.\d+)?) ?%=(\d+(?:\.\d+)?)|(\d+(?:\.\d+)?)=(\d+(?:\.\d+)?) ?%)")
 
 
+# A fraction that stands alone in the prompt: `$\frac{3}{4}$ der Fläche`, `3/4`, `einen Drittel`.
+_FRACTION_GIVEN = re.compile(
+    r"\$\\[dt]?frac\{?(\d{1,4})\}?\{?([1-9]\d{0,3})\}?\$|(?<![\d/.$])(\d{1,2})/([1-9]\d?)(?![\d/.$]| ?=)"
+    r"|\b(?:(eine?n?|zwei|drei|vier|fünf) )?(hälfte|drittel|viertel|fünftel|sechstel|achtel|zehntel)\b",
+    re.IGNORECASE,
+)
+_ABOVE = {"zwei": 2, "drei": 3, "vier": 4, "fünf": 5}
+_BELOW = {"hälfte": 2, "drittel": 3, "viertel": 4, "fünftel": 5, "sechstel": 6, "achtel": 8, "zehntel": 10}
+# Where a fraction is a number of its own, or the half of a game: no share of anything.
+_NO_SHARE = re.compile(
+    r"\bbruch\b|\berweiter|\bgleichnamig|nenner\b|\bzähler\b|brechzahl|wahrscheinlichkeit|\bganze zahlen\b|\bzahlen \$|\blücke\b"
+    r"|\buhr ist viertel\b|\berdmasse\b|\b(?:ersten|zweiten|linken|rechten) hälfte\b|\bhälfte verkürzt\b|^(?:berechne|rechne:?) \$(?!\\frac\{\d+\}\{\d+\}\$ von)",
+    re.IGNORECASE,
+)
+
+
+_SHARE_OF = re.compile(r"^Berechne \$\\frac\{\d+\}\{\d+\}\$ von \$?(\d+(?:\.\d+)?)\$?\.?\s*$")
+
+
+_PERCENT_GIVEN = re.compile(r"(?<![\d.])(\d{1,2}) ?%")
+
+
+def _shares_given(prompt: str) -> set[Fraction]:
+    if _NO_SHARE.search(prompt):
+        return set()
+    return {
+        Fraction(_ABOVE.get(many.lower(), 1), _BELOW[part.lower()]) if part else Fraction(int(a or c), int(b or d))
+        for a, b, c, d, many, part in _FRACTION_GIVEN.findall(prompt)
+    } | {Fraction(percent) / 100 for percent in _PERCENT_GIVEN.findall(prompt)}  # `1/4=20` of 80 for 25%
+
+
+def _denominators(prompt: str) -> set[int]:
+    """The denominators of the shares as the prompt writes them, `16` for `4/16`."""
+    if _NO_SHARE.search(prompt):
+        return set()
+    return {_BELOW[part.lower()] if part else int(b or d) for _, b, _, d, _, part in _FRACTION_GIVEN.findall(prompt)}
+
+
+def are_parts_of_one(shares: list[str], prompt: str, *, last_is_asked: bool = False) -> bool:
+    """Whether `3/4=18` and `1/4=6` are parts of one whole, which the prompt gives, or a part of it:
+    all have the denominator of a share in the prompt. `5850/234=100` is no part of 4.
+    Where the last is the answer and the whole is not given, it is the whole or one before it is given."""
+    fractions = _shares_given(prompt)
+    parts = [share for share in map(_PART_IS.fullmatch, shares) if share]
+    below = {int(share.group(1).partition("/")[2]) for share in parts}
+    if len(parts) != len(shares) or len(below) != 1 or not below <= _denominators(prompt) | {share.denominator for share in fractions}:
+        return False
+    said = [worded_form.number(share.group(1)) for share in parts]
+    if any(share == 0 or share > 1 and share not in fractions for share in said):
+        return False  # `8/3` of something is asked for nowhere, `7/4` is
+    wholes = {worded_form.number(share.group(2)) / worded_form.number(share.group(1)) for share in parts}
+    if len(wholes) != 1:
+        return False
+    whole, plain = wholes.pop(), _numbers_in(_FRACTION_GIVEN.sub(" ", prompt))
+    if (of := _SHARE_OF.search(prompt)) is not None:
+        return whole == Fraction(of.group(1))  # `1/16=24` is no part of the 96 of `$\frac{4}{16}$ von 96`
+    if whole in plain:
+        return True
+    if last_is_asked and said[-1] != 1:
+        fractions &= set(said[:-1])
+    if any(fraction * whole in plain for fraction in fractions):
+        return True
+    # From 1/6 to 5/6 of the tank it is 434 - 418 kg.
+    return any(
+        (more - less) * whole == most - least
+        for more in fractions for less in fractions if more > less for most in plain for least in plain
+    )
+
+
 def _part_by_part(answer: str, prompts: list[str]) -> Iterator[str]:
     """`1/3=16;2/3=32` of the 48 the prompt gives, and `9=10%;36=40%` where the percentage of its 36
     is asked for: every part is of the same whole."""
@@ -399,8 +468,7 @@ def _part_by_part(answer: str, prompts: list[str]) -> Iterator[str]:
         return
     parts = [_PART_IS.fullmatch(item) for item in items]
     if all(parts):
-        wholes = {worded_form.number(part.group(2)) / worded_form.number(part.group(1)) for part in parts if part and part.group(1)[0] != "0"}
-        if len(wholes) == 1 and wholes <= _numbers_in(prompts[0]) and (last := parts[-1]) is not None:
+        if are_parts_of_one(items, prompts[0], last_is_asked=True) and (last := parts[-1]) is not None:
             yield last.group(2) + last.group(3)
         return
     shares = [_IS_PERCENT.fullmatch(item) for item in items]

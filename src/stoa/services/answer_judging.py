@@ -145,7 +145,7 @@ import re
 import unicodedata
 from typing import Any
 
-from stoa.services import asked_form, asked_name, asked_phrases, asked_steps, asked_words, event_form, formula_form, letter_form, other_index, quantity_names, question_form, rounded_form, solution_form, steps_to_value, unit_steps, value_form, value_phrases, worded_form, working_form, written_form
+from stoa.services import asked_form, asked_name, asked_phrases, asked_steps, asked_words, event_form, formula_form, letter_form, named_results, other_index, quantity_names, question_form, rounded_form, solution_form, steps_to_value, unit_steps, value_form, value_phrases, values_first, worded_form, working_form, written_form
 
 #: How many alternative answers one exercise may list, and how long each may be.
 MAX_ACCEPTED_ANSWERS = 20
@@ -699,6 +699,8 @@ def judge_challenge(
         return False  # `1+1=2√2`
     if typed and solution_form.is_on_the_other_axis(normalize_answer(submitted), by_author, asked):
         return False  # `x=2` for `y=2`
+    if typed and values_first.is_a_perimeter(normalize_answer(submitted), asked):
+        return False  # `U=2 cm` for how much greater one perimeter is
     if typed and solution_form.names_another_length(submitted, asked, locale):
         return False  # `h=16 cm` for a width
     if typed and not unordered and solution_form.names_two_alike(normalize_answer(submitted), normalize_answer(key), by_author, asked):
@@ -794,6 +796,8 @@ def judge_challenge(
                 *quantity_names.readings(answer, prompts),
                 *steps_to_value.readings(answer, prompts),
                 *value_phrases.readings(answer, prompts),
+                *values_first.readings(answer, prompts),
+                *named_results.readings(answer, prompts),
                 *asked_name.readings(answer, asked, names, points),
                 *asked_form.readings(answer, prompts, figure),
             )
