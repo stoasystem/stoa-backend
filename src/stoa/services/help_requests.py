@@ -704,7 +704,7 @@ def teacher_view(record: Mapping[str, Any], *, now: str | None = None) -> Teache
         ),
         first_teacher_action_at=_optional_text(record.get("first_teacher_action_at")),
         resolved_at=_optional_text(record.get("escalation_resolved_at")),
-        sla=sla(record),
+        sla=sla(record, now=now),
     )
 
 
@@ -863,17 +863,35 @@ def _refuse_classroom_unless_asked(record: Mapping[str, Any]) -> None:
         raise HelpRequestViolation(HelpRequestErrorCode.HELP_REQUEST_NOT_CLASSROOM)
 
 
-def sla(record: Mapping[str, Any]) -> dict[str, Any]:
+def sla(record: Mapping[str, Any], *, now: str | None = None) -> dict[str, Any]:
     """How long the student waited for a first reply (#189 Q4: the first reply).
 
-    Opening the request no longer counts; only a teacher's reply does.
+    Opening the request no longer counts; only a teacher's reply does. While
+    the reply is still owed, `status` says how the wait so far stands, and
+    `requestToFirstActionMinutes` stays None: it is only ever the time a reply
+    took. `sla_metrics` counts replies alone.
     """
     seconds = _seconds_between(record.get("escalated_at"), record.get("first_teacher_action_at"))
+    waited = (
+        _seconds_between(record.get("escalated_at"), now or _now())
+        if seconds is None and _owes_first_reply(record)
+        else seconds
+    )
     return {
-        "status": teacher_reply_service.sla_bucket(seconds),
+        "status": teacher_reply_service.sla_bucket(waited),
         "requestToFirstActionMinutes": round(seconds / 60) if seconds is not None else None,
         "targetMinutes": teacher_reply_service.FIRST_REPLY_TARGET_SECONDS // 60,
     }
+
+
+def _owes_first_reply(record: Mapping[str, Any]) -> bool:
+    """Whether the student is still waiting for a teacher's first answer.
+
+    Help in the classroom is spoken and may never be written: once a teacher
+    took such a request, a missing reply says nothing about the wait.
+    """
+    status = stored_status(record)
+    return status == PENDING or (status == IN_PROGRESS and mode(record) != CLASSROOM)
 
 
 def sla_metrics(record: Mapping[str, Any]) -> dict[str, Any]:

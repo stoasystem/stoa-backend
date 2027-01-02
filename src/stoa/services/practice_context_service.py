@@ -231,17 +231,18 @@ def _recent_mistakes(
         {
             "challengeId": str(attempt.get("challenge_id") or ""),
             "prompt": _bounded(attempt.get("prompt"), _MAX_PROMPT_CHARS),
-            "studentAnswer": _answer_text(attempt),
+            "studentAnswer": _bounded(answer_text(attempt), _MAX_ANSWER_CHARS),
             "createdAt": str(attempt.get("created_at") or ""),
         }
         for attempt in mine[:RECENT_MISTAKE_LIMIT]
     ]
 
 
-def _answer_text(attempt: Mapping[str, Any]) -> str:
+def answer_text(attempt: Mapping[str, Any]) -> str:
+    """The answer a receipt recorded, written out; empty when it recorded none."""
     answer = attempt.get("submitted_answer", attempt.get("student_answer"))
     if isinstance(answer, Mapping):
         answer = grid_drawing.stored_text(answer)
     if isinstance(answer, list):
         answer = ", ".join(str(item) for item in answer)
-    return _bounded(answer, _MAX_ANSWER_CHARS)
+    return str(answer or "").strip()

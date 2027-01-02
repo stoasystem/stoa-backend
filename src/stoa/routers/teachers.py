@@ -19,6 +19,7 @@ from stoa import config
 from stoa.db.repositories import (
     asked_knowledge_repo,
     attachment_repo,
+    practice_repo,
     user_repo,
 )
 from stoa.db import table as db_table
@@ -54,10 +55,13 @@ from stoa.security.request_correlation import get_request_correlation_id
 from stoa.services import (
     attachment_service,
     classroom,
+    curriculum_service,
+    exercise_localization,
     help_requests,
     knowledge_mastery_service,
     learning_session,
     locale_service,
+    practice_context_service,
     student_evidence,
     teacher_dispatch_service,
     teacher_help_prep,
@@ -311,6 +315,31 @@ class TeacherAskedStar(BaseModel):
     title: str
 
 
+class TeacherPracticeContext(BaseModel):
+    """The exercise the student asked from, as they left it when asking for a teacher.
+
+    The client's `PracticeTeacherRequestContext`. A required text the exercise
+    does not carry is empty; an optional field nothing recorded is null.
+    """
+
+    # Ask beside an exercise exists on the practice stage only.
+    source: Literal["practice"] = "practice"
+    subjectId: str
+    gradeLevel: str
+    topicId: str
+    unitId: str | None = None
+    lessonId: str
+    challengeId: str
+    # The question and its topic, in the teacher's language where they have one.
+    challengePrompt: str | None = None
+    topic: str
+    # The last answer before asking for a teacher, and how many there were.
+    studentAnswer: str | None = None
+    attempts: int
+    # Always null today: opening a hint is recorded nowhere.
+    hintViewed: bool | None = None
+
+
 class TeacherHelpRequestDetail(BaseModel):
     requestId: str
     conversationId: str
@@ -344,6 +373,9 @@ class TeacherHelpRequestDetail(BaseModel):
     lastQuestion: TeacherPrepQuestion | None = None
     uploads: list[AttachmentSummary] = Field(default_factory=list)
     askedStars: list[TeacherAskedStar] = Field(default_factory=list)
+    # The exercise the student last asked beside before asking for a teacher;
+    # `null` when they asked beside none, or it cannot be read.
+    practiceContext: TeacherPracticeContext | None = None
 
 
 def _help_request_summary(
@@ -679,7 +711,8 @@ async def get_help_request(
     """Get full detail of a specific help request including conversation messages.
 
     `view=live` is the poll: it leaves the student's evidence unread, so
-    `commonErrorCause` and `aiHelpedStars` come back empty.
+    `commonErrorCause`, `aiHelpedStars` and `practiceContext` come back empty
+    and the client keeps those it loaded.
     """
     view = help_requests.teacher_view(authorized.value)
 
@@ -707,9 +740,8 @@ async def get_help_request(
         )
         for reply in replies
     ]
-    asked = teacher_help_prep.questions(
-        history, asked_at=_text(authorized.value.get("escalated_at")) or None
-    )
+    asked_at = _text(authorized.value.get("escalated_at")) or None
+    asked = teacher_help_prep.questions(history, asked_at=asked_at)
 
     return TeacherHelpRequestDetail(
         requestId=view.request_id,
@@ -738,6 +770,11 @@ async def get_help_request(
             if value in attachment_summaries
         ],
         askedStars=_asked_stars(asked_records, content),
+        practiceContext=(
+            _practice_context(student_id, history, asked_at=asked_at, content=content)
+            if evidence is not None
+            else None
+        ),
     )
 
 
@@ -876,6 +913,57 @@ def _asked_stars(
         for unit_id in unit_ids
         if unit_id in titles
     ][:_PREP_TOPIC_LIMIT]
+
+
+def _practice_context(
+    student_id: str,
+    history: list[learning_session.Message],
+    *,
+    asked_at: str | None,
+    content: student_evidence.Content,
+) -> TeacherPracticeContext | None:
+    """The exercise the student asked from, and what they had answered to it.
+
+    The question carries the exercise's id; everything else is looked up here.
+    As the asked topics, the request opens without it rather than not at all.
+    """
+    challenge_id = teacher_help_prep.exercise_asked_from(history, asked_at=asked_at)
+    if challenge_id is None:
+        return None
+    try:
+        outcomes = db_table.side_by_side(
+            [
+                partial(practice_repo.get_challenge, challenge_id),
+                partial(practice_repo.list_answers_to, student_id, challenge_id),
+            ]
+        )
+        for outcome in outcomes:
+            if isinstance(outcome, Exception):
+                raise outcome
+        exercise, answers = outcomes
+        if exercise is None:
+            return None
+        given = teacher_help_prep.answers_before(answers, asked_at=asked_at)
+        last_answer = practice_context_service.answer_text(given[-1]) if given else ""
+        topic_id = _text(exercise.get("topic_id"))
+        shown = exercise_localization.localized(exercise, content.locale)
+        return TeacherPracticeContext(
+            subjectId=curriculum_service.subject_id(exercise.get("subject_id")) or "",
+            gradeLevel=_text(exercise.get("grade_level")),
+            topicId=topic_id,
+            unitId=_optional_text(exercise.get("unit_id")),
+            lessonId=_text(exercise.get("lesson_id")),
+            challengeId=challenge_id,
+            challengePrompt=_optional_text(shown.get("prompt")),
+            topic=content.names(content.locale).name(topic_id) or "",
+            studentAnswer=last_answer or None,
+            attempts=len(given),
+        )
+    except Exception as exc:
+        logger.warning(
+            "help_request_practice_context_unavailable error_class=%s", type(exc).__name__
+        )
+        return None
 
 
 def _common_error_cause(

@@ -171,6 +171,15 @@ def test_teacher_help_requests_expose_sla_and_average_response(monkeypatch):
             "first_teacher_action_at": "2026-06-08T08:42:00+00:00",
             "subject": "Mathematics",
         },
+        # Asked long ago and never answered: late, but no response time to average.
+        {
+            "conversation_id": "conv-3",
+            "student_id": "student-3",
+            "teacher_id": "teacher-1",
+            "escalation_status": "in_progress",
+            "escalated_at": "2026-06-08T08:00:00+00:00",
+            "subject": "Mathematics",
+        },
     )
     db_table.install(table)
     monkeypatch.setattr(teachers, "_get_student_name", lambda student_id: "Student")
@@ -183,6 +192,11 @@ def test_teacher_help_requests_expose_sla_and_average_response(monkeypatch):
     items_by_id = {item["requestId"]: item for item in data["items"]}
     assert items_by_id["conv-2"]["sla"]["status"] == "breached"
     assert items_by_id["conv-1"]["sla"]["requestToFirstActionMinutes"] == 18
+    assert items_by_id["conv-3"]["sla"] == {
+        "status": "breached",
+        "requestToFirstActionMinutes": None,
+        "targetMinutes": 30,
+    }
 
     response = client.get("/teachers/me/stats")
     assert response.status_code == 200

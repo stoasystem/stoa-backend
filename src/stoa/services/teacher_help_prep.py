@@ -2,14 +2,15 @@
 
 The table is built from what was said, with no model in between: the
 student's first question, their last question before asking for a teacher,
-everything they uploaded, and the stars their Ask answers touched. The rules
-for which message is which live here and nowhere else; the client does not
-pick them out of the messages itself.
+everything they uploaded, the stars their Ask answers touched, and the
+exercise they asked from. The rules for which message is which live here and
+nowhere else; the client does not pick them out of the messages itself.
 
 These are pure functions over what the detail route already read: the
-conversation's messages (`learning_session.history`, oldest first) and its
+conversation's messages (`learning_session.history`, oldest first), its
 asked-knowledge records (`asked_knowledge_repo.list_for_conversation`, newest
-first).
+first) and the student's answers to one exercise
+(`practice_repo.list_answers_to`).
 """
 
 from __future__ import annotations
@@ -46,12 +47,7 @@ def questions(
     asked = [message for message in messages if _is_question(message)]
     if not asked:
         return Questions(first=None, last=None)
-    cutoff = _moment(asked_at)
-    before = [
-        message
-        for message in asked
-        if cutoff is None or (_moment(message.created_at) or cutoff) <= cutoff
-    ]
+    before = [message for message in asked if _by(message.created_at, asked_at)]
     first = asked[0]
     last = before[-1] if before else None
     return Questions(first=first, last=None if last is None or last.id == first.id else last)
@@ -81,6 +77,43 @@ def asked_star_ids(records: Iterable[Mapping[str, Any]]) -> list[str]:
             if isinstance(unit_id, str) and unit_id:
                 seen.setdefault(unit_id, None)
     return list(seen)
+
+
+def exercise_asked_from(
+    messages: Sequence[learning_session.Message], *, asked_at: str | None
+) -> str | None:
+    """The exercise the student last asked beside before asking for a teacher, by id.
+
+    A later question asked away from any exercise does not hide it; one sent
+    after asking for a teacher does not count, as in `questions`. `None` when
+    no question was asked beside an exercise.
+    """
+    for message in reversed(messages):
+        if (
+            message.role == "student"
+            and message.practice_challenge_id
+            and _by(message.created_at, asked_at)
+        ):
+            return message.practice_challenge_id
+    return None
+
+
+def answers_before(
+    answers: Iterable[Mapping[str, Any]], *, asked_at: str | None
+) -> list[Mapping[str, Any]]:
+    """The answers given before the student asked for a teacher, oldest first."""
+    given = [answer for answer in answers if _by(answer.get("created_at"), asked_at)]
+    return sorted(
+        given,
+        key=lambda answer: _moment(answer.get("created_at"))
+        or datetime.min.replace(tzinfo=timezone.utc),
+    )
+
+
+def _by(moment: object, asked_at: str | None) -> bool:
+    """Whether `moment` is no later than `asked_at`; one that cannot be read counts."""
+    cutoff = _moment(asked_at)
+    return cutoff is None or (_moment(moment) or cutoff) <= cutoff
 
 
 def _is_question(message: learning_session.Message) -> bool:
