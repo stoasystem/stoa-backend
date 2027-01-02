@@ -220,7 +220,7 @@ _LEAST = re.compile(r"(?:mindestens|at least|au moins|almeno) (?=\S)")
 _MOST = re.compile(r"(?:höchstens|maximal|at most|au plus|al massimo) (?=\S)")
 # `un seul point`, `una sola retta`, `a single line`, `uno solo`.
 _SINGLE = re.compile(
-    r"(une?|un[oa]?|a|einen?|eine[rmn]?) (?:seule?|sol[oa]|single|einzige[nr]?)(?= |$)"
+    r"(une?|un[oa]?|a|einen?|eine[rmn]?|(?<![\d.,/])1) (?:seule?|sol[oa]|single|einzige[nr]?)(?= |$)"
 )
 
 

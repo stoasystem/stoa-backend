@@ -85,8 +85,53 @@ def _refused(prompt: str) -> tuple[frozenset[str], int | None, frozenset[int]]:
     return frozenset(whole), None, frozenset()
 
 
+def _has_a_stranger(answer: str, by_author: frozenset[tuple[str, ...]]) -> bool:
+    """`y=3;b=2` where the author calls the two values `x` and `y`."""
+    said = [re.fullmatch(r"([a-z])=[^=]+", item.strip()) for item in answer.split(";")]
+    if len(said) < 2 or not all(said):
+        return False
+    names = {item.group(1) for item in said if item}
+    wanted = [set(listed) for listed in by_author if len(set(listed)) == len(said)]
+    return bool(wanted) and len(names) == len(said) and all(names & each and not names <= each for each in wanted)
+
+
+_PERCENTILE = re.compile(r"\bdas (\d{1,2})\. perzentil\b")
+_IN_A_LINE = re.compile(r"\bwie viele \w+ hat die (\d{1,3})\. reihe\b")
+
+
+@lru_cache(maxsize=1024)
+def _ranks(prompt: str) -> tuple[int | None, int | None, int | None]:
+    """The percentile a prompt asks for, its place among the data, and the row."""
+    text = written_form.low(prompt)
+    percentile, row = _PERCENTILE.findall(text), _IN_A_LINE.search(text)
+    size = re.search(r"\$n ?= ?(\d{1,4})\$", text)
+    percent = int(percentile[0]) if len(set(percentile)) == 1 else None
+    place = None
+    if percent is not None and size is not None and int(size.group(1)) * percent % 100:
+        place = int(size.group(1)) * percent // 100 + 1
+    return percent, place, int(row.group(1)) if row is not None else None
+
+
+def _is_of_another_rank(answer: str, prompt: str) -> bool:
+    """`Q_1=5`, `P_25=5` and `x_2=5` for the 50th percentile, `S_6=30` and `d=30` for the 6th row."""
+    said = re.fullmatch(r"([a-z])_?(\d{0,3})=.+", answer)
+    if said is None or "perzentil" not in prompt.lower() and "reihe" not in prompt.lower():
+        return False
+    percent, place, row = _ranks(prompt)
+    letter, index = said.group(1), int(said.group(2)) if said.group(2) else None
+    if row is not None:
+        return letter == "s" or letter == "d" and index is None and re.search(r"\$[^$]*(?<![A-Za-z\\])d(?![A-Za-z])", prompt) is None
+    if percent is None or index is None:
+        return False
+    return letter == "q" and 25 * index != percent or letter == "p" and index != percent or (
+        letter == "x" and place is not None and index != place
+    )
+
+
 def names_another(answer: str, by_author: frozenset[tuple[str, ...]], prompt: str) -> bool:
     """Whether a normalized answer names its value as another quantity of the prompt."""
+    if _has_a_stranger(answer, by_author) or _is_of_another_rank(answer, prompt):
+        return True
     said = _NAMED.fullmatch(answer)
     if said is None or ";" in answer or (said.group(1) + said.group(2),) in by_author:
         return False

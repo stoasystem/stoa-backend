@@ -116,8 +116,8 @@ _QUANTITIES = (
         " scartointerquartile differenzainterquartile", "q",
     ),
     _quantity(r"spannweite", "r w spannweite range étendue campo campodivariazione max-min", "q"),
-    _quantity(r"\w*radius", "r radius rayon raggio", "d u"),
-    _quantity(r"\w*durchmesser", "d durchmesser diameter diamètre diametro", "r u"),
+    _quantity(r"\w*radius", "r radius rayon raggio", "d u c p a"),
+    _quantity(r"\w*durchmesser", "d durchmesser diameter diamètre diametro", "r u c p a"),
     _quantity(r"stichprobenumfang", "n"),
     _quantity(r"\w*umfang", "u p c l umfang perimeter circumference périmètre perimetro", "r d a"),
     _quantity(
@@ -645,9 +645,13 @@ def _read(prompt: str) -> _Named:
         never |= {"v0"}  # the speed at the start
     if quantity is not None and _is_a_speed(quantity, question) and re.search(r"\bin der Mitte\b", question):
         never |= {"v0"}
-    if re.search(r"\bHauptleitung\b", question) and re.search(r"\$R_\{?2", text):
-        never |= {"i1", "i2", "i3"}  # of one branch
-    if re.search(r"\bRückstossgeschwindigkeit\b", question):
+    if re.search(r"\bHauptleitung\b", question) and re.search(r"\$R_\{?2|\bparallel\b", text):
+        never |= {"i0", "i1", "i2", "i3"}  # of one branch
+    if re.search(r"\bMisserfolgswahrscheinlichkeit\b", question) and "Erfolgswahrscheinlichkeit" in text:
+        never |= {"p"}
+    if re.search(r"\bmuss die Frequenz eingestellt werden\b", question):
+        never |= {"f0", "f1", "t", "b"}  # the one before, a period, the field
+    if re.search(r"\bRückstossgeschwindigkeit\b|\bgemeinsame Geschwindigkeit\b", question):
         never |= {"v0"}
     if re.search(r"\bauf wie viele \S+ muss man die Kapazität einstellen\b", question, re.IGNORECASE):
         never |= {"c0"}
