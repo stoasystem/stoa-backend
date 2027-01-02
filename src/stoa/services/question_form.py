@@ -329,6 +329,7 @@ def _away_from_a_line(answer: str, prompts: list[str]) -> Iterator[str]:
 _ASKS_HOW_LONG = re.compile(
     r"\bwie viele (?:tage|stunden|minuten|sekunden|wochen|monate|jahre) (?!länger)(?:reicht|dauerte?|braucht|benötigt)\b|\bwie lange\b"
     r"|\bwie viele (?:h|min|s|tage|stunden|minuten|sekunden) muss man (?:mindestens )?warten\b"
+    r"|(?<!um )(?<!nach )\bwie viele (?:stunden|minuten|sekunden) (?!länger|nach|später)[^?]*\b(?:gelaufen|telefoniert|unterwegs)(?= ?\?)"
 )
 _FOR_SO_LONG = re.compile(
     r"(?:(?:for|pendant|durant|per|während) ((?:at least |au moins |almeno )?\d+(?:\.\d+)? [^\W\d_]+)|(\d+(?:\.\d+)? [^\W\d_]+) lang)"

@@ -39,10 +39,10 @@ def _same_colour(event: str, prompts: list[str]) -> bool:
 
 
 _THE_NUMBER_IS = (
-    re.compile(r"\bdass (?:diese|dieser|dieses|die|der|das) (?P<noun>\w+) (?P<kind>\w+) ist\b"),
-    re.compile(r"\bthat (?:this|the) (?P<noun>\w+) is (?P<kind>\w+)(?= ?[?,.])"),
-    re.compile(r"\bque (?:ce|cette|le|la) (?P<noun>\w+) soit (?P<kind>\w+)(?= ?[?,.])"),
-    re.compile(r"\bche (?:questo|questa|il|la) (?P<noun>\w+) sia (?P<kind>\w+)(?= ?[?,.])"),
+    re.compile(r"\bdass (?:diese|dieser|dieses|die|der|das) (?P<noun>\w+) (?:der \w+ )?(?P<kind>\w+) ist\b"),
+    re.compile(r"\bthat (?:this|the) (?P<noun>\w+) (?:of the \w+ )?is (?P<kind>\w+)(?= ?[?,.])"),
+    re.compile(r"\bque (?:ce|cette|le|la) (?P<noun>\w+) (?:des \w+ )?soit (?P<kind>\w+)(?= ?[?,.])"),
+    re.compile(r"\bche (?:questo|questa|il|la) (?P<noun>\w+) (?:de(?:i|l|lle|gli) \w+ )?sia (?P<kind>\w+)(?= ?[?,.])"),
 )
 
 
@@ -55,7 +55,9 @@ def _such_a_number(event: str, prompts: list[str]) -> bool:
             if said is None:
                 continue
             noun, kind = re.escape(said.group("noun")), re.escape(said.group("kind"))
-            if re.fullmatch(rf"{noun} {kind}" if at > 1 else rf"{kind}{'(?:e[srn]?)?' if at == 0 else ''} {noun}", event):
+            # `Produkt gerade`, `gerades Produkt`, `product even`.
+            before = rf"|{kind}{'(?:e?[srn])?' if at == 0 else ''} {noun}" if at < 2 else ""
+            if re.fullmatch(rf"{noun}(?: (?:ist|is|est|è))? {kind}{before}", event):
                 return True
     return False
 
@@ -64,6 +66,22 @@ def _share_of_such(event: str, prompts: list[str]) -> bool:
     """`P(einwandfrei)` for the `Anteil einwandfreier Produkte`."""
     asked = re.search(r"\bschätze den anteil ([^\W\d_]{3,})er ([^\W\d_]+?)e? dieser\b", written_form.question(prompts[0]))
     return asked is not None and re.fullmatch(rf"{asked.group(1)}(?:e[srn]?)?(?: {asked.group(2)}e?)?", event) is not None
+
+
+_WORTH_FOR = re.compile(r"\b(\d) (?:bei|for|pour|per) ([^\W\d_]+)")
+
+
+def _stands_for(event: str, prompts: list[str]) -> bool:
+    """`P(Kopf)`, `P(X=1)=P(Kopf)` where `$X$` is 1 for heads and `$P(X=1)$` is asked for."""
+    asked = re.search(r"\bwie gross ist \$p\(x ?= ?(\d)\)\$", written_form.question(prompts[0]))
+    if asked is None or "zufallsvariable $x$ ist" not in written_form.low(prompts[0]):
+        return False
+    said = event.removeprefix(f"x={asked.group(1)})=p(")
+    meant, others = set(), set()
+    for prompt in prompts:
+        for value, word in _WORTH_FOR.findall(written_form.low(prompt)):
+            (meant if value == asked.group(1) else others).update({word, word.removesuffix("s"), word[0]})
+    return said in meant - others  # `P(T)`: tails, or `testa`
 
 
 _DRAWS_SO_MANY = (
@@ -179,8 +197,8 @@ def readings(answer: str, prompts: Iterable[str]) -> Iterator[str]:
     the German one."""
     asked = list(dict.fromkeys(prompts))
     said = _EVENT.fullmatch(answer) if len(answer) <= _LONGEST else None
-    if said is None or not asked or re.search(r"wahrscheinlichkeit|\bschätze den anteil\b", written_form.low(asked[0])) is None:
+    if said is None or not asked or re.search(r"wahrscheinlichkeit|\bschätze den anteil\b|\bzufallsvariable \$x\$ ist\b", written_form.low(asked[0])) is None:
         return
     event = said.group(1).strip()
-    if any(rule(event, asked) for rule in (_same_colour, _such_a_number, _share_of_such, _both_coins, _so_many, _all_of_them, _hits, _under_a_condition)):
+    if any(rule(event, asked) for rule in (_same_colour, _stands_for, _such_a_number, _share_of_such, _both_coins, _so_many, _all_of_them, _hits, _under_a_condition)):
         yield said.group(2)
