@@ -28,7 +28,7 @@ _ALONE: dict[str, _Worth] = {
 }
 _PREFIXES = {"": 1.0, "p": 1e-12, "n": 1e-9, "μ": 1e-6, "m": 1e-3, "c": 1e-2, "d": 1e-1, "h": 1e2, "k": 1e3, "M": 1e6, "G": 1e9}
 _SYMBOLS = {f"{prefix}{unit}": (dimension, size * by) for unit, (dimension, size) in _UNITS.items() for prefix, by in _PREFIXES.items()}
-_SYMBOLS |= _ALONE | {"kWh": ((2, 1, -2, 0, 0), 3.6e6)}
+_SYMBOLS |= _ALONE | {f"{prefix}Wh": ((2, 1, -2, 0, 0), 3600 * _PREFIXES[prefix]) for prefix in ("", "k", "M", "G")}
 _FOLDED: dict[str, list[str]] = {}
 for _symbol in _SYMBOLS:
     _FOLDED.setdefault(_symbol.lower(), []).append(_symbol)
