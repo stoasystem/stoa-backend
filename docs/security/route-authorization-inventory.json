@@ -1346,6 +1346,24 @@
       "child_id"
     ],
     "method": "GET",
+    "path": "/parents/me/children/{child_id}/learning-progress",
+    "sensitive": true
+  },
+  {
+    "authorization": [
+      {
+        "action": "read",
+        "capability": null,
+        "purpose": "parent_oversight",
+        "resource_type": "student"
+      }
+    ],
+    "classification": "authorized",
+    "family": "parents",
+    "identifiers": [
+      "child_id"
+    ],
+    "method": "GET",
     "path": "/parents/me/children/{child_id}/report",
     "sensitive": true
   },

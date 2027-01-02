@@ -1064,6 +1064,12 @@ class StudentEvidence:
             ),
         )
 
+    def days_studied_between(self, start: date, end: date) -> int:
+        """How many Zurich days of `[start, end)` had some work, by the streak's rule."""
+        recorded = {day for raw in self.study_days if (day := _parse_day(raw)) is not None}
+        days = completed_days(self._completed_rows()) | recorded
+        return sum(1 for day in days if start <= day < end)
+
     @property
     def practised_today(self) -> bool:
         return self.today in completed_days(self._completed_rows()) or (
