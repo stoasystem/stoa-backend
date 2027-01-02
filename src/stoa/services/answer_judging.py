@@ -145,7 +145,7 @@ import re
 import unicodedata
 from typing import Any
 
-from stoa.services import asked_form, asked_name, asked_phrases, asked_steps, asked_words, event_form, formula_form, letter_form, other_index, question_form, rounded_form, solution_form, value_form, worded_form, working_form, written_form
+from stoa.services import asked_form, asked_name, asked_phrases, asked_steps, asked_words, event_form, formula_form, letter_form, other_index, quantity_names, question_form, rounded_form, solution_form, steps_to_value, unit_steps, value_form, value_phrases, worded_form, working_form, written_form
 
 #: How many alternative answers one exercise may list, and how long each may be.
 MAX_ACCEPTED_ANSWERS = 20
@@ -685,6 +685,8 @@ def judge_challenge(
         submitted, (*map(str, (key, *alternatives)), *prompts)
     ):
         return False  # `200 Nm` for 200 nm
+    if typed and unit_steps.is_converted_wrongly(submitted, asked):
+        return False  # `U=10^-3 V=0.1 mV`
     if typed and asked_name.adds_bars(normalize_answer(submitted), asked):
         return False  # `|x|=5` for `$x$`
     if typed and _in_another_language(submitted, asked):
@@ -742,6 +744,7 @@ def judge_challenge(
             return True
     several = written_form.of_several_numbers(submitted, prompts) + written_form.by_places(submitted, prompts)
     several += solution_form.named_point(submitted)
+    several += unit_steps.readings(submitted, asked)
     several += written_form.with_binomials(submitted, asked) + written_form.by_number(submitted, asked)
     if challenge.get("subject_id") in {"german", "english"}:
         several += written_form.in_the_gap(submitted, asked)
@@ -788,6 +791,9 @@ def judge_challenge(
                 *asked_words.readings(answer, prompts),
                 *asked_steps.readings(answer, prompts),
                 *asked_phrases.readings(answer, prompts),
+                *quantity_names.readings(answer, prompts),
+                *steps_to_value.readings(answer, prompts),
+                *value_phrases.readings(answer, prompts),
                 *asked_name.readings(answer, asked, names, points),
                 *asked_form.readings(answer, prompts, figure),
             )

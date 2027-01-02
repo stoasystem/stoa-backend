@@ -1458,7 +1458,7 @@ _POINT_C = re.compile(
 # Where a pupil may count with one: choices, Pascal's triangle, `$(a+b)^{5}$`, `$B(4,\\frac{1}{2})$`.
 _PERMUTED = re.compile(r"(?<![\w.,])(\d{1,2})\s?n?P\s?(\d{1,2})(?![\w.,])")  # `6P2`
 # `A(7,3)`, `V(7,3)`, `D(7,3)`: the arrangements of 3 out of 7, `7P3`.
-_ARRANGED = re.compile(r"(?<![^\W_])[AVD]\s*\(\s*(\d{1,2})\s*[,;|]\s*(\d{1,2})\s*\)")
+_ARRANGED = re.compile(r"(?<![^\W_])[AVDP]\s*\(\s*(\d{1,2})\s*[,;|]\s*(\d{1,2})\s*\)")
 _COUNTS_CHOICES = re.compile(
     r"\bC\s*\(\d|\bpascal|binomialkoeff|\bentwicklung von|ohne zurücklegen|ausgewählt|\bB\\left\(\d"
     r"|\bwie viele (?:\w+ ){0,2}(?:möglichkeiten|kombinationen|variationen|permutationen|arten|stichproben|ergebnisse"
