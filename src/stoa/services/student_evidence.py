@@ -107,6 +107,50 @@ def _active_exercise_entries(
     )
 
 
+@dataclass(frozen=True)
+class ListedQuestions:
+    """Which questions the kept curriculum still lists, for telling a withdrawn one."""
+
+    #: Lessons whose row carries a readable exercise index: only their cards are judged.
+    lessons: frozenset[str]
+    #: Every question any lesson lists, so one that moved to another lesson is found.
+    ids: frozenset[str]
+
+    def withdrawn(self, challenge_id: str, lesson_id: str) -> bool:
+        return bool(challenge_id) and lesson_id in self.lessons and challenge_id not in self.ids
+
+
+def listed_questions(snapshot: curriculum_cache.Snapshot) -> ListedQuestions | None:
+    """What the kept lesson rows list, or None when one of them cannot be told.
+
+    A lesson with no index is read through the challenge rows kept with it. One
+    that has neither, or whose index is damaged, may hold any question, so then
+    no question is called withdrawn: a count too high, never a card hidden.
+    """
+    indexed: set[str] = set()
+    ids: set[str] = set()
+    unread = 0
+    for row in snapshot.lessons:
+        lesson_id = str(row.get("lesson_id") or "")
+        raw = row.get("exercise_index")
+        entries = practice_repo.indexed_exercises(row)
+        if entries is not None and len(entries) == len(raw or ()):
+            indexed.add(lesson_id)
+        elif entries is None and isinstance(kept := snapshot.challenges.get(lesson_id), list):
+            entries = _active_exercise_entries(lesson_id, kept)
+        else:
+            unread += 1
+            continue
+        ids.update(str(entry["id"]) for entry in entries)
+    if unread:
+        logger.warning(
+            "Withdrawn questions stay in the review counts: %d lessons have no readable index",
+            unread,
+        )
+        return None
+    return ListedQuestions(lessons=frozenset(indexed), ids=frozenset(ids))
+
+
 class Content:
     """The student catalog and its lesson index, each built at most once.
 
@@ -126,6 +170,7 @@ class Content:
     ) -> None:
         self.locale = locale
         self._handed_in = catalog is not None or named_rows is not None
+        self._index_handed_in = indexed is not None
         self._catalog = catalog
         self._indexed = indexed
         self._named_rows = tuple(named_rows) if named_rows is not None else None
@@ -217,6 +262,18 @@ class Content:
 
     def exercise_ids(self, lesson_id: str) -> list[str]:
         return [str(entry["id"]) for entry in self.exercises(lesson_id)]
+
+    @property
+    def listed_questions(self) -> ListedQuestions | None:
+        """What the kept curriculum lists (`listed_questions`), worked out once with it.
+
+        A catalog or an index handed in does not say what the whole curriculum
+        lists, so beside one no question is called withdrawn.
+        """
+        if self._handed_in or self._index_handed_in:
+            return None
+        kept = self._kept()
+        return kept.once(("listed_questions",), lambda: listed_questions(kept))
 
     def unit_of_lesson(self) -> dict[str, str]:
         return {
@@ -1179,11 +1236,20 @@ class StudentEvidence:
         """The one rule for where a card counts: the unit of its own lesson.
 
         A card without a lesson, or whose lesson is outside the active
-        curriculum, belongs to no unit and is counted nowhere.
+        curriculum, belongs to no unit and is counted nowhere. Nor is one whose
+        question no lesson lists any more: it was withdrawn, so it can never be
+        asked. That is read off the kept lesson rows, and a question they cannot
+        tell about counts (`listed_questions`).
         """
         lesson_id = str(card.get("lesson_id") or "")
         unit_of_lesson = self._once("unit_of_lesson", self.content.unit_of_lesson)
-        return unit_of_lesson.get(lesson_id, "") if lesson_id else ""
+        unit_id = unit_of_lesson.get(lesson_id, "") if lesson_id else ""
+        if not unit_id:
+            return ""
+        listed = self._once("listed_questions", lambda: self.content.listed_questions)
+        if listed is not None and listed.withdrawn(review_repo.card_challenge(card), lesson_id):
+            return ""
+        return unit_id
 
     def due_cards_in(self, unit_id: str) -> tuple[dict[str, Any], ...]:
         return tuple(card for card in self.due_cards if self.card_unit(card) == unit_id)

@@ -137,7 +137,13 @@ def list_cards(student_id: str) -> list[dict[str, Any]]:
     )
 
 
-#: What the due counts read off a card: when it is due and the lesson it counts under.
+def card_challenge(card: Mapping[str, Any]) -> str:
+    """The question a card is about, also from a row read with only `DUE_FIELDS`."""
+    return str(card.get("challenge_id") or "") or str(card.get("SK") or "").removeprefix(CARD_PREFIX)
+
+
+#: What the due counts read off a card: when it is due, its question (the sort key)
+#: and the lesson it counts under.
 DUE_FIELDS = ("PK", "SK", "lesson_id", "due_at")
 
 

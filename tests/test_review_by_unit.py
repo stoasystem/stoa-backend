@@ -17,9 +17,10 @@ import pytest
 from fakes.dynamodb import FakeTable
 
 from stoa.db import table as db_table
-from stoa.db.repositories import practice_repo, review_repo
+from stoa.db.repositories import curriculum_ops_repo, practice_repo, review_repo
 from stoa.models.practice import DEFAULT_CHALLENGE_TYPE
 from stoa.services import (
+    curriculum_cache,
     curriculum_service,
     knowledge_map_service,
     practice_projection_service,
@@ -153,18 +154,22 @@ def test_the_unit_count_agrees_with_the_star_map_badge(monkeypatch) -> None:
         assert counted == badges.get(unit_id, 0), unit_id
 
 
-def test_a_card_is_placed_by_its_lesson_not_its_question(monkeypatch) -> None:
-    """The card's own `lesson_id` decides, even once its question is gone."""
-    use_table(monkeypatch)
+def test_a_card_is_placed_by_its_lesson_until_its_question_is_withdrawn(monkeypatch) -> None:
+    """The card's own `lesson_id` places it, wherever its question is listed now.
+
+    It used to count even once the question was gone: a number nobody could
+    bring down, since such a card can never be answered. Now a question no
+    lesson lists any more counts nowhere.
+    """
+    table = use_table(monkeypatch)
+    put_card("moved", due_at=NOW - timedelta(hours=2), lesson_id="lesson-b")
     put_card("orphan", due_at=NOW - timedelta(hours=1), lesson_id="lesson-b")
-    use_challenges(monkeypatch, {})
+    store_lesson(table, "lesson-b", "other")
+    store_lesson(table, "lesson-c", "moved")
+    store_challenge(table, "moved", "lesson-c")
 
-    result = review_service.due_review(student_id=STUDENT, now=NOW, unit_id="unit-b")
-
-    # The question itself is gone, so there is nothing to attempt...
-    assert result["items"] == []
-    # ...but the card is still due, and the badge counts it.
-    assert result["dueCount"] == 1
+    assert asked("unit-b") == (["moved"], 1)
+    assert asked("unit-c") == ([], 0)
 
 
 def test_a_card_without_a_lesson_belongs_to_no_unit(monkeypatch) -> None:
@@ -472,6 +477,156 @@ def test_an_id_asked_for_twice_is_read_once(monkeypatch) -> None:
         for asked_for in request["RequestItems"].values()
     ]
     assert sizes == [2, 1]
+
+
+# ── a withdrawn question is counted nowhere, told by the kept lesson rows ──
+
+
+def store_lesson(table: FakeTable, lesson_id: str, *listed: str, **fields: Any) -> None:
+    """A lesson row with the index a publish writes of the questions `listed`."""
+    index = practice_repo.exercise_index({"challenge_id": found} for found in listed)
+    row = {"lesson_id": lesson_id, "unit_id": "u", "exercise_index": index, **fields}
+    table.seed({"PK": "PRACTICE", "SK": f"LESSON#{lesson_id}", **row})
+    curriculum_cache.forget()
+
+
+def seed_listed_and_withdrawn(table: FakeTable) -> tuple[list[str], list[str]]:
+    """On lesson A: thirty withdrawn cards, then three live ones. One of each waits."""
+    gone = put_cards("gone", 30, days_ago=9)
+    live = put_cards("live", 3, days_ago=2)
+    put_card("gone-later", due_at=NOW + timedelta(hours=1), lesson_id="lesson-a")
+    put_card("live-later", due_at=NOW + timedelta(hours=5), lesson_id="lesson-a")
+    for card_id in [*live, "live-later"]:
+        store_challenge(table, card_id, "lesson-a")
+    return gone, live
+
+
+def test_every_number_leaves_withdrawn_questions_out(monkeypatch) -> None:
+    table = use_table(monkeypatch)
+    _gone, live = seed_listed_and_withdrawn(table)
+    store_lesson(table, "lesson-a", *live, "live-later")
+
+    assert review_service.review_summary(student_id=STUDENT, now=NOW) == {
+        "dueCount": 3,
+        "scheduledCount": 4,
+        "nextDueAt": (NOW + timedelta(hours=5)).isoformat(),
+    }
+    evidence = student_evidence.for_student(STUDENT, now=NOW)
+    assert evidence.review_due_by_unit == {"unit-a": 3}
+    assert _due_on_the_stars() == 3
+    assert asked("unit-a") == asked() == (live, 3)
+    # Told from cards read whole as from their due times alone.
+    assert len(evidence.due_cards) == 33 and evidence.review_schedule.due == 3
+    # Nothing of the student's went.
+    assert sum(pk == f"REVIEW#{STUDENT}" for pk, _sk in table.rows) == 35
+
+
+def test_telling_the_withdrawn_costs_no_read(monkeypatch) -> None:
+    def reads(*listed: str) -> dict[str, int]:
+        table = use_table(monkeypatch)
+        put_cards("gone", 300, days_ago=9)
+        for lesson in LESSONS:
+            store_lesson(table, str(lesson["id"]), *listed)
+        table.calls.clear()
+        due = review_service.review_summary(student_id=STUDENT, now=NOW)["dueCount"]
+        assert due == (300 if listed else 0)
+        return {name: count for name, count in table.calls.items() if count}
+
+    every = [f"gone-{index:04d}" for index in range(300)]
+    # The cards, the four kinds of curriculum row, and the catalog stamp.
+    assert reads() == reads(*every) == {"query": 5, "get_item": 1}
+
+
+@pytest.mark.parametrize(
+    "fields",
+    [
+        {"exercise_index": None},
+        {"exercise_index": "damaged"},
+        {"exercise_index": [{"id": "live-0000"}, {"skills": []}]},
+        {"exercise_index": None, "rollout_state": "draft"},
+    ],
+    ids=["none", "no list", "an entry without an id", "none, and not read through"],
+)
+@pytest.mark.parametrize("lesson_id", ["lesson-a", "lesson-c"])
+def test_a_lesson_that_cannot_say_what_it_lists_hides_no_card(
+    monkeypatch, lesson_id: str, fields: dict[str, Any]
+) -> None:
+    """As before the index was asked: counted, and passed over when the page is made.
+
+    Also when it is another lesson: the card's question may have moved there.
+    """
+    table = use_table(monkeypatch)
+    _gone, live = seed_listed_and_withdrawn(table)
+    store_lesson(table, "lesson-a", "something-else")
+    store_lesson(table, lesson_id, **fields)
+    if lesson_id == "lesson-c":
+        for card_id in live:
+            store_challenge(table, card_id, "lesson-c")
+
+    items, count = asked("unit-a")
+
+    assert items == live
+    # Lesson C without an index is read through its questions, the live three.
+    told = lesson_id == "lesson-c" and fields in ({"exercise_index": None}, {"exercise_index": "damaged"})
+    assert count == review_service.review_summary(student_id=STUDENT, now=NOW)["dueCount"]
+    assert count == (3 if told else 33)
+
+
+def test_a_lesson_row_that_is_not_there_hides_no_card(monkeypatch) -> None:
+    table = use_table(monkeypatch)
+    _gone, live = seed_listed_and_withdrawn(table)
+    store_lesson(table, "lesson-b", "something-else")
+
+    assert asked("unit-a") == (live, 33)
+
+
+def test_a_question_listed_a_moment_longer_than_it_exists_is_not_asked(monkeypatch) -> None:
+    """A withdrawal takes the pointers before the lesson row, a kept snapshot later still."""
+    table = use_table(monkeypatch)
+    gone, live = seed_listed_and_withdrawn(table)
+    store_lesson(table, "lesson-a", *gone, *live)
+
+    assert asked("unit-a") == (live, 33)
+
+
+def test_a_question_retired_in_place_is_withdrawn_too(monkeypatch) -> None:
+    """The seed keeps a retired question's row and pointer, archived and out of the index."""
+    table = use_table(monkeypatch)
+    retired, live = put_cards("card", 2, days_ago=2)
+    for card_id in (retired, live):
+        store_challenge(table, card_id, "lesson-a")
+    store_lesson(table, "lesson-a", live)
+
+    assert practice_repo.get_challenge(retired) is not None
+    assert asked("unit-a") == asked() == ([live], 1)
+
+
+def test_a_publish_keeps_the_index_and_the_pointers_one_list(monkeypatch) -> None:
+    """Dropped by a version, back with a rollback: counted exactly while it can be asked."""
+    table = use_table(monkeypatch)
+    cards = put_cards("q", 3, days_ago=2)
+    lesson = {"title": "A", "subject_id": "math", "topic_id": "t1", "unit_id": "unit-a"}
+
+    def publish(version_id: str, exercise_ids: list[str]) -> None:
+        exercises = [{"exercise_id": found, "prompt": found} for found in exercise_ids]
+        curriculum_ops_repo.put_published_projection(
+            {"public_id": "lesson-a", "version_id": version_id, "lesson": dict(lesson),
+             "exercises": exercises},
+            {"manifest_id": f"m-{version_id}"},
+        )
+        curriculum_cache.touch_catalog_stamp()
+
+    for version_id, listed in (("v1", cards), ("v2", cards[1:]), ("v1", cards)):
+        publish(version_id, listed)
+        pointers = {
+            str(row["challenge_id"])
+            for row in table.rows.values()
+            if row.get("entity_type") == practice_repo.CHALLENGE_POINTER_ENTITY
+        }
+        assert pointers == set(listed)
+        assert asked("unit-a") == (listed, len(listed))
+        summary = review_service.review_summary(student_id=STUDENT, now=NOW)
+        assert summary["dueCount"] == len(listed)
 
 
 # ── a question with no stored type is the same kind on both pages (#124) ──

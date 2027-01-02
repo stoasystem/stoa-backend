@@ -205,9 +205,11 @@ def due_review(
 
     return {
         "items": items,
-        # For a selected unit this is the whole set, so it matches the map's
-        # reviewDue even when a question has since been withdrawn and cannot be
-        # offered. Unselected, it stays the page count it has always been.
+        # For a selected unit this is the whole set, the number the map shows as
+        # its reviewDue. Neither counts a question the curriculum no longer
+        # lists; where the lesson rows cannot tell, or are a moment behind, a
+        # question may still be counted that `_askable` then finds gone.
+        # Unselected, it stays the page count it has always been.
         "dueCount": len(items) if selected is None else len(selected),
         "generatedAt": moment.astimezone(timezone.utc).isoformat(),
     }
